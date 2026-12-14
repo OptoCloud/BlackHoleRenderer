@@ -11,6 +11,10 @@ A physically based renderer for a rotating (Kerr) black hole, written in C++20 w
 
 </div>
 
+<p align="center">
+  <img src="docs/images/hero.jpg" alt="Kerr black hole with a thin accretion disk, its far side lensed over and under the shadow" width="100%">
+</p>
+
 Rays are traced backwards from the camera as null geodesics of the Kerr metric in ingoing Cartesian Kerr-Schild coordinates (spin along +Z), so there is no Boyer-Lindquist coordinate singularity on the spin axis. The final image is traced in double precision; an interactive single-precision preview runs while you move.
 
 ## Features
@@ -25,6 +29,70 @@ Rays are traced backwards from the camera as null geodesics of the Kerr metric i
 - **VR**: SteamVR headsets through OpenVR, plus a simulated headset for development.
 - **Post-processing** (CPU, shared by the app and the `PostProcessor` CLI): ACES / AgX / Reinhard tonemapping, lens-PSF bloom, diffraction spikes, lens flare and ghosts, grain, lens dirt, and simulated camera failures.
 - **Output**: multi-layer EXR with the linear image plus debug channels (hit mask, step count, closest approach, SSAA sample count, escape direction).
+
+## Gallery
+
+Rendered headless with `--render-still` and graded with `PostProcessor`.
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/images/volumetric.jpg"><img src="docs/images/volumetric.jpg" alt="Volumetric gas disk" width="100%"></a>
+      <br><sub>Volumetric gas disk</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/images/edge-on.jpg"><img src="docs/images/edge-on.jpg" alt="Nearly edge-on" width="100%"></a>
+      <br><sub>Nearly edge-on</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/images/high-spin.jpg"><img src="docs/images/high-spin.jpg" alt="Spin a = 0.998, disk reaching close in" width="100%"></a>
+      <br><sub>Spin a = 0.998, disk reaching close in</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/images/companion-star.jpg"><img src="docs/images/companion-star.jpg" alt="Companion star and its lensed image" width="100%"></a>
+      <br><sub>Companion star and its lensed image</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/images/einstein-ring.jpg"><img src="docs/images/einstein-ring.jpg" alt="Procedural sky bent into an Einstein ring" width="100%"></a>
+      <br><sub>Procedural sky bent into an Einstein ring</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/images/starfield.jpg"><img src="docs/images/starfield.jpg" alt="Physical starfield with 3D dust" width="100%"></a>
+      <br><sub>Physical starfield with 3D dust</sub>
+    </td>
+  </tr>
+</table>
+
+### Post-processing
+
+One render, put through different cameras and recordings. The raw EXR is never modified.
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/images/post-vhs.jpg"><img src="docs/images/post-vhs.jpg" alt="VHS tape, simulated as signals" width="100%"></a>
+      <br><sub>VHS tape, simulated as signals</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/images/post-camera-failure.jpg"><img src="docs/images/post-camera-failure.jpg" alt="Camera failure: heat and radiation" width="100%"></a>
+      <br><sub>Camera failure: heat and radiation</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/images/post-cracked-lens.jpg"><img src="docs/images/post-cracked-lens.jpg" alt="Cracked cover glass under tidal stress" width="100%"></a>
+      <br><sub>Cracked cover glass under tidal stress</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/images/post-video-feed.jpg"><img src="docs/images/post-video-feed.jpg" alt="Transport and codec failures" width="100%"></a>
+      <br><sub>Transport and codec failures</sub>
+    </td>
+  </tr>
+</table>
 
 ## Requirements
 
