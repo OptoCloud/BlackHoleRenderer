@@ -12,7 +12,7 @@ A physically based renderer for a rotating (Kerr) black hole, written in C++20 w
 </div>
 
 <p align="center">
-  <img src="docs/images/hero.jpg" alt="Kerr black hole with a thin accretion disk, its far side lensed over and under the shadow" width="100%">
+  <img src="docs/images/hero.jpg" alt="Kerr black hole with a volumetric gas accretion disk, its far side lensed over and under the shadow" width="100%">
 </p>
 
 Rays are traced backwards from the camera as null geodesics of the Kerr metric in ingoing Cartesian Kerr-Schild coordinates (spin along +Z), so there is no Boyer-Lindquist coordinate singularity on the spin axis. The final image is traced in double precision; an interactive single-precision preview runs while you move.
@@ -37,8 +37,8 @@ Rendered headless with `--render-still` and graded with `PostProcessor`.
 <table>
   <tr>
     <td width="50%" align="center">
-      <a href="docs/images/volumetric.jpg"><img src="docs/images/volumetric.jpg" alt="Volumetric gas disk" width="100%"></a>
-      <br><sub>Volumetric gas disk</sub>
+      <a href="docs/images/thin-disk.jpg"><img src="docs/images/thin-disk.jpg" alt="Thin disk" width="100%"></a>
+      <br><sub>Thin disk</sub>
     </td>
     <td width="50%" align="center">
       <a href="docs/images/edge-on.jpg"><img src="docs/images/edge-on.jpg" alt="Nearly edge-on" width="100%"></a>
