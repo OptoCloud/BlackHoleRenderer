@@ -1,0 +1,138 @@
+#pragma once
+
+#include "Utils/Math.h"
+
+#include <vulkan/vulkan.h>
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace bhr {
+
+// --------------------------------------------------------------------------
+// VRSystem - head-mounted display access.
+//
+// Two backends behind one interface:
+//   OpenVR    - SteamVR. Poses, per-eye frusta and frame submission go through
+//               the OpenVR compositor (Vulkan texture submission).
+//   Simulated - no runtime, no headset: a fixed stereo rig with a slow synthetic
+//               head sway. Exists so the stereo render path and the frame-rate
+//               controller can be run and measured on any machine.
+//
+// No OpenVR type leaks out of this header. Conventions handed to the caller are
+// OpenVR's, which are also the renderer's view-space conventions: right-handed,
+// +X right, +Y up, -Z forward, distances in metres.
+// --------------------------------------------------------------------------
+class VRSystem
+{
+public:
+    enum class Backend { None, OpenVR, Simulated };
+
+    struct VulkanHandles
+    {
+        VkInstance       instance       = VK_NULL_HANDLE;
+        VkPhysicalDevice physicalDevice = VK_NULL_HANDLE;
+        VkDevice         device         = VK_NULL_HANDLE;
+        VkQueue          queue          = VK_NULL_HANDLE;
+        uint32_t         queueFamily    = 0;
+    };
+
+    VRSystem() = default;
+    ~VRSystem();
+
+    VRSystem(const VRSystem&) = delete;
+    VRSystem& operator=(const VRSystem&) = delete;
+
+    // Must run BEFORE the Vulkan instance is created: the compositor dictates
+    // instance and device extensions. Returns false (and stays inactive) when no
+    // runtime / headset is available; the caller then runs as a desktop app.
+    bool Init(bool simulate);
+    void Shutdown();
+
+    [[nodiscard]] bool    IsActive() const   { return m_backend != Backend::None; }
+    [[nodiscard]] Backend GetBackend() const { return m_backend; }
+    [[nodiscard]] const std::string& GetHmdName() const { return m_hmdName; }
+    [[nodiscard]] float   GetDisplayHz() const { return m_displayHz; }
+
+    // Vulkan extensions the compositor needs. Empty for the simulated headset.
+    [[nodiscard]] std::vector<std::string> GetInstanceExtensions() const;
+    [[nodiscard]] std::vector<std::string> GetDeviceExtensions(VkPhysicalDevice physicalDevice) const;
+
+    // Per-eye render target size the runtime recommends (includes the user's
+    // SteamVR supersampling setting).
+    [[nodiscard]] VkExtent2D GetEyeExtent() const { return m_eyeExtent; }
+
+    // Per-eye optics. eye: 0 = left, 1 = right.
+    //   GetEyeToHead: eye pose in head space (carries the IPD offset).
+    //   GetEyeTangents: frustum half-angle tangents, GL sense (bottom < top, +Y up).
+    [[nodiscard]] DMat4 GetEyeToHead(int eye) const;
+    void GetEyeTangents(int eye, double& left, double& right, double& bottom, double& top) const;
+
+    // Pump runtime events. Sets QuitRequested() when SteamVR asks the app to exit.
+    void PollEvents();
+    [[nodiscard]] bool QuitRequested() const { return m_quit; }
+
+    // Blocks until the compositor wants the next frame, then latches the head
+    // pose that frame must be rendered with.
+    void WaitGetPoses();
+    [[nodiscard]] bool HasHeadPose() const { return m_headValid; }
+    // Head pose in tracking space (tracking-from-head), metres.
+    [[nodiscard]] const DMat4& GetHeadPose() const { return m_head; }
+
+    // ---- Hand controllers (SteamVR legacy input; none on the simulated headset) ----
+    struct Controller
+    {
+        bool  connected = false;
+        bool  poseValid = false;
+        DMat4 pose{1.0};          // tracking-from-controller, metres. -Z points forward.
+        Vec2  stick{0.0f};        // thumbstick; a touched trackpad when there is no stick
+        float trigger = 0.0f;     // 0..1
+        float grip = 0.0f;        // 0..1 where the controller reports it
+        bool  triggerClick = false;
+        bool  gripClick = false;
+        bool  stickClick = false;
+        bool  menu = false;       // application-menu / B button
+        bool  a = false;          // A / X button
+    };
+    // hand: 0 = left, 1 = right. Latched by WaitGetPoses.
+    [[nodiscard]] const Controller& GetController(int hand) const { return m_controllers[hand & 1]; }
+
+    // ---- In-headset panel (SteamVR overlay). Not available on the simulated headset. ----
+    // Creates the overlay on first use. False when there is no overlay interface.
+    bool EnsureOverlay();
+    [[nodiscard]] bool HasOverlay() const { return m_overlay != 0; }
+    void SetOverlayVisible(bool visible);
+    // Fixed to the head (HUD): pose of the panel centre in head space.
+    void SetOverlayHeadLocked(const DMat4& headFromOverlay, float widthMeters);
+    // Fixed in the room (menu): pose of the panel centre in tracking space.
+    void SetOverlayInTracking(const DMat4& trackingFromOverlay, float widthMeters);
+    // Hand the panel image over. Same rules as Submit: TRANSFER_SRC_OPTIMAL layout,
+    // commands already submitted to `vk.queue`.
+    void SubmitOverlay(const VulkanHandles& vk, VkImage image, uint32_t width, uint32_t height, VkFormat format);
+
+    // Hand one eye's finished image to the compositor. The image must be in
+    // VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL and the commands that fill it must
+    // already be submitted to `vk.queue`. No-op for the simulated headset.
+    void Submit(int eye, const VulkanHandles& vk, VkImage image,
+                uint32_t width, uint32_t height, VkFormat format);
+
+private:
+    Backend     m_backend   = Backend::None;
+    std::string m_hmdName;
+    float       m_displayHz = 90.0f;
+    VkExtent2D  m_eyeExtent{};
+    DMat4       m_head{1.0};
+    bool        m_headValid = false;
+    bool        m_quit      = false;
+    bool        m_submitErrorLogged = false;
+    Controller  m_controllers[2];
+    uint64_t    m_overlay = 0;      // vr::VROverlayHandle_t, 0 = none
+    bool        m_overlayErrorLogged = false;
+
+    // Simulated headset clock.
+    double      m_simStart   = 0.0;
+    double      m_simNextVsync = 0.0;
+};
+
+} // namespace bhr

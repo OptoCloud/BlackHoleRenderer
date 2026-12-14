@@ -1,0 +1,62 @@
+#pragma once
+
+// App/FlightModel.h - the piloted ship of flight mode: its settings, its state, and how
+// thruster input and (optionally) the hole's gravity move it. No GUI and no GPU, so it is
+// unit-tested (Tests/TestFlightModel.cpp). The physics is Physics/Ship.h.
+//
+// Keys push the ship instead of moving it, so speed and spin persist. Lengths are in the
+// scene's units (GM/c^2 for mass 1), speeds in c, timeRate of ship time per real second.
+// With gravity the ship is a unit-mass body on a timelike geodesic and thrust changes its
+// momentum; without, it obeys special relativity in the scene's coordinates.
+
+#include "BlackHole/BlackHoleParams.h"
+#include "Scene/Camera.h"
+#include "Utils/Math.h"
+
+namespace bhr {
+
+class FlightModel
+{
+public:
+    // ---- settings (saved in user/settings.json) ----
+    bool   on          = false;     // flight mode (opt-in)
+    bool   gravity     = false;     // the hole acts on the ship (opt-in)
+    bool   stabilize   = true;      // stabilised RCS: the ship damps its own spin
+    bool   shipView    = true;      // render from the ship's 4-velocity (aberration, Doppler)
+    float  thrust      = 0.02f;     // proper acceleration, c^2 per unit length
+    float  turn        = 2.5f;      // angular acceleration from the roll keys, rad/s^2
+    float  mouse       = 4.0f;      // mouse: angular speed gained per radian of classic look, 1/s
+    float  spinDamping = 1.5f;      // what stabilised RCS removes, 1/s
+    float  timeRate    = 5.0f;      // ship time per real second
+    int    hudFrame    = 0;         // HUD reference: 0 disk plane, 1 the hole, like a planet
+
+    // ---- state ----
+    DVec3  mom{0.0};                // proper velocity gamma*v (spatial part of u); no upper bound
+    DVec3  spin{0.0};               // yaw right, pitch up, roll clockwise, rad/s
+    DVec4  u{0.0};                  // 4-velocity u^mu (t, x, y, z); x = 0 when unknown
+    DVec4  p{0.0};                  // gravity on: covariant momentum p_mu
+    DVec3  pos{0.0};                // gravity on: last position handed to the camera (hole-relative)
+    bool   seeded = false;
+    double tau    = 0.0;            // ship (proper) time flown with gravity on
+
+    // One frame of flight. keys: CameraKey_* array. Returns true when the ship reached the
+    // horizon this frame (gravity is then switched off and the ship stopped).
+    bool Update(Camera& camera, const BlackHoleParams& bp, double dt, const bool* keys,
+                double mouseDx, double mouseDy, double rollDir, bool brake);
+    void SetEnabled(bool enable);   // resets speed, spin and ship time
+    void Stop();                    // zero speed and spin
+    // Speed measured by the hovering observer, in c.
+    double Speed(const Camera& camera, const BlackHoleParams& bp) const;
+    // The same speed as 1 - v, computed without cancellation (Speed() reads 1.0 in double
+    // from gamma ~ 1e8 on; this keeps every digit for the HUD), and its Lorentz factor.
+    double SpeedDeficit(const Camera& camera, const BlackHoleParams& bp) const;
+    double Gamma(const Camera& camera, const BlackHoleParams& bp) const;
+    static constexpr double kMaxGamma = 1e12;   // gravity-off cap on |mom|, so it cannot overflow
+    // Attitude in the HUD reference (degrees; roll in radians).
+    void Attitude(const Camera& camera, const BlackHoleParams& bp,
+                  double& pitchDeg, double& rollRad, double& headingDeg) const;
+    // Level the horizon in the HUD reference and stop the spin.
+    void Level(Camera& camera, const BlackHoleParams& bp);
+};
+
+} // namespace bhr

@@ -1,0 +1,45 @@
+# The pure-CPU part of the app (no Vulkan / ImGui), shared with the tests.
+add_library(AppCore STATIC
+    Timeline.cpp
+    FlightModel.cpp
+    UserSettings.cpp
+    UiShell.cpp
+    PlaybackStrip.cpp
+)
+target_include_directories(AppCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(AppCore PUBLIC Utils Scene Physics nlohmann_json::nlohmann_json)
+
+add_executable(BlackHoleRenderer
+    Main.cpp
+    Application.cpp
+    KeyBindings.cpp
+    ApplicationVR.cpp
+    ApplicationUI.cpp
+)
+target_include_directories(BlackHoleRenderer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+bhr_vulkan_executable(BlackHoleRenderer)
+
+target_link_libraries(BlackHoleRenderer PRIVATE
+    AppCore
+    Renderer
+    Platform
+    UI
+    Scene
+    Assets
+    FlatSpace
+    Progressive
+    BlackHole
+    Utils
+    VR                 # SteamVR (OpenVR) headset support
+    PostProcessBackend # the CPU post-process (export reference)
+    PostProcessGpu     # the same grade on the GPU (live preview, VR)
+    nfd::nfd            # nativefiledialog-extended — native cross-platform file dialogs
+)
+
+bhr_copy_shaders(BlackHoleRenderer)
+
+# Main-menu assets (background still) next to the executable.
+add_custom_command(TARGET BlackHoleRenderer POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/Assets/Menu" "$<TARGET_FILE_DIR:BlackHoleRenderer>/Assets/Menu"
+    COMMENT "Copying main-menu assets to output directory"
+)

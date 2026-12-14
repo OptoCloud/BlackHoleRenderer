@@ -1,0 +1,130 @@
+// Progressive/GenerateSamples.hlsl - Build the per-frame compact sample list.
+//
+// One thread per pixel. Each thread evaluates a density threshold (using an
+// interleaved gradient noise offset by the frame index) and, if the pixel
+// should be traced this frame, atomically appends its packed index to the
+// compact sample list SSBO.
+//
+// Outputs:
+//   - g_SampleList[0..count-1]   = packed pixel indices
+//   - g_SampleCountBuf[0]        = sample count (atomic counter)
+//   - g_SampleCountBuf[1..3]     = VkDispatchIndirectCommand (written by
+//                                  FixupIndirect after GenerateSamples)
+
+// The weak-field split starts from the photon's own direction (the camera ray in the
+// moving observer's frame), which needs the Kerr-Schild ray setup; single precision is
+// plenty for a direction.
+#define KS_FP32 1
+#define double  float
+#define double3 float3
+#define double4 float4
+
+#include "../Common/Random.hlsl"
+#include "../Common/Camera.hlsl"
+#include "../BlackHole/BlackHoleCommon.hlsl"
+#include "../BlackHole/TetradKS.hlsl"
+#include "../BlackHole/WeakField.hlsl"
+#include "../BlackHole/SkyLookup.hlsl"
+
+struct Push
+{
+    uint  width;
+    uint  height;
+    uint  frameIndex;
+    float density;           // [0, 1]; fraction of pixels to sample
+    uint  resetAccum;        // 1 when camera just invalidated
+    uint  maxSamples;        // cap on the sample list size
+    float weakFieldB;        // weak-field split: > 0 fixed threshold impact parameter (M),
+                             // < 0 automatic (quarter-pixel accuracy, |value| the floor), 0 off
+    float nearDensity;       // with the split: fraction of the INTEGRATED rays traced per frame
+};
+
+[[vk::push_constant]] Push pc;
+
+[[vk::binding(0, 0)]] RWStructuredBuffer<uint>                         g_SampleList;
+[[vk::binding(1, 0)]] RWStructuredBuffer<uint>                         g_SampleCountBuf;
+[[vk::binding(2, 0)]] [[vk::image_format("r32ui")]] RWTexture2D<uint>  g_SampleMap;   // 0 = unsampled this frame
+
+// Weak-field split (pc.weakFieldB > 0, used by VR). This pass then also SHADES
+// the rays that pass far from the hole (closed-form bending + one sky lookup)
+// and appends only the rays that need the geodesic integrator to the list.
+// The split has to happen here, before compaction: skipping rays inside the
+// transport shader saves nothing, because the idle threads still occupy the
+// hardware thread groups of the few that integrate.
+[[vk::binding(3, 0)]] ConstantBuffer<CameraData>                          camera;
+[[vk::binding(4, 0)]] ConstantBuffer<GpuBlackHole>                        bh;
+[[vk::binding(5, 0)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> g_AccumColor;
+[[vk::binding(6, 0)]] TextureCube<float4>                                 SkyCubemap;
+[[vk::binding(7, 0)]] SamplerState                                        SkySampler;
+
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= pc.width || id.y >= pc.height)
+        return;
+
+    uint2 px = id.xy;
+
+    // Clear this frame's sample-mask bit.
+    g_SampleMap[px] = 0;
+
+    float density = pc.density;
+    if (pc.weakFieldB != 0.0)
+    {
+        float2 res    = float2(pc.width, pc.height);
+        float3 rayDir = ReconstructWorldRayF(float2(px) + 0.5, res, camera.invViewProj);
+        float  skyRad = 0.5 * length(ReconstructWorldRayF(float2(px) + float2(1.5, 0.5), res, camera.invViewProj) - rayDir);
+        float3 x0     = camera.positionWS - BH_Center(bh);
+        float  M      = BH_Mass(bh), a = BH_Spin(bh);
+        float4 P0     = GenerateCameraRayObsKS(x0, rayDir, M, a, bh.diskLook3.y, bh.camVel, bh.diskLook3.z);
+        float3 dir    = WeakFieldPhotonDirKS(x0, P0, M, a);
+        float3 bent   = dir;
+        // skyRad is half a pixel: the automatic threshold holds the error to a quarter.
+        // The star radius the tracer tests with (SparseTransport: 0.75 px at the star's distance).
+        float  starMin = 1.5 * skyRad * length(bh.starPosRadius.xyz - x0);
+        float  alpha  = WeakFieldDeflection(bh, x0, dir, pc.weakFieldB, 0.5 * skyRad, starMin, bent);
+        if (alpha >= 0.0)
+        {
+            float  skyLod = SkyPixelLod(SkyCubemap, float2(px) + 0.5, res, camera.invViewProj);
+            float3 c = SampleSkyShiftedKS(SkyCubemap, SkySampler, bent, skyRad, skyLod, bh, (float) P0.x);
+            g_AccumColor[px] = float4(c, 1.0);
+            g_SampleMap[px]  = 1u;      // resolved: Reconstruct copies it through
+            return;
+        }
+        density = pc.nearDensity;       // an integrated ray: thin these, not the far field
+    }
+
+    // Full density: every pixel is sampled, so the list is just the pixels in
+    // order and needs no compaction. This skips the atomic append below, which is
+    // one counter shared by every thread: at full density that contention, not the
+    // ray tracing, was the most expensive part of the frame.
+    if (density >= 1.0 && pc.weakFieldB == 0.0)
+    {
+        uint direct = px.y * pc.width + px.x;
+        if (direct < pc.maxSamples)
+        {
+            g_SampleList[direct] = (px.y << 16) | (px.x & 0xFFFFu);
+            g_SampleMap[px] = 1u;
+        }
+        if (px.x == 0u && px.y == 0u)
+            g_SampleCountBuf[0] = min(pc.width * pc.height, pc.maxSamples);
+        return;
+    }
+
+    // Decide whether to sample this pixel.
+    float rnd = InterleavedGradientNoise(px, pc.frameIndex);
+    bool  sampleThisFrame = rnd < density;
+    if (!sampleThisFrame)
+        return;
+
+    // Append to the compact list. The first element of the count buffer is
+    // the atomic counter.
+    uint slot;
+    InterlockedAdd(g_SampleCountBuf[0], 1u, slot);
+    if (slot >= pc.maxSamples)
+        return;
+
+    uint packed = (px.y << 16) | (px.x & 0xFFFFu);
+    g_SampleList[slot] = packed;
+    g_SampleMap[px] = 1u;
+}

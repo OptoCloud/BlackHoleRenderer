@@ -1,0 +1,119 @@
+# VR
+
+The renderer can drive a headset through SteamVR (OpenVR). VR uses the fast fp32
+preview tracer for both eyes; the full-quality fp64 render is desktop only.
+
+## Starting VR
+
+| Way | Effect |
+|---|---|
+| `BlackHoleRenderer --vr` or `BHR_VR=1` | SteamVR headset. |
+| Main menu, VIRTUAL REALITY, "Enter VR (SteamVR)" | The same, from the GUI. |
+| `BlackHoleRenderer --vr-sim` or `BHR_VR=sim` | A simulated headset (2016 x 2240 per eye, 90 Hz), for development without hardware. Not offered in the GUI. |
+
+VR has to be chosen before Vulkan starts, so entering or leaving it tears the app down
+and starts it again. Leave VR from the pause menu (Escape), "Exit VR"; that lands on the
+main menu.
+
+If the SteamVR runtime is not installed, no headset is detected, or SteamVR fails to
+start, the app logs why and runs on the desktop instead. Builds without OpenVR offer only
+the simulated headset. VR cannot be combined with a headless job.
+
+## What runs in VR
+
+- Each eye is traced by its own progressive fp32 tracer (`BHR_VR_FP64=1` switches to the
+  fp64 preview shader, much slower). Rays passing far from the hole use a closed-form
+  far-field formula instead of the integrator ("Analytic far field").
+- The sky defaults to the baked cubemap in VR (a single texture fetch instead of the
+  per-ray procedural sky), unless `BHR_SKY` is set; the "Procedural sky" checkbox turns
+  the per-ray sky back on.
+- The desktop camera (orbit or free-fly, mouse and keyboard) is the rig: the headset's
+  tracking space rides on it, so the keyboard still flies you around while you look about.
+- The window mirrors both eyes side by side, or only the left one ("Mirror both eyes").
+- Render mode, quick render, screenshots (F12) and full screen are not available in VR.
+
+## Frame-rate governor
+
+The governor holds a target frame rate by spending a budget on the expensive near-hole
+rays: render scale and ray density drop together, so the picture softens rather than
+turning sparse. Far rays are always drawn at every pixel.
+
+- Target: half the headset's display rate (at least 30 fps) by default.
+- Hard floor: 24 fps. A frame slower than that cuts the budget at once.
+- Slower than target twice in a row: the budget shrinks in proportion. Clearly faster:
+  it grows 3 % a frame. On target: it probes upward slowly below a ceiling set at the last
+  overrun (SteamVR locks a late app to a fraction of the display rate, which would
+  otherwise hide spare headroom).
+- Lone stalls (a file dialog, a shader compile) are ignored.
+
+## VR page (Adjustments)
+
+Shown only in VR.
+
+| Setting | Range | Default | Meaning |
+|---|---|---|---|
+| Target FPS | 24..display rate | half the display rate | Governor aim. Lower = sharper. |
+| Lowest resolution | 0.25..1 | 0.6 | The eyes are never rendered below this fraction of full size; past it the frame rate drops instead (the compositor reprojects). |
+| Lowest ray density | 1/12..1 | 0.4 | Smallest share of near-hole rays traced per frame; the rest is filled in from neighbours and earlier frames. |
+| Analytic far field (M) | 0..100 | 12 | Rays farther than this from the hole (and clear of the disk and objects) use the closed-form formula. 0 = integrate every ray. |
+| Max geodesic steps | 16..192 | 192 | Rays that run out are drawn black. |
+| World scale (M per metre) | 0.01..100 | 1 | How far one metre of head movement (and your eye separation) reaches in the scene. |
+| Show the GUI in the headset, HUD while flying | | on, on | The in-headset panel (see below). |
+| Panel width, Panel distance | 0.6..3 m, 0.8..4 m | 1.6 m, 1.7 m | Size and distance of the panel. |
+| Turn rate (deg/s) | 20..180 | 70 | Smooth turn speed of the right stick. |
+| Recenter | | | Make the current head position and facing the camera's (yaw only, the horizon stays level). |
+| Mirror both eyes | | on | Desktop mirror: both eyes side by side, or the left eye only. |
+| Post FX | | off | Realtime post FX per eye (settings on the Post FX page). |
+
+Readouts show the headset, runtime, eye size, tracer precision, frame rate, traced size
+and ray density, and the controllers' state. Target FPS, the two floors, max steps and the
+far-field radius are saved in `user/settings.json` (section `vr`); a `BHR_VR_*` value
+given at launch beats the saved one.
+
+## Controllers and in-headset GUI
+
+Controller input and the in-headset panel are implemented but
+have only been exercised against the simulated headset; they are not yet checked on
+real hardware. Input uses the legacy OpenVR controller state.
+
+| Input | Effect |
+|---|---|
+| Left stick | Move forward / strafe, in the direction the head looks (levelled). |
+| Right stick | x: smooth turn; y: up / down. |
+| Right trigger / left trigger | Faster (up to 5x) / slower. |
+| Right menu or A button | Open or close the menu (same as Escape). |
+| Left menu or A button | Recenter. |
+| Menu open | Point the right controller at the panel; the trigger clicks. |
+
+With "Show the GUI in the headset" on, the menu opens as a SteamVR overlay panel fixed in
+front of where you were facing, and the HUD can ride with the head while flying.
+
+## Environment variables
+
+| Variable | Effect |
+|---|---|
+| `BHR_VR=1` / `BHR_VR=sim` | Same as `--vr` / `--vr-sim`. |
+| `BHR_VR_POST=1` | Start with post FX on (`0` forces it off). |
+| `BHR_VR_FPS=<fps>` | Target frame rate, 24..240. |
+| `BHR_VR_STEPS=<n>` | Max geodesic steps, 8..192. |
+| `BHR_VR_WEAKFIELD=<M>` | Analytic far-field radius in M. |
+| `BHR_VR_SCALE=<s>` | World scale, 0.01..100 M per metre. |
+| `BHR_VR_FP64=1` | Trace the eyes in fp64. |
+| `BHR_VR_BUDGET=<0..1>` | Pin the governor's budget (governor off), for measuring cost. |
+| `BHR_VR_LOG=1` | Log fps, render scale, density and per-pass GPU times every 2 s. |
+| `BHR_VR_SHOT=<frame>` | At that frame write `vr_left.exr` and `vr_right.exr` (each eye's linear traced image, after post FX if on) and exit. |
+| `BHR_VR_SIM_EYE=<px>` | Simulated headset: square eyes of this size, 256..4096. |
+| `BHR_VR_PANEL_TEST=1` | Draw the in-headset panel on the simulated headset too (exercises that path). |
+
+To look at a VR shot:
+
+```
+PostProcessor vr_left.exr vr_left_out.exr --png left.png --tonemap none --no-bloom
+```
+
+## Performance notes
+
+To reduce blur near the hole on high-resolution headsets, there is
+cheaper volumetric gas in the fp32 tracer, and the two governor floors became settings
+so that the frame rate gives way before the picture does. It has not been verified on a
+real headset.

@@ -1,0 +1,18 @@
+// Tests/TestCodes.hlsli - kernel ids of the GPU test harness, shared by ShaderTests.hlsl
+// and Tests/TestGpuShaders.cpp (plain #defines, valid in both languages).
+
+#ifndef TESTS_TEST_CODES_HLSLI
+#define TESTS_TEST_CODES_HLSLI
+
+#define TEST_EVAL       0u   // EvalKS, HamiltonianKS, RhsKS at a point
+#define TEST_RK4        1u   // n fixed RK4StepKS steps, max |H| along the way
+#define TEST_CAMRAY     2u   // GenerateCameraRayObsKS + its observer (CameraObserverKS) + RhsKS of the result
+#define TEST_TETRAD     3u   // BuildTetradKS(ZamoFromK)
+#define TEST_INTEGRATE  4u   // IntegrateKS with every body / disk off (pure geodesic)
+#define TEST_REDSHIFT   5u   // DiskRedshift vs VolumeRedshift in the equatorial plane
+#define TEST_SCALAR     6u   // SqrtKS, KerrRadiusKS
+#define TEST_CAPTURE    7u   // GuaranteedCaptureKS (the integrator's early-out for plunging rays)
+#define TEST_WEAKFIELD  8u   // WeakFieldDeflectionCore from a KS photon's own coordinate velocity
+#define TEST_SKYDOPPLER 9u   // SkyDopplerKS / SkyColourTemperature (the sky's frequency shift)
+
+#endif // TESTS_TEST_CODES_HLSLI

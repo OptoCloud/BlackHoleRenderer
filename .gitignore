@@ -1,0 +1,4 @@
+# Editor and local files
+.vscode/
+.idea/
+.vs/

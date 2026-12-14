@@ -1,0 +1,46 @@
+include(GoogleTest)
+add_executable(BlackHoleTests
+    TestBlackHoleParams.cpp
+    TestMath.cpp
+    TestKerrSchild.cpp
+    TestGeodesicKS.cpp
+    TestParticle.cpp
+    TestAdaptiveStep.cpp
+    TestTetrad.cpp
+    TestPostProcess.cpp
+    TestPostEffects.cpp
+    TestSkyGen.cpp
+    TestMeshBvh.cpp
+    TestTimeline.cpp
+    TestCamera.cpp
+    TestShip.cpp
+    TestFarTier.cpp
+    TestFlightModel.cpp
+    TestUnits.cpp
+    TestUserSettings.cpp
+    # GUI shell state machine, and the app's ImGui panels laid out offscreen (no window).
+    TestUiShell.cpp
+    TestGuiLayout.cpp
+    TestPlaybackStrip.cpp
+    TestEnv.cpp
+    TestThreadPool.cpp
+    # SPIRV-Reflect over the compiled shaders (Renderer/SpirvReflect): CPU only, no device.
+    TestShaderReflection.cpp
+    # GPU harness: dispatches Shaders/Tests/ShaderTests.hlsl (the shipped HLSL) on Vulkan.
+    TestGpuShaders.cpp
+    # GPU post chain vs the CPU post backend (drift), and its 720p cost.
+    TestGpuPost.cpp
+    # VHS record/playback chain (CPU reference).
+    TestVhs.cpp
+)
+# AppCore: Timeline and FlightModel (pure CPU). Vulkan for the GPU harness: the same
+# loader the renderer links (BHR_VULKAN_LIB, cmake/BhrTargets.cmake).
+target_link_libraries(BlackHoleTests PRIVATE GTest::gtest_main AppCore UI Utils Physics Scene Sky PostProcessBackend PostProcessGpu Assets
+    nlohmann_json::nlohmann_json ${BHR_VULKAN_LIB} Vulkan::Headers unofficial::spirv-reflect)
+target_compile_definitions(BlackHoleTests PRIVATE
+    BHR_SHADER_TEST_SPV="${CMAKE_BINARY_DIR}/Shaders/Tests/ShaderTests.spv"
+    BHR_SHADER_DIR="${CMAKE_BINARY_DIR}/Shaders")
+if(TARGET Shaders)
+    add_dependencies(BlackHoleTests Shaders)
+endif()
+gtest_discover_tests(BlackHoleTests)

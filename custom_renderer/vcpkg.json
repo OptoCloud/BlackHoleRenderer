@@ -1,0 +1,29 @@
+{
+  "name": "blackhole-renderer",
+  "version": "0.1.0",
+  "dependencies": [
+    "glfw3",
+    "glm",
+    {
+      "name": "imgui",
+      "features": [
+        "glfw-binding",
+        "vulkan-binding",
+        "docking-experimental",
+        "freetype"
+      ]
+    },
+    "implot",
+    "vulkan-memory-allocator",
+    "vk-bootstrap",
+    "spirv-reflect",
+    "spdlog",
+    "nlohmann-json",
+    "tinygltf",
+    "stb",
+    "gtest",
+    "openexr",
+    "nativefiledialog-extended",
+    "openvr"
+  ]
+}

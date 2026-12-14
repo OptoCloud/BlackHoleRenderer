@@ -1,0 +1,15 @@
+add_library(Assets STATIC
+    ImageLoader.cpp
+    ExrWriter.cpp
+    ImageWriter.cpp   # the one stb_image_write implementation (PNG output for the tools)
+    MeshBvh.cpp
+)
+target_include_directories(Assets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+target_include_directories(Assets PRIVATE ${Stb_INCLUDE_DIR})
+target_link_libraries(Assets PUBLIC Utils Scene OpenEXR::OpenEXR)
+
+# Mesh import (MeshBvh.cpp): tinygltf is header-only in vcpkg and parses with nlohmann-json.
+find_path(TINYGLTF_INCLUDE_DIRS "tiny_gltf.h")
+target_include_directories(Assets PRIVATE ${TINYGLTF_INCLUDE_DIRS})
+target_link_libraries(Assets PRIVATE nlohmann_json::nlohmann_json)

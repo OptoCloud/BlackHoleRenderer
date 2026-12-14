@@ -1,0 +1,95 @@
+name: Build (custom_renderer)
+
+# Compiles the standalone C++20 / Vulkan renderer in custom_renderer/ on Linux and
+# Windows and runs its unit tests. CUDA is not installed: it is optional and only adds
+# ParticleLab's particle backend, which CI does not build.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'custom_renderer/**'
+      - '.github/workflows/build.yml'
+  pull_request:
+    paths:
+      - 'custom_renderer/**'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+# Cancel superseded runs of the same ref to save CI minutes.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux is pinned to an LTS image rather than ubuntu-latest, so a runner image
+        # change cannot break the dependency build unannounced.
+        os: [ubuntu-24.04, windows-latest]
+
+    env:
+      # GitHub-hosted runners ship a pre-bootstrapped vcpkg at this path.
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg-root-placeholder
+      # Build dependencies once, then reuse via the GitHub Actions binary cache.
+      VCPKG_BINARY_SOURCES: 'clear;x-gha,readwrite'
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Point VCPKG_ROOT at the runner's pre-installed vcpkg
+        run: echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+
+      # vcpkg's GitHub Actions binary cache needs these two tokens exported as
+      # real env vars (the runner only exposes them to this helper context).
+      - name: Export GitHub Actions cache tokens for vcpkg
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+
+      # System libraries that vcpkg's glfw3 / GL ports link against on Linux, and the
+      # autotools set its make-based ports need (libxcrypt wants autoconf-archive).
+      # (On Windows these come from the platform SDK and need no extra install.)
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config autoconf autoconf-archive automake libtool-bin libltdl-dev \
+            libgl1-mesa-dev libglu1-mesa-dev \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
+            libxi-dev libxext-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols extra-cmake-modules
+
+      - name: Install Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: 1.3.296.0
+          install_runtime: true
+          cache: true
+          stripdown: true
+
+      - name: Configure
+        run: |
+          cmake -S custom_renderer -B custom_renderer/build             -DCMAKE_BUILD_TYPE=Release             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"             -DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST
+
+      - name: Build
+        run: cmake --build custom_renderer/build --config Release --parallel
+
+      - name: Test
+        # Unit tests. The CPU suites (math, Kerr-Schild, geodesics, camera, ship,
+        # timeline, post-process) need no GPU. The GpuShaders suite runs the shipped
+        # HLSL on Vulkan and skips itself when the runner has no usable device.
+        run: ctest --test-dir custom_renderer/build -C Release --output-on-failure

@@ -1,0 +1,223 @@
+#pragma once
+
+#include "Renderer/Buffer.h"
+#include "Renderer/Image.h"
+#include "Renderer/ComputePass.h"
+#include "Scene/Camera.h"
+#include "Utils/Math.h"
+
+#include <vk_mem_alloc.h>
+#include <vulkan/vulkan.h>
+
+#include <array>
+#include <cstdint>
+#include <memory>
+
+namespace bhr {
+
+class DescriptorAllocator;
+class PipelineCache;
+class BlackHoleRenderer;
+class SkyRenderer;
+
+// --------------------------------------------------------------------------
+// SparseRenderer — Milestone 3 progressive sparse renderer.
+//
+// Owns the accumulation / sample-list / output resources and runs four
+// compute passes per frame:
+//   1. GenerateSamples — per-pixel density test, builds compact sample list
+//   2. FixupIndirect   — writes the indirect dispatch args from sample count
+//   3. SparseTransport — per-sample RK4 null geodesic, writes accumColor
+//   4. Reconstruct    : spatial fill-in (Gaussian gather over this frame's
+//                        samples; no temporal history), writes outputImage
+//
+// It writes its final HDR result to the Renderer's shared storage image so
+// the existing blit-to-swapchain path still works unchanged.
+// --------------------------------------------------------------------------
+class SparseRenderer
+{
+public:
+    struct InitInfo
+    {
+        VkDevice             device;
+        VkPhysicalDevice     physicalDevice;
+        VmaAllocator         allocator;
+        DescriptorAllocator* descriptorAllocator;
+        PipelineCache*       pipelineCache;
+        VkExtent2D           extent;
+        VkImage              outputImage;
+        VkImageView          outputImageView;
+        BlackHoleRenderer*   blackHoleRenderer;
+        SkyRenderer*         skyRenderer;
+        // True traces with the single-precision build of the transport shader
+        // (SparseTransportF32): several times faster, less accurate close to the
+        // photon ring / horizon. Fixed at Init.
+        bool                 singlePrecision = false;
+    };
+
+    enum class QualityPreset : int
+    {
+        UltraFast = 0,
+        Fast      = 1,
+        Balanced  = 2,
+        Quality   = 3,
+    };
+
+    SparseRenderer() = default;
+    ~SparseRenderer() = default;
+
+    SparseRenderer(const SparseRenderer&) = delete;
+    SparseRenderer& operator=(const SparseRenderer&) = delete;
+
+    void Init(const InitInfo& info);
+    void Shutdown(VkDevice device, VmaAllocator allocator);
+
+    /// Recreate internal render targets when the swapchain is resized.
+    void Resize(const InitInfo& info);
+
+    /// Render a single progressive pass. Writes HDR output into
+    /// info.outputImage (passed at Init time) in VK_IMAGE_LAYOUT_GENERAL.
+    void Render(VkCommandBuffer cmd, const CameraData& camData,
+                bool cameraMoved);
+
+    /// The same frame as Render(), split in three so a caller with several
+    /// SparseRenderers (VR: one per eye) can record all the Begin phases, then all
+    /// the Trace dispatches back to back, then all the End phases. With no barrier
+    /// between the Trace dispatches the GPU runs them concurrently, which matters
+    /// because one dispatch takes at least as long as its slowest ray however few
+    /// rays it has.
+    void RenderBegin(VkCommandBuffer cmd, const CameraData& camData, bool cameraMoved);
+    void RenderTrace(VkCommandBuffer cmd);
+    void RenderEnd(VkCommandBuffer cmd);
+
+    void SetQuality(QualityPreset q);
+    [[nodiscard]] QualityPreset GetQuality() const { return m_quality; }
+
+    [[nodiscard]] float  GetDensity() const { return m_density; }
+    [[nodiscard]] uint32_t GetFramesSinceInvalidation() const { return m_framesSinceInvalidation; }
+    /// Approximate fraction of pixels that have been traced at least once
+    /// since the last camera invalidation, in [0, 1].
+
+    /// Render only the top-left `width` x `height` pixels of the output image
+    /// (clamped to the allocated extent; 0 = the full extent). The camera is
+    /// mapped onto that sub-rectangle, so this is a free per-frame resolution
+    /// change: no reallocation. Reset to the full extent by Resize().
+    void SetActiveExtent(uint32_t width, uint32_t height);
+    [[nodiscard]] VkExtent2D GetActiveExtent() const;
+
+    /// Pin the per-frame sample density (fraction of pixels traced) instead of
+    /// the preset-driven "coarse while moving, refine when still" schedule.
+    /// <= 0 restores the schedule. For callers that pace the frame themselves
+    /// (VR: the head never stops moving, so there is nothing to refine toward).
+    void SetFixedDensity(float density) { m_fixedDensity = density; }
+
+    /// > 0: rays whose impact parameter exceeds this many M (and clears the disk,
+    /// star and scene object) take a closed-form weak-field deflection instead of
+    /// the geodesic integrator; they are shaded in the GenerateSamples pass and
+    /// never enter the sample list. 0 (default) integrates every ray. Used by VR,
+    /// where the wide field of view makes those rays most of the frame.
+    /// < 0: automatic threshold per pixel (series error under a quarter pixel), with
+    /// |impactM| as the floor; the integrated rays keep the progressive density (desktop).
+    void SetWeakFieldImpact(float impactM) { m_weakFieldB = impactM; }
+
+    /// With the weak-field split on: the fraction of the rays that need the
+    /// geodesic integrator that is traced per frame (1 = all). It replaces the
+    /// sample density for those rays and never thins the cheap weak-field ones,
+    /// so the far sky stays sharp while the costly region near the hole is filled
+    /// in from sparse samples.
+    void SetNearDensity(float density) { m_nearDensity = density; }
+    /// Geodesic step cap for this renderer (0 = the shader's preview default).
+    /// Rays that run out are drawn black, so too low a cap fattens the shadow edge.
+    void SetPreviewSteps(uint32_t steps) { m_previewSteps = steps; }
+
+    /// Force a full reset of the accumulation state.
+    void Invalidate() { m_needsReset = true; }
+    /// True while an Invalidate() has not been picked up by a Render() yet.
+    [[nodiscard]] bool NeedsReset() const { return m_needsReset; }
+
+
+private:
+    void CreateTargets(const InitInfo& info);
+    void DestroyTargets(VkDevice device, VmaAllocator allocator);
+
+    void CreatePipelines(VkDevice device, PipelineCache& cache);
+    void DestroyPipelines(VkDevice device);
+
+    void WriteDescriptors(VkDevice device, const InitInfo& info);
+
+    // Spatial-fill reconstruct dispatch (preview). Assumes accumColor/sampleMap GENERAL-readable,
+    // output GENERAL-writable.
+    void RecordReconstruct(VkCommandBuffer cmd, uint32_t w, uint32_t h);
+
+    void UpdateDensity(bool cameraMoved);
+
+    static void BarrierImage(VkCommandBuffer cmd, VkImage image,
+                             VkImageLayout oldLayout, VkImageLayout newLayout,
+                             VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess,
+                             VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess,
+                             VkImageAspectFlags aspect);
+
+    // --- Per-pass parameters ---
+    struct QualityParams
+    {
+        float    initialDensity;
+        float    refinementMultiplier;
+    };
+
+    // --- Owned render targets ---
+    Image m_accumColor;        // RGBA16F storage — written by SparseTransport
+    Image m_sampleMap;         // R32UINT  storage — per-frame sampled flag
+
+    // --- Compact dispatch buffers ---
+    Buffer m_sampleListBuf;     // uint[width*height]
+    Buffer m_sampleCountBuf;    // uint[4]: count, indirectX, indirectY, indirectZ
+
+    // --- Compute passes + their descriptor sets ---
+    ComputePass     m_generate;      // set 0 (ssbos + sampleMap)
+    VkDescriptorSet m_genDS = VK_NULL_HANDLE;
+
+    ComputePass     m_fixup;         // set 0 (count ssbo)
+    VkDescriptorSet m_fixDS = VK_NULL_HANDLE;
+
+    ComputePass     m_transport;     // set 0 (camera + list + accum), set 1 (bh), set 2 (sky)
+    VkDescriptorSet m_trDS0 = VK_NULL_HANDLE;
+    VkDescriptorSet m_trDS1 = VK_NULL_HANDLE;
+    VkDescriptorSet m_trDS2 = VK_NULL_HANDLE;
+
+    ComputePass     m_reconstruct;   // set 0 (camera + all accum + prev + output)
+    VkDescriptorSet m_recDS = VK_NULL_HANDLE;
+
+    // Camera UBO — SparseRenderer uploads CameraData here each frame. We
+    // keep our own UBO rather than sharing with Renderer so the render-mode
+    // switch is clean.
+    Buffer m_cameraUBO;
+
+    // --- External handles captured at Init ---
+    VkDevice         m_device          = VK_NULL_HANDLE;
+    VmaAllocator     m_allocator       = VK_NULL_HANDLE;
+    VkImage          m_outputImage     = VK_NULL_HANDLE;
+    VkImageView      m_outputImageView = VK_NULL_HANDLE;
+
+    // --- State ---
+    VkExtent2D   m_extent{};
+    VkExtent2D   m_activeExtent{};                  // {0,0} = full extent
+    float        m_fixedDensity            = 0.0f; // <= 0: preset schedule
+    float        m_weakFieldB              = 0.0f; // 0 = integrate every ray; > 0 fixed threshold (M);
+                                                   // < 0 automatic, quarter-pixel accurate, |value| the floor
+    float        m_nearDensity             = 1.0f; // fraction of integrated rays traced per frame
+    uint32_t     m_previewSteps            = 0;    // 0 = shader default
+    bool         m_singlePrecision         = false;
+    uint32_t     m_frameIndex              = 0;
+    uint32_t     m_framesSinceInvalidation = 0;
+    bool         m_needsReset              = true;
+    float        m_density                 = 0.0625f; // 1/16
+
+    QualityPreset m_quality = QualityPreset::Balanced;
+    QualityParams m_qualityParams{};
+
+    // Cached layouts for rebinding after resize
+    BlackHoleRenderer* m_bh = nullptr;
+    SkyRenderer*       m_sky = nullptr;
+};
+
+} // namespace bhr
