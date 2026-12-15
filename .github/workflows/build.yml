@@ -176,6 +176,7 @@ jobs:
 
       - name: Install Vulkan SDK (Linux)
         if: runner.os == 'Linux' && steps.vulkan-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 15
         env:
           VK_SHA: 79b0a1593dadc46180526250836f3e53688a9a5fb42a0e5859eb72316dc4d53e
         run: |
@@ -195,6 +196,7 @@ jobs:
 
       - name: Install Vulkan SDK (Windows)
         if: runner.os == 'Windows' && steps.vulkan-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 15
         shell: pwsh
         env:
           VK_SDK_SHA: acb4ae0786fd3e558f8b3c36cc3eba91638984217ba8a6795ec64d2f9ffd8c4b
@@ -207,23 +209,28 @@ jobs:
           $p = Start-Process $exe -ArgumentList "--root C:\VulkanSDK\$env:VK_VER --accept-licenses --default-answer --confirm-command install" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Vulkan SDK installer failed: $($p.ExitCode)" }
 
-      # The runtime puts the vulkan-1.dll loader in System32 (outside the cache), so the
-      # test executable can start. It is small; install it every run.
-      - name: Install Vulkan runtime and point at the SDK (Windows)
+      # The vulkan-1.dll loader, so the test executable can start: taken from LunarG's
+      # runtime components zip and put on PATH (the runtime installer, VulkanRT-*.exe /S,
+      # never returned on the runner). Then the SDK on PATH and in VULKAN_SDK.
+      - name: Install Vulkan loader and point at the SDK (Windows)
         if: runner.os == 'Windows'
+        timeout-minutes: 5
         shell: pwsh
         env:
-          VK_RT_SHA: 93a14d17f70bde4e5e2a4daf0af0e72b0fcb9693d84757ffd08255e5828d28ca
+          VK_RT_SHA: e0429f91cf356fe99e381f7d22e568ac81945669f1be1772d933a0d189230452
         run: |
           $ErrorActionPreference = 'Stop'
-          $name = "VulkanRT-$env:VK_VER-Installer.exe"
-          $exe = Join-Path $env:RUNNER_TEMP $name
-          Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$env:VK_VER/windows/$name" -OutFile $exe
-          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $env:VK_RT_SHA) { throw "checksum mismatch: $name" }
-          Start-Process $exe -ArgumentList '/S' -Wait
+          $name = "VulkanRT-$env:VK_VER-Components"
+          $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+          Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$env:VK_VER/windows/$name.zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:VK_RT_SHA) { throw "checksum mismatch: $name.zip" }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          $dir = Join-Path $env:RUNNER_TEMP "$name\x64"
+          if (-not (Test-Path "$dir\vulkan-1.dll")) { throw "no vulkan-1.dll in $name.zip" }
           $root = "C:\VulkanSDK\$env:VK_VER"
+          if (-not (Test-Path "$root\Bin\dxc.exe")) { throw "no Vulkan SDK at $root" }
           "VULKAN_SDK=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "$root\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          "$dir", "$root\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
       - name: Configure
         run: |
