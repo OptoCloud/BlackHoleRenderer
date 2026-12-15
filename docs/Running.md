@@ -19,6 +19,7 @@ BlackHoleRenderer --render-sequence t.json --out dir [--name prefix] [options]
 | `--vr-sim` | Simulated headset, for development only. |
 | `--render-still`, `--render-sequence` | Headless jobs. See [Headless rendering](Headless-Rendering.md). |
 | `--help`, `-h` | Print the usage. |
+| `--version` | Print the version and exit. |
 
 Exit codes: 0 success, 2 bad arguments or a failed headless job, 1 a fatal error (for
 example a missing shader file).

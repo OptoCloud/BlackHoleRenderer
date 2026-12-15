@@ -17,6 +17,8 @@ add_executable(BlackHoleRenderer
     ApplicationUI.cpp
 )
 target_include_directories(BlackHoleRenderer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+# --version; Main.cpp only, so a version bump recompiles one file.
+set_source_files_properties(Main.cpp PROPERTIES COMPILE_DEFINITIONS "BHR_VERSION=\"${PROJECT_VERSION}\"")
 bhr_vulkan_executable(BlackHoleRenderer)
 
 target_link_libraries(BlackHoleRenderer PRIVATE

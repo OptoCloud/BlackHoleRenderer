@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(BlackHoleRenderer VERSION 0.1.0 LANGUAGES CXX)
+project(BlackHoleRenderer VERSION 1.0.0 LANGUAGES CXX)   # a release tag must match (release.yml)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -126,6 +126,9 @@ add_subdirectory(Source/FlareLab)
 # ParticleLab: standalone interactive GR particle simulator.
 add_subdirectory(Source/ParticleLab)
 add_subdirectory(Source/Tools)
+
+# Install rules and release packages (cpack)
+include(cmake/Packaging.cmake)
 
 # Tests
 enable_testing()

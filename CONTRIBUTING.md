@@ -17,7 +17,7 @@ ctest --test-dir build -C Release --output-on-failure
 - Check GUI changes with tests, logs and headless jobs (`--render-still`, `--render-sequence`, `BHR_SHOT`), not by driving the desktop with synthetic input. Pass `--no-startup` (or `BHR_NOSTARTUP=1`) to scripted runs so the app does not stop on the main menu.
 - Final renders are not bit-reproducible: compare EXR channels against several baselines, not PNGs ([Headless rendering](docs/Headless-Rendering.md#comparing-renders)).
 
-CI (`.github/workflows/build.yml`) builds Release on `windows-latest` and `ubuntu-24.04` and runs `ctest`. Its runners have no fp64 GPU, so the GPU suites skip there: run them locally when you touch shaders or the GPU post chain.
+CI (`.github/workflows/build.yml`) builds Release on `windows-latest` and `ubuntu-24.04`, runs `ctest` and builds the release package; a pushed `vX.Y.Z` tag publishes a release ([Building](docs/Building.md#packages-and-releases)). Its runners have no fp64 GPU, so the GPU suites skip there: run them locally when you touch shaders or the GPU post chain.
 
 ## Tests
 

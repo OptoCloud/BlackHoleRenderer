@@ -8,11 +8,16 @@
 #include <exception>
 #include <string>
 
+#ifndef BHR_VERSION
+#define BHR_VERSION "dev"   // set from the CMake project version (Source/App/CMakeLists.txt)
+#endif
+
 // Switches:
 //   --vr                  render to a SteamVR headset (falls back to the desktop if none)
 //   --vr-sim              render the VR path against a simulated headset (no hardware).
 //                         Development and debugging only: deliberately not offered in the GUI.
 //   --no-startup          skip the main menu (also BHR_NOSTARTUP=1)
+//   --version             print the version and exit
 //
 // Headless render: the window shows only a progress overlay, input is
 // ignored, and the app exits when the job is done (exit code 0 ok, 2 failed).
@@ -69,6 +74,7 @@ int main(int argc, char** argv)
             else if (std::strcmp(a, "--duty") == 0)            headless.duty = std::atof(next(i));
             else if (std::strcmp(a, "--budget") == 0)          headless.budgetMs = std::atof(next(i));
             else if (std::strcmp(a, "--draft") == 0)           headless.draft = true;
+            else if (std::strcmp(a, "--version") == 0)         { std::printf("BlackHoleRenderer %s\n", BHR_VERSION); return 0; }
             else if (std::strcmp(a, "--help") == 0 || std::strcmp(a, "-h") == 0) { PrintUsage(); return 0; }
             else { LOG_ERROR("Unknown argument: {}", a); badArgs = true; }
         }

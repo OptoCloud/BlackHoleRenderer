@@ -88,11 +88,12 @@ sudo apt-get install -y --no-install-recommends \
   libwayland-dev libxkbcommon-dev wayland-protocols extra-cmake-modules
 ```
 
-CI configure line (single-config, Release):
+CI configure line (Ninja, Release, ccache):
 
 ```
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+  -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
   -DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST
 cmake --build build --config Release --parallel
 ```
@@ -135,6 +136,23 @@ crashes on Debug builds of the CUDA targets; build them in Release.
 relative to the current working directory; started from anywhere else the app fails
 with "Failed to open file: Shaders/...". Settings, logs and output folders are also
 written relative to the working directory (see [Running](Running.md)).
+
+## Packages and releases
+
+`cmake/Packaging.cmake` holds the install rules: `BlackHoleRenderer` and `PostProcessor` with `Shaders/`, `Assets/Menu`, `LICENSE` and `README.md` in one flat folder, plus the vcpkg DLLs on Windows. `cpack` builds the package from a configured and built tree:
+
+```
+cpack --config build/CPackConfig.cmake -C Release   # build/package/BlackHoleRenderer-<version>-<system>.zip or .tar.gz
+```
+
+To cut a release, set the version in `project(BlackHoleRenderer VERSION X.Y.Z)` in `CMakeLists.txt` (and `version` in `vcpkg.json`), commit, then tag and push the tag:
+
+```
+git tag vX.Y.Z
+git push origin vX.Y.Z
+```
+
+`.github/workflows/release.yml` checks that the tag matches the CMake version, runs the full build and tests on both platforms (`build.yml`), and publishes a GitHub release with the Windows `.zip`, the Linux `.tar.gz`, `SHA256SUMS.txt` and generated notes. The Linux package needs the system Vulkan loader (`libvulkan1`), and the Windows package needs a GPU driver that installs `vulkan-1.dll`.
 
 ## Shader build notes
 
