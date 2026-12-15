@@ -762,7 +762,7 @@ void TileRenderer::TraceUnits(VkCommandBuffer cmd, const CameraData& camData)
 
     const VkDescriptorSet trSets[] = {m_trDS0, m_trDS1, m_trDS2, m_trDS3};
     m_transport.Bind(cmd, trSets, m_trDS3 != VK_NULL_HANDLE ? 4u : 3u);
-    const bool logBatches = EnvFlag("BHR_TRACE_BATCH");
+    static const bool logBatches = EnvFlag("BHR_TRACE_BATCH");   // read once, not per frame
     for (int c = 0; c < kCostClasses; ++c)
     {
         for (const Unit& u : units[c])

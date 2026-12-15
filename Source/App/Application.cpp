@@ -840,7 +840,8 @@ void Application::UpdateFarPoint(double fovY, uint32_t heightPx)
                             flux[c] += std::max(v - sky[c], 0.0) * pixAngle * pixAngle * c3;
                     }
                 }
-            if (EnvFlag("BHR_FAR_LOG"))
+            static const bool farLog = EnvFlag("BHR_FAR_LOG");
+            if (farLog)
                 LOG_INFO("Far point: probe at {:.4g} M, flux ({:.4g}, {:.4g}, {:.4g}) rad*sr, sky ({:.3g}, {:.3g}, {:.3g})",
                          dProbe / bp.mass, flux.x, flux.y, flux.z, sky.x, sky.y, sky.z);
             m_farFlux     = flux;
@@ -1718,10 +1719,11 @@ void Application::UpdateUniverseNav()
     if (bp.skyProcedural && m_nearStars.Ready() && m_nearStarsOn)
     {
         double radius = 0.0;
-        const universe::Galaxy mw = universe::MilkyWay();
+        static const universe::Galaxy mw = universe::MilkyWay();   // constant: built once
         const uint64_t addr = m_nearStars.Update(mw, m_nav.GalaxyModelPositionPc(),
                                                  m_nav.GalaxyToTierMatrix(), radius);
-        if (EnvFlag("BHR_NEAR_DEBUG"))
+        static const bool nearDebug = EnvFlag("BHR_NEAR_DEBUG");
+        if (nearDebug)
         {
             static bool once = false;       // one line per run, not one per frame
             if (!once && m_nearStars.LastCount() > 0)
