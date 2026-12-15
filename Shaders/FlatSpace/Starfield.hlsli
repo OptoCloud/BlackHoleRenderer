@@ -107,12 +107,29 @@ float SfDustPatch(float3 x, uint seed)
     return 2.2 * p * p;
 }
 
+// --- Generated stars near the camera (Source/Universe/NearStars.h). They are real stars with
+// a position, luminosity and temperature, binned by direction on a cube map and read from
+// a buffer by device address; inside nearPc the hashed stars below are skipped, so each
+// star is drawn once. near = (radius pc, bins per face side, buffer address low, high bits).
+uint NearStarBin(float3 d, int bins)
+{
+    float3 a = abs(d);
+    int face; float u, v, m;
+    if (a.x >= a.y && a.x >= a.z)  { face = d.x >= 0.0 ? 0 : 1; m = a.x; u = d.y; v = d.z; }
+    else if (a.y >= a.z)           { face = d.y >= 0.0 ? 2 : 3; m = a.y; u = d.x; v = d.z; }
+    else                           { face = d.z >= 0.0 ? 4 : 5; m = a.z; u = d.x; v = d.y; }
+    m = max(m, 1e-30);
+    int iu = clamp(int(floor((u / m * 0.5 + 0.5) * float(bins))), 0, bins - 1);
+    int iv = clamp(int(floor((v / m * 0.5 + 0.5) * float(bins))), 0, bins - 1);
+    return uint(face * bins * bins + iv * bins + iu);
+}
+
 // params0 = (pc per world unit, brightness gain, seed, > 0 on)
 // params1 = (dust gain, glow gain, reach in cells, unused)
 // originPc = the observer's position in the field (pc); dir = the ray's direction at infinity.
 // (Camera motion around the hole is ~1e-5 pc for a Sgr A*-sized hole: no visible parallax,
 // so the hole's own position stands in for the camera's.)
-float3 StarfieldSky(float3 originPc, float3 dir, float footprint, float4 params0, float4 params1)
+float3 StarfieldSky(float3 originPc, float3 dir, float footprint, float4 params0, float4 params1, float4 nearStars)
 {
     float  gain   = params0.y;
     uint   seed   = (uint) params0.z;
@@ -249,7 +266,7 @@ float3 StarfieldSky(float3 originPc, float3 dir, float footprint, float4 params0
             float3 v = q - o;
             float  t = dot(v, dir);
             float  d = length(v);
-            if (t > 0.0 && d < reach)
+            if (t > 0.0 && d < reach && d >= nearStars.x)
             {
                 float theta = atan2(length(v - t * dir), t);
                 float acc   = 0.5 * SfGalaxy(q).x;                       // occupancy here
@@ -299,6 +316,64 @@ float3 StarfieldSky(float3 originPc, float3 dir, float footprint, float4 params0
             {
                 if (tMax.z > reach) break;
                 cell.z += stp.z; tMax.z += tDel.z;
+            }
+        }
+    }
+    // The generated stars near the camera: those in this ray's bin and the bins within its
+    // footprint (3 x 3 samples a footprint apart, each bin visited once).
+    if (nearStars.x > 0.0)
+    {
+        int    nb    = int(nearStars.y);
+        uint64_t base = (uint64_t(asuint(nearStars.w)) << 32) | uint64_t(asuint(nearStars.z));
+        uint64_t starBase = base + uint64_t(((uint(6 * nb * nb + 2) + 3u) / 4u) * 16u);
+        float  pad   = min(5.0 * sigma + 0.001, 0.03);
+        float3 e1    = normalize(cross(dir, abs(dir.z) < 0.9 ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0)));
+        float3 e2    = cross(dir, e1);
+        uint   seen[10];
+        int    nseen = 0;
+        // The nine neighbour bins, then the list of close stars (bin 6 nb^2), which every ray walks.
+        [loop] for (int bk = 0; bk < 10; ++bk)
+        {
+            int bi = bk % 3 - 1, bj = (bk / 3) % 3 - 1;
+            uint bin = bk == 9 ? uint(6 * nb * nb)
+                               : NearStarBin(normalize(dir + pad * (float(bi) * e1 + float(bj) * e2)), nb);
+            bool dup = false;
+            for (int q = 0; q < nseen; ++q) dup = dup || (seen[q] == bin);
+            if (dup) continue;
+            seen[nseen++] = bin;
+
+            uint s0 = vk::RawBufferLoad<uint>(base + uint64_t(bin) * 4ull, 4);
+            uint s1 = vk::RawBufferLoad<uint>(base + uint64_t(bin) * 4ull + 4ull, 4);
+            [loop] for (uint si = s0; si < s1; ++si)
+            {
+                float4 A = vk::RawBufferLoad<float4>(starBase + uint64_t(si) * 32ull, 16);
+                float3 v = A.xyz;
+                float  t = dot(v, dir);
+                if (t <= 0.0) continue;
+                float  d = length(v);
+                float  theta = atan2(length(v - t * dir), t);
+                float  Tk = vk::RawBufferLoad<float>(starBase + uint64_t(si) * 32ull + 16ull, 4);
+                float  R  = SfRadiusPc(A.w, Tk);
+                float  angR = R / d;
+                if (theta > 5.0 * sigma + angR) continue;
+
+                float fi  = clamp(log(max(d, SF_D0) / SF_D0) / logRatio, 0.0, float(SF_MARCH));
+                int   i0  = min(int(fi), SF_MARCH - 1);
+                float tau = lerp(tauV[i0], tauV[i0 + 1], fi - float(i0));
+                float3 B  = SfDiscRadiance(Tk) * exp(-tau * float3(0.75, 1.0, 1.32));
+
+                if (angR > sigma)
+                {
+                    float edge = saturate((angR - theta) / (2.0 * sigma) + 0.5);
+                    float qq   = min(theta / angR, 1.0);
+                    float mu   = sqrt(max(1.0 - qq * qq, 0.0));
+                    sum = lerp(sum, B * (1.0 - 0.6 * (1.0 - mu)), edge);
+                }
+                else
+                {
+                    float flux = 0.8 * 3.14159265 * angR * angR;
+                    sum += B * (flux * exp(-0.5 * theta * theta / (sigma * sigma)) / (6.2831853 * sigma * sigma));
+                }
             }
         }
     }

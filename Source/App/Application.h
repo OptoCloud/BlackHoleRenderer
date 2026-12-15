@@ -17,6 +17,7 @@
 #include "Timeline.h"
 #include "FarTier.h"
 #include "UniverseNav.h"
+#include "NearStarStream.h"
 #include "FlightModel.h"
 #include "KeyBindings.h"
 #include "Units.h"
@@ -253,6 +254,8 @@ private:
     FlightModel m_flight;           // settings + ship state (App/FlightModel.h)
     UniverseNav m_nav;              // the camera's tiered, exact position (App/UniverseNav.h)
     double      m_navScale = 0.0;   // metres per world unit the nav was configured with
+    bool        m_nearStarsOn = true;   // BHR_NO_NEAR_STARS=1 turns the generated near stars off
+    NearStarStream m_nearStars;     // generated stars around the camera, for the starfield shaders
     void SyncNav();                 // nav follows the camera when something else moved it
     void UpdateUniverseNav();       // per frame: sync, and hand the starfield its observer
     void UpdateFlight(double dt, const bool* keys, double mouseDx, double mouseDy, double rollDir, bool brake);

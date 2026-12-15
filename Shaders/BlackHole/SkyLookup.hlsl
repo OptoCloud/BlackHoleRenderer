@@ -18,7 +18,7 @@
 float3 SampleSkyKS(TextureCube<float4> cube, SamplerState smp, float3 dir, float radius, float lod, GpuBlackHole bh)
 {
     if (bh.starfield0.w > 0.5)
-        return StarfieldSky(bh.starfieldOrigin.xyz, dir, radius, bh.starfield0, bh.starfield1)
+        return StarfieldSky(bh.starfieldOrigin.xyz, dir, radius, bh.starfield0, bh.starfield1, bh.starfieldNear)
              + SkySun(dir, radius, bh.sunDirSize, bh.sunColor);
     if (BH_SkyProcedural(bh))
         return SkyColorFull(dir, radius, bh.skyLook, bh.sunDirSize, bh.sunColor);

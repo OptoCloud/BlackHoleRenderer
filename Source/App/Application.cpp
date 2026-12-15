@@ -111,6 +111,8 @@ void Application::Init()
     m_prevScrollCb = glfwSetScrollCallback(m_window.GetHandle(), &Application::ScrollCallback);
 
     m_blackHole.Init(m_renderer.GetAllocator());
+    m_nearStars.Init(m_renderer.GetAllocator(), m_renderer.GetDevice());
+    m_nearStarsOn = !EnvFlag("BHR_NO_NEAR_STARS");
     m_renderer.SetSkyBlackHoleBuffer(m_blackHole.GetUBO(), BlackHoleRenderer::GetUBOSize());
 
     // The live view is blitted to an sRGB swapchain, which applies the display encode
@@ -1552,7 +1554,37 @@ void Application::SyncNav()
 void Application::UpdateUniverseNav()
 {
     SyncNav();
-    m_blackHole.Params().starfieldObserverPc = m_nav.HoleRelative() / m_nav.UnitsPerPc();
+    BlackHoleParams& bp = m_blackHole.Params();
+    bp.starfieldObserverPc = m_nav.HoleRelative() / m_nav.UnitsPerPc();
+
+    // The generated stars around the camera replace the starfield's own inside their radius.
+    bp.starfieldNearAddress = 0;
+    bp.starfieldNearRadiusPc = 0.0f;
+    bp.starfieldNearBins = 0;
+    if (bp.skyStarfield && bp.skyProcedural && m_nearStars.Ready() && m_nearStarsOn)
+    {
+        double radius = 0.0;
+        const universe::Galaxy mw = universe::MilkyWay();
+        const uint64_t addr = m_nearStars.Update(m_renderer.FrameIndex(), mw, m_nav.GalaxyModelPositionPc(),
+                                                 m_nav.GalaxyToTierMatrix(), radius);
+        if (EnvFlag("BHR_NEAR_DEBUG"))
+        {
+            static bool once = false;       // one line per run, not one per frame
+            if (!once && m_nearStars.LastCount() > 0)
+            {
+                once = true;
+                const DVec3 cm = m_nav.GalaxyModelPositionPc();
+                LOG_INFO("near stars: camera model pc ({:.9g} {:.9g} {:.9g}), {} stars within {} pc, nearest {:.4g} pc",
+                         cm.x, cm.y, cm.z, m_nearStars.LastCount(), radius, m_nearStars.NearestPc());
+            }
+        }
+        if (addr != 0 && radius > 0.0)
+        {
+            bp.starfieldNearAddress  = addr;
+            bp.starfieldNearRadiusPc = static_cast<float>(radius);
+            bp.starfieldNearBins     = universe::kNearStarBins;
+        }
+    }
 }
 
 void Application::UpdateFlight(double dt, const bool* keys, double mouseDx, double mouseDy, double rollDir, bool brake)
@@ -3154,6 +3186,7 @@ void Application::Shutdown()
         m_farProbeHdr.Destroy(m_renderer.GetAllocator(), m_renderer.GetDevice());
         m_farProbeReady = false;
     }
+    m_nearStars.Shutdown();
     m_blackHole.Shutdown(m_renderer.GetAllocator());
     m_sky.Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
     m_renderer.Shutdown();

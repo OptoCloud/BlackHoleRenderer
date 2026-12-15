@@ -1,0 +1,123 @@
+#include "Universe/NearStars.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace bhr::universe {
+
+int NearStarBin(const DVec3& d, int bins)
+{
+    const double ax = std::abs(d.x), ay = std::abs(d.y), az = std::abs(d.z);
+    int face;
+    double u, v, m;
+    if (ax >= ay && ax >= az) { face = d.x >= 0.0 ? 0 : 1; m = ax; u = d.y; v = d.z; }
+    else if (ay >= az)        { face = d.y >= 0.0 ? 2 : 3; m = ay; u = d.x; v = d.z; }
+    else                      { face = d.z >= 0.0 ? 4 : 5; m = az; u = d.x; v = d.y; }
+    if (m <= 0.0) return 0;
+    const int iu = std::clamp(static_cast<int>(std::floor((u / m * 0.5 + 0.5) * bins)), 0, bins - 1);
+    const int iv = std::clamp(static_cast<int>(std::floor((v / m * 0.5 + 0.5) * bins)), 0, bins - 1);
+    return face * bins * bins + iv * bins + iu;
+}
+
+double NearStarRadiusPc(double L, double T)
+{
+    const double s = 5772.0 / T;
+    return 2.2546e-8 * std::sqrt(L) * s * s;
+}
+
+size_t NearStarBuffer::StarOffset() const
+{
+    const size_t words = binStart.size();
+    return ((words + 3) / 4) * 16;
+}
+
+size_t NearStarBuffer::ByteSize() const
+{
+    return StarOffset() + static_cast<size_t>(count) * 32;
+}
+
+void NearStarBuffer::Write(void* dst) const
+{
+    auto* p = static_cast<unsigned char*>(dst);
+    std::memset(p, 0, StarOffset());
+    std::memcpy(p, binStart.data(), binStart.size() * sizeof(uint32_t));
+    if (count)
+        std::memcpy(p + StarOffset(), stars.data(), static_cast<size_t>(count) * 32);
+}
+
+void NearStarField::Build(const Galaxy& g, const DVec3& cam, const glm::dmat3& modelToTier,
+                          double radiusPc, int bins, NearStarBuffer& out)
+{
+    out.bins = bins;
+    out.count = 0;
+    out.stars.clear();
+    const size_t nb = static_cast<size_t>(6) * bins * bins;
+    out.binStart.assign(nb + 2, 0);
+
+    // Beyond the galaxy's own extent (plus the radius) there is nothing to draw.
+    if (glm::length(cam) > 1.3 * g.radiusPc + 2.0 * radiusPc)
+        return;
+
+    // (Re)generate the cache when the camera has left the middle of the cached ball.
+    const double slack = 0.5 * radiusPc;
+    if (!m_valid || m_cacheSeed != g.seed || m_cacheRadius < radiusPc + slack
+        || glm::length(cam - m_cacheCentre) > slack)
+    {
+        const double R = radiusPc + 2.0 * slack;          // cache ball
+        m_cache.clear();
+        const int lo[3] = {static_cast<int>(std::floor((cam.x - R) / kStarCellPc)),
+                           static_cast<int>(std::floor((cam.y - R) / kStarCellPc)),
+                           static_cast<int>(std::floor((cam.z - R) / kStarCellPc))};
+        const int hi[3] = {static_cast<int>(std::floor((cam.x + R) / kStarCellPc)),
+                           static_cast<int>(std::floor((cam.y + R) / kStarCellPc)),
+                           static_cast<int>(std::floor((cam.z + R) / kStarCellPc))};
+        for (int z = lo[2]; z <= hi[2]; ++z)
+            for (int y = lo[1]; y <= hi[1]; ++y)
+                for (int x = lo[0]; x <= hi[0]; ++x)
+                    for (const Star& s : StarsInCell(g, Cell{x, y, z}))
+                    {
+                        const DVec3 pos = DVec3(double(s.cell.x), double(s.cell.y), double(s.cell.z)) * kStarCellPc + s.off;
+                        if (glm::length(pos - cam) <= R)
+                            m_cache.push_back({pos, s.luminositySolar, s.temperatureK});
+                    }
+        m_cacheCentre = cam;
+        m_cacheRadius = R;
+        m_cacheSeed   = g.seed;
+        m_valid       = true;
+        ++m_rebuilds;
+    }
+
+    // The stars within the radius, relative to the camera, in the tier frame, counting-sorted
+    // by direction bin.
+    struct Item { DVec3 rel; float lum, temp; int bin; };
+    std::vector<Item> items;
+    items.reserve(m_cache.size() / 2);
+    for (const Cached& c : m_cache)
+    {
+        const DVec3 rel = modelToTier * (c.pos - cam);
+        const double d = glm::length(rel);
+        if (d > radiusPc || d < 1e-9)
+            continue;
+        const bool close = NearStarRadiusPc(c.lum, c.temp) / d > kNearStarCloseRad;
+        items.push_back({rel, c.lum, c.temp, close ? static_cast<int>(nb) : NearStarBin(rel / d, bins)});
+    }
+    for (const Item& it : items)
+        ++out.binStart[it.bin + 1];
+    for (size_t i = 0; i < nb + 1; ++i)
+        out.binStart[i + 1] += out.binStart[i];
+    out.count = static_cast<uint32_t>(items.size());
+    out.stars.assign(static_cast<size_t>(out.count) * 8, 0.0f);
+    std::vector<uint32_t> fill(out.binStart.begin(), out.binStart.end() - 1);
+    for (const Item& it : items)
+    {
+        float* s = &out.stars[static_cast<size_t>(fill[it.bin]++) * 8];
+        s[0] = static_cast<float>(it.rel.x);
+        s[1] = static_cast<float>(it.rel.y);
+        s[2] = static_cast<float>(it.rel.z);
+        s[3] = it.lum;
+        s[4] = it.temp;
+    }
+}
+
+} // namespace bhr::universe

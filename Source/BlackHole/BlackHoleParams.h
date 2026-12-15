@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 
 #include "Utils/Math.h"
@@ -55,6 +56,12 @@ struct BlackHoleParams
     // from the tiered position (App/UniverseNav.h). The starfield is seen from the hole's field
     // position plus this, so stars have parallax and can be flown to.
     DVec3  starfieldObserverPc = DVec3(0.0);
+    // RUNTIME ONLY: the generated near stars the app streams (Universe/NearStars.h): the GPU
+    // address of the buffer, the radius they cover (pc) and the bins per cube face side.
+    // Address 0 = none: the starfield draws only its own stars.
+    uint64_t starfieldNearAddress = 0;
+    float    starfieldNearRadiusPc = 0.0f;
+    int      starfieldNearBins     = 0;
                                        // blackbody gas, 1 = scattering-dominated hot plasma (bluer, milkier)
 
     // --- Procedural sky look (Shaders/FlatSpace/SkyModel.hlsli). Gains, 1 = as designed. ---
@@ -225,8 +232,10 @@ struct GpuBlackHole
     Vec4 starfield0;        // x = parsecs per world unit, y = brightness gain, z = seed, w > 0.5 = on
     Vec4 starfield1;        // x = dust gain, y = glow gain, z = reach (cells), w = unused
     Vec4 starfieldOrigin;   // xyz = the hole's position in the field (pc), w = unused
+    Vec4 starfieldNear;     // generated stars near the camera: x = radius pc (0 = off), y = bins per face side,
+                            // z/w = low/high 32 bits of the buffer address (raw bits)
 };
-static_assert(sizeof(GpuBlackHole) == 304, "GpuBlackHole must be 19*vec4 (mirror: Shaders/BlackHole/BlackHoleCommon.hlsl)");
+static_assert(sizeof(GpuBlackHole) == 320, "GpuBlackHole must be 20*vec4 (mirror: Shaders/BlackHole/BlackHoleCommon.hlsl)");
 
 inline GpuBlackHole ToGpu(const BlackHoleParams& p)
 {
@@ -277,6 +286,10 @@ inline GpuBlackHole ToGpu(const BlackHoleParams& p)
             g.starfieldOrigin = Vec4(static_cast<float>(p.starfieldPcX + p.starfieldObserverPc.x),
                                      static_cast<float>(p.starfieldPcY + p.starfieldObserverPc.y),
                                      static_cast<float>(p.starfieldPcZ + p.starfieldObserverPc.z), 0.f);
+            if (p.starfieldNearAddress != 0 && p.starfieldNearRadiusPc > 0.f && p.starfieldNearBins > 0)
+                g.starfieldNear = Vec4(p.starfieldNearRadiusPc, static_cast<float>(p.starfieldNearBins),
+                                       std::bit_cast<float>(static_cast<uint32_t>(p.starfieldNearAddress & 0xffffffffu)),
+                                       std::bit_cast<float>(static_cast<uint32_t>(p.starfieldNearAddress >> 32)));
         }
     }
     {

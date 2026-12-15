@@ -51,6 +51,7 @@ void Renderer::Init(Window& window, SkyRenderer& sky, const InitOptions& options
     allocatorInfo.device = m_device.GetDevice();
     allocatorInfo.instance = m_context.GetInstance();
     allocatorInfo.vulkanApiVersion = VK_API_VERSION_1_3;
+    allocatorInfo.flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;   // buffers shaders read by address
 
     if (vmaCreateAllocator(&allocatorInfo, &m_allocator) != VK_SUCCESS)
         throw std::runtime_error("Failed to create VMA allocator");

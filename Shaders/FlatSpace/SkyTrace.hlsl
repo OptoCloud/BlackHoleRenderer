@@ -84,7 +84,7 @@ void main(uint3 id : SV_DispatchThreadID)
     {
         float3 dx    = ReconstructWorldRay(id.xy + uint2(1, 0), float2(pc.width, pc.height), camera.invViewProj) - rayDir;
         float  skyRad = 0.5 * length(dx);
-        float3 stars = StarfieldSky(bh.starfieldOrigin.xyz, rayDir, skyRad, bh.starfield0, bh.starfield1)
+        float3 stars = StarfieldSky(bh.starfieldOrigin.xyz, rayDir, skyRad, bh.starfield0, bh.starfield1, bh.starfieldNear)
                      + SkySun(rayDir, skyRad, bh.sunDirSize, bh.sunColor);
         OutputImage[id.xy] = float4(stars + glow, 1.0);
         return;

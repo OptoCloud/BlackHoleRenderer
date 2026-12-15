@@ -173,6 +173,7 @@ public:
     // the render extent changed.
     bool             SetRenderExtent(VkExtent2D extent);
     VmaAllocator     GetAllocator() const { return m_allocator; }
+    uint32_t         FrameIndex() const { return m_frameResources.FrameIndex(); }   // the frame slot being recorded
     VkCommandBuffer  GetCurrentCmd() const;
     VkImageView      GetCurrentImageView() const { return m_swapchain.GetImageView(m_imageIndex); }
 
