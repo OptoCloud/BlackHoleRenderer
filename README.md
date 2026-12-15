@@ -99,13 +99,12 @@ One render, put through different cameras and recordings. The raw EXR is never m
 - A GPU with Vulkan 1.3 and the `shaderFloat64` and `shaderInt64` features (the device is rejected without them).
 - **Windows**: Visual Studio 2026 (generator "Visual Studio 18 2026") and the CMake bundled with it, or any CMake new enough to know that generator. Older standalone CMake fails with `could not create CMAKE_GENERATOR`.
 - **Linux**: built and tested by CI on Ubuntu 24.04; the apt packages it installs are listed in `.github/workflows/build.yml`.
-- CMake 3.25 or newer, the [Vulkan SDK](https://vulkan.lunarg.com/) (provides the loader and DXC, which compiles the HLSL to SPIR-V), and [vcpkg](https://vcpkg.io/) with `VCPKG_ROOT` set. Dependencies come from `custom_renderer/vcpkg.json` in manifest mode.
+- CMake 3.25 or newer, the [Vulkan SDK](https://vulkan.lunarg.com/) (provides the loader and DXC, which compiles the HLSL to SPIR-V), and [vcpkg](https://vcpkg.io/) with `VCPKG_ROOT` set. Dependencies come from `vcpkg.json` in manifest mode.
 - CUDA is optional and only used by ParticleLab's particle backend (it falls back to CPU threads). The renderer and post-processing do not use it.
 
 ## Build
 
 ```
-cd custom_renderer
 cmake --preset default
 cmake --build build --config Release --parallel
 ```
@@ -149,11 +148,12 @@ The GPU suites skip themselves without an fp64-capable Vulkan device; `BHR_TEST_
 ## Repository layout
 
 ```
-custom_renderer/          the renderer
-  Source/                 C++ modules (App, BlackHole, Progressive, Renderer, Physics, Sky, VR, UI, ...)
-  Shaders/                HLSL compute shaders (BlackHole, Progressive, FlatSpace, Composite, Tests, ...)
-  Tests/                  GoogleTest suites and the GPU shader harness
-  cmake/                  shader compilation
+Source/                   C++ modules (App, BlackHole, Progressive, Renderer, Physics, Sky, VR, UI, ...)
+Shaders/                  HLSL compute shaders (BlackHole, Progressive, FlatSpace, Composite, Post, Tests, ...)
+Tests/                    GoogleTest suites and the GPU shader harness
+Assets/                   runtime assets (menu art, scenes, configs, benchmarks, textures)
+cmake/                    shader compilation
+vcpkg-overlay/            local vcpkg port overrides
 docs/                     user and developer documentation
 ```
 
@@ -163,7 +163,7 @@ docs/                     user and developer documentation
 - [Building](docs/Building.md), [Running](docs/Running.md), [Headless Rendering](docs/Headless-Rendering.md)
 - [Timeline](docs/Timeline.md), [Flight Mode](docs/Flight-Mode.md), [VR](docs/VR.md)
 - [Sky and Starfield](docs/Sky-and-Starfield.md), [Post-Processing](docs/Post-Processing.md)
-- [Physics](docs/Physics.md), [Architecture](docs/Architecture.md), [Testing](docs/Testing.md)
+- [Physics](docs/Physics.md), [Architecture](docs/Architecture.md), [Shader Conventions](docs/Shader-Conventions.md), [Testing](docs/Testing.md)
 - [Environment Variables](docs/Environment-Variables.md), [FAQ](docs/FAQ.md)
 - [Contributing](CONTRIBUTING.md)
 

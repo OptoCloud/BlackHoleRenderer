@@ -5,7 +5,7 @@ null geodesics through curved spacetime on the GPU, so lensing, the shadow, the 
 rings and the Doppler and gravitational shifts of the accretion disk come out of the
 geometry rather than being painted on.
 
-The renderer lives in `custom_renderer/`: a standalone C++20 / Vulkan 1.3 application with
+It is a standalone C++20 / Vulkan 1.3 application with
 HLSL compute shaders (compiled to SPIR-V by DXC). It works in ingoing Cartesian Kerr-Schild
 coordinates with the spin along +Z. The full render traces in double precision (fp64); the
 realtime preview and VR trace in single precision (fp32).
@@ -46,6 +46,7 @@ Using
 Technical
 - [Physics](Physics.md): the spacetime, the integrator, the disk and shading model.
 - [Architecture](Architecture.md): libraries, renderers and how a frame is built.
+- [Shader conventions](Shader-Conventions.md): compiling, bindings, precision and HLSL pitfalls.
 - [Testing](Testing.md): the GTest suite and the GPU shader harness.
 
 ## License

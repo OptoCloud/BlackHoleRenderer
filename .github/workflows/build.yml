@@ -1,18 +1,36 @@
-name: Build (custom_renderer)
+name: Build
 
-# Compiles the standalone C++20 / Vulkan renderer in custom_renderer/ on Linux and
-# Windows and runs its unit tests. CUDA is not installed: it is optional and only adds
-# ParticleLab's particle backend, which CI does not build.
+# Compiles the C++20 / Vulkan renderer on Linux and Windows and runs its unit tests.
+# CUDA is not installed: it is optional and only adds ParticleLab's particle backend,
+# which CI does not build.
 
 on:
   push:
     branches: [master]
     paths:
-      - 'custom_renderer/**'
+      - 'Source/**'
+      - 'Shaders/**'
+      - 'Tests/**'
+      - 'Assets/**'
+      - 'cmake/**'
+      - 'vcpkg-overlay/**'
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'vcpkg.json'
+      - 'vcpkg-configuration.json'
       - '.github/workflows/build.yml'
   pull_request:
     paths:
-      - 'custom_renderer/**'
+      - 'Source/**'
+      - 'Shaders/**'
+      - 'Tests/**'
+      - 'Assets/**'
+      - 'cmake/**'
+      - 'vcpkg-overlay/**'
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'vcpkg.json'
+      - 'vcpkg-configuration.json'
       - '.github/workflows/build.yml'
   workflow_dispatch:
 
@@ -83,13 +101,16 @@ jobs:
 
       - name: Configure
         run: |
-          cmake -S custom_renderer -B custom_renderer/build             -DCMAKE_BUILD_TYPE=Release             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"             -DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST
 
       - name: Build
-        run: cmake --build custom_renderer/build --config Release --parallel
+        run: cmake --build build --config Release --parallel
 
       - name: Test
         # Unit tests. The CPU suites (math, Kerr-Schild, geodesics, camera, ship,
         # timeline, post-process) need no GPU. The GpuShaders suite runs the shipped
         # HLSL on Vulkan and skips itself when the runner has no usable device.
-        run: ctest --test-dir custom_renderer/build -C Release --output-on-failure
+        run: ctest --test-dir build -C Release --output-on-failure

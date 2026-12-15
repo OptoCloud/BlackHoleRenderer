@@ -100,7 +100,7 @@ PostProcessor render.exr render_flat.exr --png render_flat.png --tonemap none --
 ## Examples
 
 ```
-cd <repo>/custom_renderer/build/bin/Release
+cd <repo>/build/bin/Release
 
 # A 4K final still of the startup view
 BlackHoleRenderer --render-still renders/default_4k.exr --size 3840x2160

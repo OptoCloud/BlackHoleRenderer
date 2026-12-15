@@ -1,6 +1,6 @@
 # Physics
 
-This page describes the physics the renderer in `custom_renderer/` actually implements: the spacetime, how camera rays are built and traced, when a ray stops, and how the disk, the companion star, the scene object and the sky are shaded. File names are relative to `<repo>/custom_renderer/`. When this page and a design document (`PLAN.md`, `VOLUMETRIC_DISK_PLAN.md`, `PHOTON_RING_PLAN.md`, `Docs/RENDERER_FORMULA_REVIEW.md`) disagree, the code is what runs; see the notes at the end.
+This page describes the physics the renderer actually implements: the spacetime, how camera rays are built and traced, when a ray stops, and how the disk, the companion star, the scene object and the sky are shaded. File names are relative to the repository root. Where something differs from what the textbooks would lead you to expect, see the notes at the end.
 
 There is no Boyer-Lindquist coordinate system or Carter-constant integrator here.
 
@@ -14,6 +14,8 @@ For how these pieces fit into the frame, see [Architecture](Architecture.md). Fo
 - There is no Boyer-Lindquist chart and no polar-axis seam: everything is Cartesian.
 
 ## Spacetime: ingoing Cartesian Kerr-Schild
+
+The time coordinate `t` is ingoing Kerr-Schild time. It differs from Boyer-Lindquist time by a function of `r` alone (`t_BL = t_KS - F(r)`), so the conserved `p_t` (the photon energy at infinity) is the same in both charts.
 
 Implemented twice from one derivation: `Source/Physics/KerrSchild.h` (CPU, templated on `float` / `double`) and `Shaders/BlackHole/KerrSchildKS.hlsl` (GPU).
 
@@ -94,7 +96,7 @@ A pixel direction `d` (a unit vector of the flat scene) is mapped into this obse
 q^mu = -u^mu + n^mu,     p_mu = g_{mu nu} q^nu
 ```
 
-so `-p.u_cam = 1` for every ray.
+so `p.u_cam = +1` for every ray. This `p` is the traced, past-directed momentum; the physical photon momentum is `-p`, whose energy measured by the camera is `-(-p).u_cam = 1`.
 
 `BuildTetradKS` also builds a full orthonormal tetrad by Gram-Schmidt against the metric. It is used by the tests; ray generation uses the direct construction above.
 
@@ -153,6 +155,7 @@ Step budgets: the full render uses `maxSteps` (default 1024). The desktop previe
 
    ```
    rEscape = max(influence radius, 1.25 * camera distance + 4 M,
+                 disk outer radius * (1 + 4 H/r) + 4 M,
                  object distance + 2 half-sizes + 4 M, star distance + star radius + 4 M)
    ```
 
@@ -180,7 +183,7 @@ gauge = (M / r0) sinT cosT
 
 This is the post-Newtonian series for a source at infinity, weighted by the share of the path a finite-distance observer still covers. The `gauge` term matches the tail the integrator adds at its escape sphere. The ray direction used is the photon's own coordinate velocity, so the moving observer's aberration is included.
 
-The threshold `b` is chosen so the series error stays under a tolerance (`WeakFieldAutoB`). It covers the omitted frame-dragging term (`~4 |a| u^2`) and the omitted 4th-order term (`~170 u^4`), each with 1.5x headroom. The threshold is never inside the disk, star or object reach plus 4 M (`WeakFieldReach`).
+The threshold `b` is chosen so the series error stays under a tolerance (`WeakFieldAutoB`); `GpuShaders(F32).WeakFieldShortcutMatchesIntegrator` checks the bound against the integrator (D = 300 to 20000 M, b = 30 to 1500 M, a = 0 and 0.9, in-plane and tilted, and rays pointing away). It covers the omitted frame-dragging term (`~4 |a| u^2`) and the omitted 4th-order term (`~170 u^4`), each with 1.5x headroom. The threshold is never inside the disk, star or object reach plus 4 M (`WeakFieldReach`).
 
 - Full render (`TileTransport.hlsl`): automatic threshold, tolerance 0.1 pixel.
 - Desktop preview (`GenerateSamples.hlsl`): automatic threshold, tolerance a quarter pixel. These rays are shaded in the sample-generation pass and never enter the trace list.
@@ -239,9 +242,9 @@ The gas moves on prograde circular equatorial orbits:
 Omega(r) = sqrt(M) / (r^{3/2} + a sqrt(M))                    (KeplerOmegaKS, Disk.hlsl)
 ```
 
-The frequency ratio between the camera and the emitter is `g = nu_obs / nu_emit = (p.u_cam) / (p.u_emit)`. The camera ray has unit local energy, so `-p.u_cam = 1`.
+The frequency ratio between the camera and the emitter is `g = nu_obs / nu_emit = (p.u_cam) / (p.u_emit)`. The camera ray has unit local energy: the traced momentum has `p.u_cam = +1`, the arriving photon (`-p`) has energy 1 in the camera frame.
 
-- **Thin sheet** (`DiskRedshift`): with the arriving photon's conserved energy `E` (minus the time component of its covariant momentum; the traced camera momentum is its negative) and `lambda = L_z / E`,
+- **Thin sheet** (`DiskRedshift`): with the arriving photon's conserved energy `E` (minus the time component of its covariant momentum; the traced camera momentum is its negative, so in code `E = +P_t` and `L_z = -(x P_y - y P_x)` of the traced momentum, and the volume uses `|P.u|`) and `lambda = L_z / E`,
 
   ```
   g = 1 / ( u^t * E * (1 - Omega lambda) ),
@@ -261,7 +264,7 @@ No separate Doppler or gravitational factor is applied: `g` contains both.
 T(r) / T_peak = (r_in / r)^{3/4} (1 - sqrt(r_in / r))^{1/4} / 0.488
 ```
 
-It is zero at the inner edge and peaks at `r = (49/36) r_in`. This is the Newtonian (Shakura-Sunyaev) radial law with a zero-torque inner boundary. The code comment names Novikov-Thorne, but the relativistic Novikov-Thorne / Page-Thorne correction factors are not applied.
+It is zero at the inner edge and peaks at `r = (49/36) r_in`. This is the Newtonian (Shakura-Sunyaev) radial law with a zero-torque inner boundary. The temperature law is Newtonian; the gas orbits and the photon paths are relativistic. The Novikov-Thorne / Page-Thorne correction factors are not applied.
 
 Shading (`ShadeDiskGX`):
 
@@ -324,7 +327,7 @@ A sphere at a real position near the hole (`starPosRadius`). Its physical size c
 - radius in M: `R_star = 6.957e8 m * R/R_sun / (1476.6 m * 10^log10M)`;
 - tidal radius `r_t = R_star (M_bh / M_star)^{1/3}`, with `M_star ~ R^{1.25}` from the main-sequence relation. The star is kept outside `max(r_t, r_isco + R_star) * 1.02`.
 
-Each integrator step tests the star against the straight chord of the step. A star smaller than about a pixel is tested with an inflated radius (about 0.75 px at its distance) and dimmed by the area ratio, so it neither flickers nor gains light. Shading (`ShadeStar`, Disk.hlsl): blackbody hue normalised to unit luminance, linear limb darkening `1 - 0.6 (1 - mu)`, and the static-emitter shift `g = sqrt(1 - 2M/r) / E` with brightness `g^4`.
+Each integrator step tests the star against the straight chord of the step. A star smaller than about a pixel is tested with an inflated radius (about 0.75 px at its distance) and dimmed by the area ratio, so it neither flickers nor gains light. Shading (`ShadeStar`, Disk.hlsl): blackbody hue normalised to unit luminance, linear limb darkening `1 - 0.6 (1 - mu)`, and the static-emitter shift with brightness `g^4` (`StaticEmitterRedshiftKS`, KerrSchildKS.hlsl): `g = sqrt(-g_tt) / E = sqrt(1 - f) / E` with the Kerr-Schild `f = 2 M r^3 / (r^4 + a^2 z^2) = 2 M r / Sigma`. Inside the ergosphere (`f >= 1`) no static emitter exists; `1 - f` is floored at `1e-4` there, so such a surface renders near black. `GpuShaders.StaticEmitterRedshiftMatchesKerrGtt` checks it against the Boyer-Lindquist form.
 
 The "nearby sun" is a different thing: a direction-only disc in the sky (`SkySun` in `Shaders/FlatSpace/SkyModel.hlsli`) that also lights the disk and the scene object.
 
@@ -332,7 +335,7 @@ The "nearby sun" is a different thing: a direction-only disc in the sky (`SkySun
 
 `Shaders/BlackHole/SceneObject.hlsl`: one solid prop described by a signed distance function (sphere, box, torus, capsule) with spin and tilt. It is sphere-traced along each step's straight chord. Hits are ordered against the star and the disk crossing along the chord. An imported triangle mesh (`.obj`, `.gltf`, `.glb`, loaded by `Source/Assets/MeshBvh.cpp`) replaces the SDF with a segment-versus-BVH test (`SceneMesh.hlsl`). The mesh is bound only in the full render; the preview shows its bounding sphere.
 
-Shading (`ShadeObject`): ambient, Lambert sunlight with a shadow ray, and a warm term for light from the inner disk with its own shadow test. The whole result is multiplied by `g^4` for a static emitter, `g = sqrt(1 - 2M/r) / E`. The object's centre is kept at least `1.5 r_+ + 1.8` half-sizes from the hole.
+Shading (`ShadeObject`): ambient, Lambert sunlight with a shadow ray, and a warm term for light from the inner disk with its own shadow test. The whole result is multiplied by `g^4` for a static emitter, the same `StaticEmitterRedshiftKS` as the star, evaluated at the hit point (off the equator and at high spin this differs strongly from the Schwarzschild `sqrt(1 - 2M/r)`). The object's centre is kept at least `1.5 r_+ + 1.8` half-sizes from the hole.
 
 ## Sky
 
@@ -342,12 +345,11 @@ A ray that escapes looks up the sky along its lensed exit direction (`SampleSkyK
 - **Cubemap**: a loaded equirectangular or cube-face image, sampled at a mip level.
 - **Physical starfield** (opt-in, `Shaders/FlatSpace/Starfield.hlsli`): seeded stars at positions in space with a luminosity function and 3D dust. Distances in parsecs follow from the hole's mass.
 
-Sky anti-aliasing is by prefiltering. The full render measures each pixel's footprint on the sky from its sub-samples' exit directions (the local lensing magnification). It then samples the cubemap at the matching mip, or gives the procedural sky that footprint as an angular radius. Magnified regions therefore show stars smaller and brighter, as lensing does to point sources.
+Sky anti-aliasing is by prefiltering. The full render measures each pixel's footprint on the sky from its sub-samples' exit directions (the local lensing magnification). It then samples the cubemap at the matching mip, or gives the procedural sky that footprint as an angular radius. A magnified region gets a smaller prefilter footprint, so its stars stay sharp. Physically, lensing keeps point sources points and scales their flux by the magnification `|mu|`.
 
 `skyExposureEV` (default -22 EV, `kRealisticSkyEV`) scales the night sky relative to the disk and the sun. At that value the stars are about as faint, next to a properly exposed disk, as they would really be. 0 EV is the sky as designed.
 
 ## Notes: where the code differs from what you might expect
 
-- The GPU uses RK4 with the caps above and an escape radius that follows the camera, with an analytic tail correction. Adaptive Dormand-Prince exists only in the CPU reference.
-- The header of `AnalyticShadow.hlsl` still names the removed `AnalyticPreview.cpp` and `AnalyticKerr`.
+- The GPU uses RK4 with the caps above and an escape radius that follows the camera, with an analytic tail correction. Adaptive Dormand-Prince exists only in the CPU reference. Crossings (disk plane, surfaces) are refined on the Hermite dense output of each step.
 - The names `ZamoFromK` / `ZamoObserver` refer to the Kerr-Schild slice-normal observer. The hovering observer is the actual Boyer-Lindquist ZAMO.

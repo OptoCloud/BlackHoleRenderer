@@ -1,11 +1,8 @@
 # Contributing
 
-This guide covers the renderer in `custom_renderer/`.
-
 ## Build and test loop
 
 ```
-cd custom_renderer
 cmake --preset default                              # once; needs VCPKG_ROOT and the Vulkan SDK
 cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
@@ -22,7 +19,7 @@ CI (`.github/workflows/build.yml`) builds Release on `windows-latest` and `ubunt
 
 ## Tests
 
-All suites live in one GoogleTest executable, `BlackHoleTests` (`custom_renderer/Tests/`). Add a new test file to the `add_executable(BlackHoleTests ...)` list in `Tests/CMakeLists.txt`.
+All suites live in one GoogleTest executable, `BlackHoleTests` (`Tests/`). Add a new test file to the `add_executable(BlackHoleTests ...)` list in `Tests/CMakeLists.txt`.
 
 ```
 BlackHoleTests --gtest_filter=-GpuShaders*      # CPU only

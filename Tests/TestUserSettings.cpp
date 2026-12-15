@@ -1,0 +1,256 @@
+// User settings file (App/UserSettings): the table-driven reader/writer, its robustness
+// rules (missing, malformed, unknown, out-of-range and old keys), the atomic file write and
+// the save-on-change debounce. Also the "post" block through the shared post JSON, with a
+// settings file holding the legacy realtime-only post keys.
+
+#include "App/UserSettings.h"
+#include "PostProcessCore/PostSettingsJson.h"
+
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <string>
+
+using namespace bhr;
+using json = nlohmann::json;
+
+namespace {
+
+struct Sample
+{
+    bool        on    = false;
+    int         count = 3;
+    float       gain  = 0.5f;
+    double      rate  = 2.0;
+    std::string page  = "Renderer";
+    int         moved = 7;        // lives at "b.moved"; older files had it at "a.oldName"
+};
+
+std::vector<settings::Row> Rows(Sample& s)
+{
+    return {
+        {"a", "on", &s.on},
+        {"a", "count", &s.count, 0, 10},
+        {"a", "gain", &s.gain, 0.0, 1.0},
+        {"b", "rate", &s.rate, 0.1, 100.0},
+        {"b", "page", &s.page},
+        {"b", "moved", &s.moved, 0, 100, "a.oldName"},
+    };
+}
+
+std::string TempPath(const char* name)
+{
+    const auto dir = std::filesystem::temp_directory_path() / "bhr_settings_test";
+    std::filesystem::create_directories(dir);
+    return (dir / name).string();
+}
+
+} // namespace
+
+TEST(UserSettings, RoundTripKeepsEveryValue)
+{
+    Sample a;
+    a.on = true; a.count = 9; a.gain = 0.25f; a.rate = 42.5; a.page = "Post FX"; a.moved = 55;
+    json j;
+    settings::Write(j, Rows(a));
+    Sample b;
+    EXPECT_EQ(settings::Read(j, Rows(b)), 6);
+    EXPECT_EQ(b.on, true);
+    EXPECT_EQ(b.count, 9);
+    EXPECT_FLOAT_EQ(b.gain, 0.25f);
+    EXPECT_DOUBLE_EQ(b.rate, 42.5);
+    EXPECT_EQ(b.page, "Post FX");
+    EXPECT_EQ(b.moved, 55);
+    // Writing the read-back values gives the same document (nothing drifts per save).
+    json j2;
+    settings::Write(j2, Rows(b));
+    EXPECT_EQ(j.dump(), j2.dump());
+}
+
+TEST(UserSettings, MissingKeysKeepDefaults)
+{
+    Sample s;
+    EXPECT_EQ(settings::Read(json::object(), Rows(s)), 0);
+    EXPECT_EQ(settings::Read(json::parse(R"({"a": {"count": 4}})"), Rows(s)), 1);
+    const Sample d;
+    EXPECT_EQ(s.count, 4);
+    EXPECT_EQ(s.on, d.on);
+    EXPECT_DOUBLE_EQ(s.rate, d.rate);
+    EXPECT_EQ(s.page, d.page);
+}
+
+TEST(UserSettings, WrongTypesAndNonFiniteKeepDefaults)
+{
+    Sample s;
+    const json j = json::parse(R"({"a": {"on": 1, "count": "five", "gain": null}, "b": {"rate": [1], "page": 3}})");
+    EXPECT_EQ(settings::Read(j, Rows(s)), 0);
+    const Sample d;
+    EXPECT_EQ(s.on, d.on);
+    EXPECT_EQ(s.count, d.count);
+    EXPECT_FLOAT_EQ(s.gain, d.gain);
+    EXPECT_DOUBLE_EQ(s.rate, d.rate);
+    EXPECT_EQ(s.page, d.page);
+    // A section that is not an object is the same as a missing one.
+    EXPECT_EQ(settings::Read(json::parse(R"({"a": 5, "b": "x"})"), Rows(s)), 0);
+    // nlohmann stores NaN / inf as numbers; they must not get through.
+    json n;
+    n["b"]["rate"] = std::numeric_limits<double>::quiet_NaN();
+    n["a"]["gain"] = std::numeric_limits<double>::infinity();
+    EXPECT_EQ(settings::Read(n, Rows(s)), 0);
+    EXPECT_DOUBLE_EQ(s.rate, d.rate);
+    EXPECT_FLOAT_EQ(s.gain, d.gain);
+}
+
+TEST(UserSettings, OutOfRangeIsClampedAndIntegersRounded)
+{
+    Sample s;
+    settings::Read(json::parse(R"({"a": {"count": 99, "gain": -3}, "b": {"rate": 1e9}})"), Rows(s));
+    EXPECT_EQ(s.count, 10);
+    EXPECT_FLOAT_EQ(s.gain, 0.0f);
+    EXPECT_DOUBLE_EQ(s.rate, 100.0);
+    settings::Read(json::parse(R"({"a": {"count": 2.6}})"), Rows(s));
+    EXPECT_EQ(s.count, 3);
+}
+
+TEST(UserSettings, UnknownKeysAreIgnoredAndDropped)
+{
+    Sample s;
+    const json j = json::parse(R"({"a": {"count": 4, "future": true}, "zzz": {"x": 1}})");
+    EXPECT_EQ(settings::Read(j, Rows(s)), 1);
+    json out;
+    settings::Write(out, Rows(s));
+    EXPECT_FALSE(out.contains("zzz"));
+    EXPECT_FALSE(out["a"].contains("future"));
+}
+
+TEST(UserSettings, OldKeyIsReadWhenTheNewOneIsMissing)
+{
+    Sample s;
+    settings::Read(json::parse(R"({"a": {"oldName": 12}})"), Rows(s));
+    EXPECT_EQ(s.moved, 12);
+    // The current key wins over the old one.
+    settings::Read(json::parse(R"({"a": {"oldName": 12}, "b": {"moved": 30}})"), Rows(s));
+    EXPECT_EQ(s.moved, 30);
+    // And only the current key is written.
+    json out;
+    settings::Write(out, Rows(s));
+    EXPECT_EQ(out["b"]["moved"], 30);
+    EXPECT_FALSE(out["a"].contains("oldName"));
+}
+
+TEST(UserSettings, MalformedFileIsIgnored)
+{
+    const std::string path = TempPath("malformed.json");
+    {
+        std::ofstream f(path, std::ios::trunc);
+        f << "{ \"a\": { \"count\": 4 ";       // cut off
+    }
+    std::string warn;
+    const json j = settings::LoadFile(path, &warn);
+    EXPECT_TRUE(j.is_null());
+    EXPECT_FALSE(warn.empty());
+    Sample s;
+    EXPECT_EQ(settings::Read(j, Rows(s)), 0);
+    EXPECT_EQ(s.count, Sample().count);
+
+    {
+        std::ofstream f(path, std::ios::trunc);
+        f << "[1, 2, 3]";                       // valid JSON, not an object
+    }
+    warn.clear();
+    EXPECT_TRUE(settings::LoadFile(path, &warn).is_null());
+    EXPECT_FALSE(warn.empty());
+
+    // A missing file is not an error: no warning, defaults.
+    warn.clear();
+    EXPECT_TRUE(settings::LoadFile(TempPath("does_not_exist.json"), &warn).is_null());
+    EXPECT_TRUE(warn.empty());
+}
+
+TEST(UserSettings, SaveFileReplacesAtomically)
+{
+    const std::string path = TempPath("sub/settings.json");
+    std::filesystem::remove_all(std::filesystem::path(path).parent_path());
+    Sample a;
+    a.count = 6;
+    json j;
+    settings::Write(j, Rows(a));
+    ASSERT_TRUE(settings::SaveFile(path, j));       // creates the directory
+    a.count = 8;
+    settings::Write(j, Rows(a));
+    ASSERT_TRUE(settings::SaveFile(path, j));       // replaces the existing file
+    EXPECT_FALSE(std::filesystem::exists(path + ".tmp"));
+    Sample b;
+    settings::Read(settings::LoadFile(path), Rows(b));
+    EXPECT_EQ(b.count, 8);
+}
+
+TEST(UserSettings, AutosaveWaitsUntilTheValueRests)
+{
+    settings::Autosave a(1.0);
+    a.MarkWritten("A");
+    EXPECT_FALSE(a.Poll(0.0, "A"));                 // unchanged: nothing to do
+    EXPECT_FALSE(a.Poll(1.0, "B"));                 // changed: wait
+    EXPECT_FALSE(a.Poll(1.5, "C"));                 // still changing (a dragged slider)
+    EXPECT_FALSE(a.Poll(2.2, "C"));                 // 0.7 s at rest
+    EXPECT_TRUE(a.Poll(2.6, "C"));                  // 1.1 s at rest: write
+    a.MarkWritten("C");
+    EXPECT_FALSE(a.Poll(10.0, "C"));
+    // Changed and changed back before the debounce: nothing is written.
+    EXPECT_FALSE(a.Poll(11.0, "D"));
+    EXPECT_FALSE(a.Poll(11.5, "C"));
+    EXPECT_FALSE(a.Pending());
+    EXPECT_FALSE(a.Poll(20.0, "C"));
+}
+
+// A settings file from an older version (legacy realtime post keys "bloom", "grain",
+// "tonemap" as an int): every section still loads, and the post block goes through the
+// shared reader.
+TEST(UserSettings, LegacyRealtimeKeysFileStillLoads)
+{
+    const json j = json::parse(R"({
+      "flight": {"gravity": false, "hudFrame": 1, "mouse": 4.0, "on": false, "thrust": 0.02},
+      "hud": {"cockpit": true, "corner": true, "graphs": true, "page": "Disk"},
+      "post": {"bloom": true, "bloomIntensity": 0.5, "exposureEV": -0.51, "grain": false,
+               "grainStrength": 0.04, "on": true, "tonemap": 2}
+    })");
+    bool cockpit = false;
+    std::string page;
+    float thrust = 1.0f;
+    const std::vector<settings::Row> rows = {
+        {"hud", "cockpit", &cockpit}, {"hud", "page", &page}, {"flight", "thrust", &thrust, 0.0005, 2.0}};
+    EXPECT_EQ(settings::Read(j, rows), 3);
+    EXPECT_TRUE(cockpit);
+    EXPECT_EQ(page, "Disk");
+    EXPECT_NEAR(thrust, 0.02f, 1e-7f);
+
+    post::PostProcessSettings ps;
+    post::PostSettingsFromJson(j["post"], ps);
+    EXPECT_NEAR(ps.exposureEV, -0.51f, 1e-6f);
+    EXPECT_TRUE(ps.bloomEnable);
+    EXPECT_FALSE(ps.grainEnable);
+    // And it round-trips in the current form.
+    post::PostProcessSettings back;
+    post::PostSettingsFromJson(post::PostSettingsToJson(ps), back);
+    EXPECT_TRUE(back == ps);
+}
+
+// A hand-edited post block with broken entries must not throw (the app reads it at start).
+TEST(UserSettings, MalformedPostBlockDoesNotThrow)
+{
+    const json j = json::parse(R"({"exposureEV": "bright", "tonemap": 99, "flareLights": [5, {"uv": ["a", 0], "color": [1, 1, 1]},
+                                   {"uv": [0.5, 0.5], "color": [1, null, 1]}, {"uv": [0.25, 0.75], "color": [1, 2, 3]}],
+                                   "apertureBlades": 500})");
+    post::PostProcessSettings ps;
+    const post::PostProcessSettings d;
+    EXPECT_NO_THROW(post::PostSettingsFromJson(j, ps));
+    EXPECT_FLOAT_EQ(ps.exposureEV, d.exposureEV);
+    EXPECT_EQ(static_cast<int>(ps.tonemap), 3);                  // clamped to the last tonemapper
+    EXPECT_EQ(ps.apertureBlades, 16);
+    ASSERT_EQ(ps.flareLightCount, 1);                            // only the valid entry
+    EXPECT_FLOAT_EQ(ps.flareLightUV[0].x, 0.25f);
+}

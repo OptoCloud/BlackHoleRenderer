@@ -9,7 +9,7 @@ See [Running](Running.md).
 ## It exits at once with "Failed to open file: Shaders/..."
 
 The compiled shaders are looked up relative to the working directory. Run the program
-from its bin directory (for example `<repo>/custom_renderer/build/bin/Release`), where
+from its bin directory (for example `<repo>/build/bin/Release`), where
 the build puts the `Shaders` folder. The exit code is 1 and the reason is in
 `blackhole.log`. See [Building](Building.md).
 

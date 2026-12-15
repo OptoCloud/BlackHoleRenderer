@@ -17,5 +17,6 @@
 **Technical**
 - [Physics](Physics.md)
 - [Architecture](Architecture.md)
+- [Shader conventions](Shader-Conventions.md)
 - [Testing](Testing.md)
 

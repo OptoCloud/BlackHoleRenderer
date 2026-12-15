@@ -1,0 +1,186 @@
+// Tests/ShaderTests.hlsl - GPU test harness kernels (Tests/TestGpuShaders.cpp).
+//
+// Calls the SHIPPED Kerr-Schild functions (the same headers TileTransport and
+// SparseTransport include) so the tests check the code that actually renders,
+// on the GPU, with its real double-precision behaviour. Each thread runs one test
+// case: it reads 4 double4 inputs and writes up to 8 double4 outputs; the C++ test
+// does all the checking against independent formulas.
+//
+// The kernel is selected by pushConsts.test (TEST_* in TestCodes.hlsli, shared with the C++).
+
+#include "../BlackHole/GeodesicKS.hlsl"
+#include "../BlackHole/TetradKS.hlsl"
+#include "../BlackHole/WeakField.hlsl"
+#include "../BlackHole/SkyDoppler.hlsli"
+
+#include "TestCodes.hlsli"
+
+#define IN_STRIDE  4u
+#define OUT_STRIDE 8u
+
+struct TestPush
+{
+    uint test;
+    uint count;
+    uint pad0;
+    uint pad1;
+};
+
+[[vk::push_constant]] TestPush pushConsts;
+// The buffers are always float64 (the C++ side reads and writes doubles). The kernels use
+// `double`, which ShaderTestsF32.hlsl redefines to float to test the single-precision
+// build of the same code (the one the preview and VR run).
+[[vk::binding(0, 0)]] StructuredBuffer<float64_t4>   g_In;
+[[vk::binding(1, 0)]] RWStructuredBuffer<float64_t4> g_Out;
+
+[numthreads(64, 1, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    uint i = id.x;
+    if (i >= pushConsts.count)
+        return;
+
+    double4 in0 = (double4) g_In[i * IN_STRIDE + 0];
+    double4 in1 = (double4) g_In[i * IN_STRIDE + 1];
+    double4 in2 = (double4) g_In[i * IN_STRIDE + 2];
+    double4 in3 = (double4) g_In[i * IN_STRIDE + 3];
+
+    double4 o0 = double4(0, 0, 0, 0);
+    double4 o1 = double4(0, 0, 0, 0);
+    double4 o2 = double4(0, 0, 0, 0);
+    double4 o3 = double4(0, 0, 0, 0);
+    double4 o4 = double4(0, 0, 0, 0);
+    double4 o5 = double4(0, 0, 0, 0);
+    double4 o6 = double4(0, 0, 0, 0);
+    double4 o7 = double4(0, 0, 0, 0);
+
+    if (pushConsts.test == TEST_EVAL)
+    {
+        // in0 = (pos, M), in1 = P (covariant), in2.x = a
+        double3 pos = in0.xyz;
+        double  M   = in0.w;
+        double  a   = in2.x;
+        KSPoint k   = EvalKS(pos, M, a);
+        double4 dX = double4(0, 0, 0, 0);
+        double4 dP = double4(0, 0, 0, 0);
+        RhsKS(pos, in1, M, a, dX, dP);
+        o0 = double4(HamiltonianKS(pos, in1, M, a), k.r, k.f, 0.0);
+        o1 = k.l_up;
+        o2 = k.l_dn;
+        o3 = dX;
+        o4 = dP;
+    }
+    else if (pushConsts.test == TEST_RK4)
+    {
+        // in0 = (pos, M), in1 = P, in2 = (a, h, nSteps, 0)
+        double  M = in0.w;
+        double  a = in2.x;
+        double  h = in2.y;
+        int     n = (int) in2.z;
+        double4 X = double4(0.0, in0.xyz);
+        double4 P = in1;
+        double  maxH = abs(HamiltonianKS(X.yzw, P, M, a));
+        double  rMin = KerrRadiusKS(X.yzw, a);
+        [loop] for (int s = 0; s < n; ++s)
+        {
+            RK4StepKS(X, P, M, a, h);
+            maxH = max(maxH, abs(HamiltonianKS(X.yzw, P, M, a)));
+            rMin = min(rMin, KerrRadiusKS(X.yzw, a));
+        }
+        o0 = X;
+        o1 = P;
+        o2 = double4(maxH, HamiltonianKS(X.yzw, P, M, a), rMin, 0.0);
+    }
+    else if (pushConsts.test == TEST_CAMRAY)
+    {
+        // in0 = (pos, M), in1 = (worldDir, a), in2.x = hover (0 = slice-normal observer),
+        // in2.y = camera velocity blend, in3 = camera 4-velocity u^mu (only used when in2.y > 0)
+        double3 pos = in0.xyz;
+        double  M   = in0.w;
+        double  a   = in1.w;
+        double4 P   = GenerateCameraRayObsKS(pos, (float3) in1.xyz, M, a, in2.x, in3, in2.y);
+        KSPoint k   = EvalKS(pos, M, a);
+        double4 Z   = CameraObserverKS(k, pos, M, a, in2.x, in3, in2.y);
+        double4 dX = double4(0, 0, 0, 0);
+        double4 dP = double4(0, 0, 0, 0);
+        RhsKS(pos, P, M, a, dX, dP);
+        o0 = P;
+        o1 = Z;
+        o2 = dX;
+        o3 = double4(HamiltonianKS(pos, P, M, a), DotG(k, Z, dX), DotG(k, Z, Z), 0.0);
+    }
+    else if (pushConsts.test == TEST_TETRAD)
+    {
+        // in0 = (pos, M), in1.x = a
+        double  a = in1.x;
+        KSPoint k = EvalKS(in0.xyz, in0.w, a);
+        double4 u = ZamoFromK(k);
+        Tetrad  t = BuildTetradKS(k, u);
+        o0 = t.e[0];
+        o1 = t.e[1];
+        o2 = t.e[2];
+        o3 = t.e[3];
+        o4 = u;
+    }
+    else if (pushConsts.test == TEST_INTEGRATE)
+    {
+        // in0 = (pos, M), in1 = P, in2 = (a, rHorizon, rEscape, hInit), in3.x = maxSteps
+        KSScene nothing = (KSScene) 0;          // no disk, star or object: the hole alone
+        KSResult r = IntegrateKS(in0.xyz, in1, in0.w, in2.x, in2.y, in2.z, in2.w, (int) in3.x, nothing);
+        o0 = double4((double) r.outcome, (double) r.steps, r.closestR, (double) r.sweep);
+        o1 = double4((double3) r.escapeDir, 0.0);
+    }
+    else if (pushConsts.test == TEST_REDSHIFT)
+    {
+        // in0 = (M, a, rc, orbit direction +-1), in1 = P (any covariant momentum at the plane point x = sqrt(rc^2+a^2))
+        double  M   = in0.x;
+        double  a   = in0.y;
+        double  rc  = in0.z;
+        double3 pos = double3(SqrtKS(rc * rc + a * a), 0.0, 0.0);
+        double4 P   = in1;
+        double  E   = -P[0];
+        double  lambda = (pos.x * P[2] - pos.y * P[1]) / E;
+        o0 = double4(DiskRedshift(M, a, lambda, E, rc, in0.w), VolumeRedshift(pos, P, rc, M, a, in0.w), lambda, E);
+    }
+    else if (pushConsts.test == TEST_WEAKFIELD)
+    {
+        // in0 = (pos, M), in1 = P (covariant), in2.x = a. The direction is the shipped
+        // WeakFieldPhotonDirKS (the photon's coordinate velocity), as the renderers call it.
+        float3 dir  = WeakFieldPhotonDirKS(in0.xyz, in1, in0.w, in2.x);
+        float3 bent = dir;
+        float  alpha = WeakFieldDeflectionCore((float) in0.w, (float3) in0.xyz, dir, 0.0, bent);
+        o0 = double4((double3) bent, (double) alpha);
+        o1 = double4((double3) dir, 0.0);
+    }
+    else if (pushConsts.test == TEST_CAPTURE)
+    {
+        // in0 = (pos, M), in1 = P (covariant), in2 = (a, rHorizon, 0, 0)
+        o0 = double4(GuaranteedCaptureKS(in0.xyz, in1, in0.w, in2.x, in2.y) ? 1.0 : 0.0, 0.0, 0.0, 0.0);
+    }
+    else if (pushConsts.test == TEST_SCALAR)
+    {
+        // in0.x = x for SqrtKS, in1 = (pos, a) for KerrRadiusKS
+        o0 = double4(SqrtKS(in0.x), KerrRadiusKS(in1.xyz, in1.w), 0.0, 0.0);
+    }
+    else if (pushConsts.test == TEST_STATICG)
+    {
+        // in0 = (pos, M), in1 = (a, E, 0, 0). o0.x = g
+        o0 = double4(StaticEmitterRedshiftKS(in0.xyz, in0.w, in1.x, in1.y), 0.0, 0.0, 0.0);
+    }
+    else if (pushConsts.test == TEST_SKYDOPPLER)
+    {
+        // in0 = (rgb, g), in1.x = strength. o0 = (shifted rgb, fitted colour temperature)
+        float3 c = (float3) in0.xyz;
+        o0 = double4((double3) SkyDopplerKS(c, (float) in0.w, (float) in1.x), (double) SkyColourTemperature(c));
+    }
+
+    uint b = i * OUT_STRIDE;
+    g_Out[b + 0] = (float64_t4) o0;
+    g_Out[b + 1] = (float64_t4) o1;
+    g_Out[b + 2] = (float64_t4) o2;
+    g_Out[b + 3] = (float64_t4) o3;
+    g_Out[b + 4] = (float64_t4) o4;
+    g_Out[b + 5] = (float64_t4) o5;
+    g_Out[b + 6] = (float64_t4) o6;
+    g_Out[b + 7] = (float64_t4) o7;
+}

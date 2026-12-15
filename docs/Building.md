@@ -1,7 +1,7 @@
 # Building
 
-All paths below are relative to the repository root, written `<repo>`. The project to
-build is `<repo>/custom_renderer`.
+All paths below are relative to the repository root, written `<repo>`, which is also the
+CMake project root.
 
 ## Requirements
 
@@ -18,7 +18,7 @@ build is `<repo>/custom_renderer`.
 
 ## Dependencies (vcpkg manifest mode)
 
-`custom_renderer/vcpkg.json` lists everything; vcpkg builds it on the first configure
+`vcpkg.json` lists everything; vcpkg builds it on the first configure
 (this takes a while). Also used: `vcpkg-configuration.json` and the `vcpkg-overlay/`
 ports.
 
@@ -41,7 +41,7 @@ All three use `$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake` as the toolcha
 ## Typical build
 
 ```
-cd <repo>/custom_renderer
+cd <repo>
 cmake --preset default
 cmake --build build --config Release --parallel
 ```
@@ -82,10 +82,10 @@ sudo apt-get install -y --no-install-recommends \
 CI configure line (single-config, Release):
 
 ```
-cmake -S custom_renderer -B custom_renderer/build -DCMAKE_BUILD_TYPE=Release \
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
   -DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST
-cmake --build custom_renderer/build --config Release --parallel
+cmake --build build --config Release --parallel
 ```
 
 ## CUDA (optional)

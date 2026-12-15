@@ -1,6 +1,6 @@
 # Testing
 
-The renderer in `<repo>/custom_renderer/` has one test executable, `BlackHoleTests` (GoogleTest), plus a script that checks rendered images against closed-form results. This page covers what is tested, how to run it, how the GPU shader harness works, and how to add tests. For building, see [Building](Building.md). For the physics being tested, see [Physics](Physics.md).
+The renderer has one test executable, `BlackHoleTests` (GoogleTest), plus a script that checks rendered images against closed-form results. This page covers what is tested, how to run it, how the GPU shader harness works, and how to add tests. For building, see [Building](Building.md). For the physics being tested, see [Physics](Physics.md).
 
 ## BlackHoleTests
 
@@ -27,7 +27,7 @@ The renderer in `<repo>/custom_renderer/` has one test executable, `BlackHoleTes
 
 ## Running
 
-From the bin directory (`<repo>/custom_renderer/build/bin/<Config>/` on Windows multi-config builds, `build/bin/` on single-config):
+From the bin directory (`<repo>/build/bin/<Config>/` on Windows multi-config builds, `build/bin/` on single-config):
 
 ```
 BlackHoleTests                                  # everything
@@ -36,7 +36,7 @@ BlackHoleTests --gtest_filter=GpuShaders*       # GPU harness only
 BlackHoleTests --gtest_filter=Timeline.*        # one suite
 ```
 
-Through ctest, from `<repo>/custom_renderer`:
+Through ctest, from `<repo>`:
 
 ```
 ctest --test-dir build -C Release --output-on-failure
@@ -50,7 +50,7 @@ Do not run GPU tests while a long render is running on the same GPU. They compet
 
 ## CI
 
-`.github/workflows/build.yml` ("Build (custom_renderer)") runs on pushes to `master` and pull requests that touch `custom_renderer/`, and on manual dispatch. Matrix: `ubuntu-24.04` and `windows-latest`. Each job installs the Vulkan SDK (1.3.296.0), configures Release through vcpkg with `-DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST`, builds, and runs `ctest -C Release --output-on-failure`. CUDA is not installed, so the optional CUDA particle backend is not built. Runners have no GPU with fp64, so the `GpuShaders*` tests skip there.
+`.github/workflows/build.yml` ("Build") runs on pushes to `master` and pull requests that touch the code or the build files, and on manual dispatch. Matrix: `ubuntu-24.04` and `windows-latest`. Each job installs the Vulkan SDK (1.3.296.0), configures Release through vcpkg with `-DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST`, builds, and runs `ctest -C Release --output-on-failure`. CUDA is not installed, so the optional CUDA particle backend is not built. Runners have no GPU with fp64, so the `GpuShaders*` tests skip there.
 
 ## The GPU shader harness
 

@@ -1,6 +1,6 @@
 # Architecture
 
-This page maps the code of the standalone renderer in `<repo>/custom_renderer/`: its modules and executables, its shaders, how a frame flows through the app, and how the full render, the preview, VR and the post-processing are organised. The physics inside the shaders is on [Physics](Physics.md). Building is on [Building](Building.md).
+This page maps the code of the renderer: its modules and executables, its shaders, how a frame flows through the app, and how the full render, the preview, VR and the post-processing are organised. The physics inside the shaders is on [Physics](Physics.md). Building is on [Building](Building.md).
 
 The renderer is C++20 on Vulkan 1.3. All GPU work is HLSL compute shaders compiled by DXC to SPIR-V (`cs_6_6`, `-fspv-target-env=vulkan1.3`). Nothing is rasterised except the ImGui overlay.
 
@@ -46,7 +46,7 @@ Every entry-point shader is listed in `cmake/CompileShaders.cmake` (`BHR_SHADERS
 |---|---|---|
 | `BlackHole/` | `TileTransport` (full render, fp64), `AnalyticShadow` (optional closed-form shadow pass, same layout as `TileTransport`) | `KerrSchildKS`, `GeodesicKS`, `TetradKS`, `CaptureKS`, `WeakField`, `Disk`, `DiskVolume`, `DiskPattern`, `SceneObject`, `SceneMesh`, `TransportCommon`, `BlackHoleCommon`, `Codes.hlsli` |
 | `Progressive/` | `GenerateSamples`, `FixupIndirect`, `SparseTransport` (fp64), `SparseTransportF32` (fp32 build of the same source), `Reconstruct` | |
-| `Composite/` | `Tonemap` (full-render composite and debug views), `BloomDownsample`, `BloomDown`, `BloomUpsample`, `VRComposite` (per-eye and live-preview post) | |
+| `Composite/` | `Tonemap` (full-render composite and debug views), `BloomDownsample`, `BloomDown`, `BloomUpsample` | |
 | `FlatSpace/` | `SkyBackground`, `StarGen`, `SkyPostProcess` (cubemap bake), `EquirectToCube`, `SkyTrace` (flat sky pass with the far-tier point lens) | `SkyModel.hlsli`, `Starfield.hlsli` |
 | `ParticleLab/` | `ParticleClear`, `ParticleSplat`, `ParticleTonemap`, `VolumeClear`, `VolumeDeposit`, `VolumeResolve`, `VolumeTrace`, `VolumeComposite` | `ParticleCommon.hlsli`, `VolumeCommon.hlsli` |
 | `Tests/` | `ShaderTests` (fp64), `ShaderTestsF32` | `TestCodes.hlsli` |
@@ -120,7 +120,7 @@ The density follows a quality preset: coarse while moving, refining when still. 
 
 ## VR path
 
-`Application::RenderVRFrame` (`Source/App/ApplicationVR.cpp`): wait for the compositor's pose, trace each eye with its own `SparseRenderer` (fp32, fixed density, a fixed weak-field threshold, a step cap), optionally grade each eye with `VRPostFX` / `VRComposite.hlsl` (exposure, bloom, tone map, film grain), blit into the per-eye submit images, draw the desktop mirror and GUI, and submit to SteamVR. The eyes' trace dispatches are recorded back to back with no barrier between them (`RenderBegin` / `RenderTrace` / `RenderEnd`), so the GPU runs them together.
+`Application::RenderVRFrame` (`Source/App/ApplicationVR.cpp`): wait for the compositor's pose, trace each eye with its own `SparseRenderer` (fp32, fixed density, a fixed weak-field threshold, a step cap), optionally grade each eye with its own `GpuPostChain` (the GPU post chain in `Shaders/Post/`, `BHR_VR_POST=1` starts with it on), blit into the per-eye submit images, draw the desktop mirror and GUI, and submit to SteamVR. The eyes' trace dispatches are recorded back to back with no barrier between them (`RenderBegin` / `RenderTrace` / `RenderEnd`), so the GPU runs them together.
 
 `UpdateVRQuality` is a frame-rate governor. It picks the render scale and ray density for the next frame from the last frame's time, with floors that are user settings. `VRSystem` (`Source/VR/VRSystem.*`) hides OpenVR behind one interface. It must be initialised before the Vulkan instance, because the compositor dictates extensions. A simulated headset (`--vr-sim`) exists for development. Entering or leaving VR recreates the application. See [VR](VR.md).
 
@@ -142,9 +142,3 @@ The grade is written once, in `PostProcessCore.h`, as plain float C++ (marked `B
 
 `ParticleLab` (`Source/ParticleLab`) integrates thousands of massive particles on exact Kerr geodesics, using `Physics/Particle.h` and the null-agnostic RK4 plus step heuristic. It spawns particles as a disk, ring, infall, shell or jet, and draws them with a GPU splat (`ParticleClear` / `ParticleSplat` / `ParticleTonemap`) or a volume renderer (SPH deposit on a voxel grid, then a traced composite). `ParticleBackend` steps the particles on a CPU thread pool, or on CUDA when the build found a CUDA compiler. CUDA is optional and used nowhere else. The renderer and the post-processing never use it.
 
-## Source comments that no longer match the code
-
-- The top-level `CMakeLists.txt` comment describes `PostProcessBackend` as "on CUDA GPU + CPU fallback". The CUDA post backend has been removed and only the CPU backend exists (as `PostProcessCore.h` and `Source/PostProcessBackend/CMakeLists.txt` say).
-- `IPostProcessBackend.h` says "Two implementations" but lists only the CPU one.
-- `SparseRenderer.h` describes `Reconstruct` as a "spatiotemporal fill-in"; it is spatial only (the temporal history was removed, see the header of `Reconstruct.hlsl`).
-- `TileRenderer.h` calls itself "Milestone 4" with "two-phase tile-chunked" tracing. The trace is now the unit scheduler described above. (The `Tonemap.hlsl` composite is indeed still a plain Reinhard; the selectable operators, ACES and AgX, live in the CPU post-processing and in `VRComposite.hlsl`.)
