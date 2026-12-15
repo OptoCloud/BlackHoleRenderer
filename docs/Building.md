@@ -167,6 +167,7 @@ configurations share `build/bin/`; use a second build directory instead.
 | `could not create CMAKE_GENERATOR "Visual Studio 18 2026"` | An older CMake is being used. Use the one bundled with VS 2026. |
 | Configure warns that DXC was not found and shader compilation is disabled | Install the Vulkan SDK or set `VULKAN_SDK`, then reconfigure. |
 | Toolchain file not found | `VCPKG_ROOT` is not set in the shell that runs CMake. |
+| Linux: `libmount` fails with `curl operation failed with response code 404` for `mirrors.edge.kernel.org/.../util-linux-2.41.3.tar.xz` | That mirror no longer serves util-linux. Put the same file from `https://cdn.kernel.org/pub/linux/utils/util-linux/v2.41/util-linux-2.41.3.tar.xz` into vcpkg's downloads folder (`$VCPKG_ROOT/downloads`, or `$VCPKG_DOWNLOADS`) and configure again; vcpkg checks its hash. CI does the same. |
 | Link error "cannot open file ... .exe" on Windows | That executable is running. Close it or build another configuration (see above). |
 | App exits at start with "Failed to open file: Shaders/..." | Started outside the bin directory. |
 | App exits with "GPU does not support shaderFloat64" | The first Vulkan device lacks fp64 shader support (see [Requirements](#requirements)). |

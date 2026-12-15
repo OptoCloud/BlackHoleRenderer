@@ -56,6 +56,9 @@ jobs:
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg-root-placeholder
       # Build dependencies once, then reuse via the GitHub Actions binary cache.
       VCPKG_BINARY_SOURCES: 'clear;x-gha,readwrite'
+      # vcpkg's source-download cache; a file already here (right name, right SHA512) is
+      # not downloaded again. Lets the step below route around a dead mirror.
+      VCPKG_DOWNLOADS: ${{ github.workspace }}/vcpkg-downloads
 
     defaults:
       run:
@@ -90,6 +93,17 @@ jobs:
             libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
             libxi-dev libxext-dev \
             libwayland-dev libxkbcommon-dev wayland-protocols extra-cmake-modules
+
+      # libmount (pulled in by dbus -> libsystemd on Linux) downloads util-linux only from
+      # mirrors.edge.kernel.org, which no longer serves util-linux (404). cdn.kernel.org
+      # has the identical tarball; vcpkg still checks its SHA512. Drop this step once the
+      # vcpkg baseline's libmount port downloads from a working URL.
+      - name: Seed util-linux source for libmount
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$VCPKG_DOWNLOADS"
+          curl -fsSL --retry 3 -o "$VCPKG_DOWNLOADS/util-linux-2.41.3.tar.xz" \
+            https://cdn.kernel.org/pub/linux/utils/util-linux/v2.41/util-linux-2.41.3.tar.xz
 
       - name: Install Vulkan SDK
         uses: jakoch/install-vulkan-sdk-action@v1
