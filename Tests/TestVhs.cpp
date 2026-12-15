@@ -404,6 +404,43 @@ TEST(Vhs, DeterministicPerFrame)
     EXPECT_NE(std::memcmp(a.data(), c.data(), a.size() * sizeof(Half4)), 0);
 }
 
+// The chain models video R'G'B' (gamma 2.2) whatever the grade's gamma: the app grades with
+// gamma 1 (its swapchain encodes), the CLI with 2.2. A linear image graded at gamma 1, then
+// encoded, must match the encoded image graded at gamma 2.2 (same seed, so the same noise).
+TEST(Vhs, LinearInputMatchesEncodedInput)
+{
+    const int w = 320, h = 240;
+    auto enc = [&](int x, int y) {
+        return Vec3(0.1f + 0.8f * x / w, 0.5f + 0.4f * std::sin(0.05f * y), 0.2f + 0.6f * y / h);
+    };
+    const std::vector<Half4> encoded = Image(w, h, enc);
+    const std::vector<Half4> linear = Image(w, h, [&](int x, int y) {
+        const Vec3 c = enc(x, y);
+        return Vec3(std::pow(c.x, 2.2f), std::pow(c.y, 2.2f), std::pow(c.z, 2.2f));
+    });
+    PostProcessSettings s;
+    s.vhsEnable = true;
+    s.vhsWear = 0.6f;
+    s.frameIndex = 7;
+    s.gamma = 2.2f;
+    const Played a = Grade(s, encoded, w, h);
+    s.gamma = 1.0f;
+    const Played b = Grade(s, linear, w, h);
+    EXPECT_EQ(a.F.inExp, 1.0f);   // the CLI path converts nothing
+    double sum = 0.0;
+    for (size_t i = 0; i < a.out.size(); ++i)
+    {
+        const Vec3 ca = Rgb(a.out[i]), cb = Rgb(b.out[i]);
+        const Vec3 cbEnc(std::pow(std::max(cb.x, 0.0f), 1.0f / 2.2f), std::pow(std::max(cb.y, 0.0f), 1.0f / 2.2f),
+                         std::pow(std::max(cb.z, 0.0f), 1.0f / 2.2f));
+        sum += double(glm::dot(ca - cbEnc, ca - cbEnc)) / 3.0;
+    }
+    // Only the half-float storage of the linear image and of the output differ (relative step
+    // 2^-11); the limiter and emphasis spread that to about 1.1e-3 RMS (measured). Encoding
+    // after the source interpolation instead of per pixel gives 1e-2, no conversion ~1e-1.
+    EXPECT_LT(std::sqrt(sum / double(a.out.size())), 2e-3);
+}
+
 // Off is off: the stage leaves the graded image alone unless enabled with some wear.
 TEST(Vhs, DisabledIsANoOp)
 {

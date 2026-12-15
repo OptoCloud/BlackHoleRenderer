@@ -183,7 +183,7 @@ void PrintUsage()
         "    --frame N             frame index, also animates grain + stress (default 0)\n"
         "  VHS (the recording medium, last in the chain; every stage simulated as signals: FM luma,\n"
         "  colour-under chroma, heads, tape, servo, playback electronics):\n"
-        "    --vhs W               enable, tape and head wear W (0 fresh .. 1 worn .. 2 wrecked)\n"
+        "    --vhs W               enable, tape and head wear W (0 off, 0.05 nearly fresh .. 1 worn .. 2 wrecked)\n"
         "    --vhs-format F        ntsc (default) | pal\n"
         "    --vhs-speed S         sp (default) | lp | ep: narrower tracks, more noise and crosstalk\n"
         "    --vhs-generations N   1 = the original tape, 2 = a dub of it, ... (max 5)\n"

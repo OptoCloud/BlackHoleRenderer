@@ -302,7 +302,7 @@ struct PostProcessSettings
     enum class VhsSpeed   : uint32_t { SP = 0, LP = 1, EP = 2 };
     enum class VhsDisplay : uint32_t { TV = 0, LineTBC = 1 };
     bool       vhsEnable      = false;
-    float      vhsWear        = 0.3f;    // 0 fresh tape, clean heads .. 1 worn .. 2 wrecked
+    float      vhsWear        = 0.3f;    // 0 off (the effect strength), 0.05 nearly fresh .. 1 worn .. 2 wrecked
     VhsFormat  vhsFormat      = VhsFormat::NTSC;
     VhsSpeed   vhsSpeed       = VhsSpeed::SP;
     int        vhsGenerations = 1;       // 1 = the original tape, 2 = a dub of it, ...

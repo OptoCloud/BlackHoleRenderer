@@ -195,6 +195,10 @@ VhsFrame BuildVhsFrame(const PostProcessSettings& s, int w, int h)
     F.burstEmph = static_cast<float>(fm.burstEmph);
     F.palSwitch = s.vhsFormat == PostProcessSettings::VhsFormat::PAL ? 1u : 0u;
     F.encGain = static_cast<float>(100.0 - fm.setup);
+    // The image arrives encoded with the grade's gamma (<= 0: none, linear). The chain
+    // models video R'G'B' at gamma 2.2; 2.2f / 2.2f is exactly 1, so the CLI default path
+    // does no conversion and stays bit-identical.
+    F.inExp = (s.gamma > 0.0f ? s.gamma : 1.0f) / 2.2f;
 
     // ---- record electronics ----
     const bool slow = s.vhsSpeed != PostProcessSettings::VhsSpeed::SP;

@@ -228,6 +228,9 @@ struct VhsFrame
                           // deck's luma delay line matches it; the burst gate is timed with it)
     float lumaLat;        // luma path delay, whole samples: the output is written this much
                           // earlier, so the next generation's time origin is its sync again
+    float inExp;          // the chain works on video R'G'B' (gamma 2.2): it reads image^inExp
+                          // and writes back result^(1/inExp). inExp = (the grade's gamma) / 2.2,
+                          // so 1 (skipped) for an encoded image and 1/2.2 for a linear one.
 };
 
 // --------------------------------------------------------------------------
@@ -469,24 +472,31 @@ PP_FN float VhsDefect(PP_BUF(VhsFrame) F, uint gen, uint trackAbs, float u, floa
 // --------------------------------------------------------------------------
 PP_FN float VhsRamp(float x, float width) { return pclamp(x / width + 0.5f, 0.0f, 1.0f); }
 
-PP_FN float3 VhsImgRow(PostImg img, int w, int h, float xf, int y)
+PP_FN float3 VhsTexel(PostImg img, int x, int y, int w, int h, float e)
+{
+    // One source pixel as video R'G'B' (see VhsFrame::inExp), clamped like a camera's white clip.
+    float3 c = pmax(XYZ(ImgLoadClamped(img, x, y, w, h)), F3(0.0f));
+    if (e != 1.0f) c = ppow(c, F3(e));
+    return pclamp(c, 0.0f, 1.1f);
+}
+PP_FN float3 VhsImgRow(PostImg img, int w, int h, float xf, int y, float e)
 {
     const float fx = pfloor(xf);
     const float t = xf - fx;
     const int x = int(fx);
-    const float3 a = pclamp(XYZ(ImgLoadClamped(img, x - 1, y, w, h)), 0.0f, 1.1f);
-    const float3 b = pclamp(XYZ(ImgLoadClamped(img, x,     y, w, h)), 0.0f, 1.1f);
-    const float3 c = pclamp(XYZ(ImgLoadClamped(img, x + 1, y, w, h)), 0.0f, 1.1f);
-    const float3 d = pclamp(XYZ(ImgLoadClamped(img, x + 2, y, w, h)), 0.0f, 1.1f);
+    const float3 a = VhsTexel(img, x - 1, y, w, h, e);
+    const float3 b = VhsTexel(img, x,     y, w, h, e);
+    const float3 c = VhsTexel(img, x + 1, y, w, h, e);
+    const float3 d = VhsTexel(img, x + 2, y, w, h, e);
     return 0.5f * (2.0f * b + (c - a) * t + (2.0f * a - 5.0f * b + 4.0f * c - d) * (t * t)
                    + (3.0f * b - a - 3.0f * c + d) * (t * t * t));
 }
-PP_FN float3 VhsImgAt(PostImg img, int w, int h, float xf, float yf)
+PP_FN float3 VhsImgAt(PostImg img, int w, int h, float xf, float yf, float e)
 {
     const float fy = pfloor(yf);
     const float t = yf - fy;
     const int y = int(fy);
-    return plerp(VhsImgRow(img, w, h, xf, y), VhsImgRow(img, w, h, xf, y + 1), t);
+    return plerp(VhsImgRow(img, w, h, xf, y, e), VhsImgRow(img, w, h, xf, y + 1, e), t);
 }
 
 PP_FN void VhsSourceSample(PP_RWBUF(float) V, PP_BUF(VhsFrame) F, PostImg img, int R, int i)
@@ -514,9 +524,9 @@ PP_FN void VhsSourceSample(PP_RWBUF(float) V, PP_BUF(VhsFrame) F, PostImg img, i
             const float rowsPerLine = float(F[0].h) / float(2 * F[0].nAct);
             const float yc = (fl + 0.5f) * rowsPerLine - 0.5f;
             const float xc = (fi - F[0].actStart + 0.5f) / F[0].actWidth * float(F[0].w) - 0.5f;
-            const float3 rgb = 0.25f * VhsImgAt(img, F[0].w, F[0].h, xc, yc - rowsPerLine)
-                             + 0.5f  * VhsImgAt(img, F[0].w, F[0].h, xc, yc)
-                             + 0.25f * VhsImgAt(img, F[0].w, F[0].h, xc, yc + rowsPerLine);
+            const float3 rgb = 0.25f * VhsImgAt(img, F[0].w, F[0].h, xc, yc - rowsPerLine, F[0].inExp)
+                       + 0.5f  * VhsImgAt(img, F[0].w, F[0].h, xc, yc, F[0].inExp)
+                       + 0.25f * VhsImgAt(img, F[0].w, F[0].h, xc, yc + rowsPerLine, F[0].inExp);
             const float Y = 0.299f * rgb.x + 0.587f * rgb.y + 0.114f * rgb.z;
             const float g = F[0].encGain;
             y += actEnv * (F[0].setup + g * Y);
@@ -1069,7 +1079,8 @@ PP_FN float3 VhsDisplayPixel(PP_RWBUF(float) V, PP_BUF(VhsFrame) F, int x, int y
     const float t = fl - float(l0);
     const float3 a = VhsDisplayLine(V, F, l0, float(x));
     const float3 b = VhsDisplayLine(V, F, l0 + 1, float(x));
-    return pclamp(plerp(a, b, t), 0.0f, 1.0f);
+    const float3 c = pclamp(plerp(a, b, t), 0.0f, 1.0f);
+    return F[0].inExp != 1.0f ? ppow(c, F3(1.0f / F[0].inExp)) : c;
 }
 
 // Thread counts of each stage.

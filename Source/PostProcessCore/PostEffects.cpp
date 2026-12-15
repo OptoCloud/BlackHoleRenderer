@@ -59,7 +59,7 @@ const PostEffectInfo kEffects[kPostEffectCount] = {
      "Camera style: the cracked lens (when: the Lens fracture event). Max = fragment shift scale."},
     {PostEffect::Vhs,         "vhs",         "VHS tape (wear)",    "Recording",      2.0f,  false,
      "The picture recorded to VHS and played back, simulated as signals (FM luma, colour-under chroma, "
-     "heads, tape, servo, playback electronics). Max = tape and head wear (0 = a fresh tape)."},
+     "heads, tape, servo, playback electronics). Max = tape and head wear (0 = off; 0.05 = a nearly fresh tape)."},
 };
 
 int Idx(PostEffect e) { return static_cast<int>(e); }
