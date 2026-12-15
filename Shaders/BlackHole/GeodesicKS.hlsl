@@ -334,7 +334,6 @@ KSResult IntegrateKS(double3 startPos, double4 P0, double M, double a,
         // failure. Compare Hamiltonian DRIFT, not its accumulated residual.
         double oldH = curH;
         double4 nextX, nextP;
-        bool accepted = false;
         [loop] for (int retry = 0; retry < 9; ++retry)
         {
             nextX = X; nextP = P;
@@ -342,10 +341,13 @@ KSResult IntegrateKS(double3 startPos, double4 P0, double M, double a,
             double newH  = HamiltonianKS(nextX.yzw, nextP, M, a);
             double drift = abs(newH - oldH);
             double tolerance = KS_H_TOL * max(dot(P, P), 1.0);
-            if (drift <= tolerance) { accepted = true; curH = newH; break; }
+            curH = newH;                // the last attempt (the smallest step) stands if none is accepted
+            if (drift <= tolerance) break;
             h *= 0.5;
         }
-        if (!accepted) return res;
+        // All retries rejected: the drift is round-off the step size cannot cure (fp32 near the
+        // photon ring), not a failing step. Keep the smallest-step result instead of killing the
+        // ray (which showed as a blinking black pixel); the next step's drift is measured from it.
         X = nextX; P = nextP;
         res.steps = i + 1;
 

@@ -33,7 +33,7 @@
 namespace bhr::universe {
 
 constexpr int kNearStarBins = 16;     // per face side
-constexpr double kNearStarCloseRad = 0.01;   // rad: a star looking bigger than this goes in the close list
+constexpr double kNearStarCloseRad = 0.002;  // rad: a star looking bigger than this goes in the close list (the shader reads the 3 x 3 bins within 5 sigma + 0.001, about 0.0035 at 1080p and under 0.002 at 4K: a disc past that would be cut at its bin edge; stars this big are only giants seen from within a few 1e-4 pc, so the list stays short)
 
 // Radius in parsecs of a star of luminosity L (Lsun) and temperature T (K); the shader's SfRadiusPc.
 double NearStarRadiusPc(double lumSolar, double tempK);

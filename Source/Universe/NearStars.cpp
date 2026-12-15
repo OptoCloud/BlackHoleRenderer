@@ -105,12 +105,15 @@ void NearStarField::Build(const Galaxy& g, const DVec3& cam, const glm::dmat3& m
     {
         const double R = radiusPc + 2.0 * slack;          // cache ball
         m_cache.clear();
-        const int lo[3] = {static_cast<int>(std::floor((cam.x - R) / kStarCellPc)),
-                           static_cast<int>(std::floor((cam.y - R) / kStarCellPc)),
-                           static_cast<int>(std::floor((cam.z - R) / kStarCellPc))};
-        const int hi[3] = {static_cast<int>(std::floor((cam.x + R) / kStarCellPc)),
-                           static_cast<int>(std::floor((cam.y + R) / kStarCellPc)),
-                           static_cast<int>(std::floor((cam.z + R) / kStarCellPc))};
+        // A star sits within half a cell of the cell's CENTRE (cell * C), so cell c covers
+        // [(c - 0.5) C, (c + 0.5) C): the range is shifted by half a cell, or the cell past the
+        // ball's +x/+y/+z end (whose stars reach back inside it) would never be generated.
+        const int lo[3] = {static_cast<int>(std::floor((cam.x - R) / kStarCellPc + 0.5)),
+                           static_cast<int>(std::floor((cam.y - R) / kStarCellPc + 0.5)),
+                           static_cast<int>(std::floor((cam.z - R) / kStarCellPc + 0.5))};
+        const int hi[3] = {static_cast<int>(std::floor((cam.x + R) / kStarCellPc + 0.5)),
+                           static_cast<int>(std::floor((cam.y + R) / kStarCellPc + 0.5)),
+                           static_cast<int>(std::floor((cam.z + R) / kStarCellPc + 0.5))};
         for (int z = lo[2]; z <= hi[2]; ++z)
             for (int y = lo[1]; y <= hi[1]; ++y)
                 for (int x = lo[0]; x <= hi[0]; ++x)
