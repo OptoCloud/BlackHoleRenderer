@@ -2,6 +2,7 @@
 #include "BlackHole/BlackHoleParams.h"
 
 #include <cmath>
+#include <cstring>
 
 namespace bhr {
 
@@ -370,6 +371,33 @@ TEST(IscoRadius, FollowsTheDiskOrbitDirection)
         }
         prev = r;
     }
+}
+
+} // namespace bhr
+
+namespace bhr {
+
+// The near-star buffer address moves between slots; it must not look like a scene edit
+// (it made the preview restart every frame), while a real change still must.
+TEST(SceneChangeKey, NearStarAddressIsNotASceneEdit)
+{
+    BlackHoleParams p;
+    p.skyProcedural          = true;
+    p.starfieldNearRadiusPc  = 30.0f;
+    p.starfieldNearBins      = 8;
+    p.starfieldNearAddress   = 0x0000000100001000ull;
+    const GpuBlackHole a     = SceneChangeKey(ToGpu(p));
+    p.starfieldNearAddress   = 0x0000000200002000ull;
+    const GpuBlackHole b     = SceneChangeKey(ToGpu(p));
+    EXPECT_EQ(std::memcmp(&a, &b, sizeof(GpuBlackHole)), 0);
+
+    p.starfieldNearRadiusPc  = 21.0f;           // a different radius is a different sky
+    const GpuBlackHole c     = SceneChangeKey(ToGpu(p));
+    EXPECT_NE(std::memcmp(&a, &c, sizeof(GpuBlackHole)), 0);
+    p.starfieldNearRadiusPc  = 30.0f;
+    p.starfieldObserverPc.x += 1.0;             // the camera moved
+    const GpuBlackHole d     = SceneChangeKey(ToGpu(p));
+    EXPECT_NE(std::memcmp(&a, &d, sizeof(GpuBlackHole)), 0);
 }
 
 } // namespace bhr

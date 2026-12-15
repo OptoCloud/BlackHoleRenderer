@@ -238,6 +238,17 @@ struct GpuBlackHole
 };
 static_assert(sizeof(GpuBlackHole) == 320, "GpuBlackHole must be 20*vec4 (mirror: Shaders/BlackHole/BlackHoleCommon.hlsl)");
 
+// The parameters as the change detection sees them: a copy with the runtime plumbing zeroed.
+// The near-star buffer address (starfieldNear.zw) names a GPU buffer and moves between slots
+// whenever the stars are rebuilt; the stars' content is already covered by starfieldOrigin
+// (it moves with the camera), so an address-only difference is not a scene edit.
+inline GpuBlackHole SceneChangeKey(GpuBlackHole g)
+{
+    g.starfieldNear.z = 0.f;
+    g.starfieldNear.w = 0.f;
+    return g;
+}
+
 inline GpuBlackHole ToGpu(const BlackHoleParams& p)
 {
     GpuBlackHole g{};

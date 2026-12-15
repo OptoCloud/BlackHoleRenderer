@@ -1700,7 +1700,7 @@ void Application::UpdateUniverseNav()
     {
         double radius = 0.0;
         const universe::Galaxy mw = universe::MilkyWay();
-        const uint64_t addr = m_nearStars.Update(m_renderer.FrameIndex(), mw, m_nav.GalaxyModelPositionPc(),
+        const uint64_t addr = m_nearStars.Update(mw, m_nav.GalaxyModelPositionPc(),
                                                  m_nav.GalaxyToTierMatrix(), radius);
         if (EnvFlag("BHR_NEAR_DEBUG"))
         {
@@ -2747,7 +2747,7 @@ bool Application::PrepareTrace(RenderMode effective)
     // Detect black-hole parameter edits (from the UI last frame) and restart the render,
     // so the change is not half-applied across the swept frame.
     SyncCameraVelocity();   // drop the timeline 4-velocity once the camera leaves the sample pose
-    const GpuBlackHole curBh = ToGpu(m_blackHole.Params());
+    const GpuBlackHole curBh = SceneChangeKey(ToGpu(m_blackHole.Params()));
     const bool bhChanged = !m_haveBhSnapshot || std::memcmp(&curBh, &m_prevBhParams, sizeof(GpuBlackHole)) != 0;
     if (bhChanged)
     {

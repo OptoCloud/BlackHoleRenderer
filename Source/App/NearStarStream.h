@@ -2,11 +2,17 @@
 
 // App/NearStarStream.h - the generated stars around the camera, uploaded for the shaders.
 //
-// A ring of host-visible buffers (one per frame in flight, so a frame the GPU is still reading
-// is never rewritten). Each frame the stars within a radius of the camera are built
-// (Universe/NearStars.h) into the current slot, and the buffer's device address goes to the
-// shaders through the black-hole parameters (BlackHoleParams starfieldNear*). Shaders read the
-// buffer by address: no descriptor binding.
+// A ring of host-visible buffers. The stars within a radius of the camera are built
+// (Universe/NearStars.h) into the next slot only when the camera, the galaxy or the frame
+// matrix changed; otherwise the previous address is returned and nothing is built or
+// uploaded. The address goes to the shaders through the black-hole parameters (BlackHoleParams
+// starfieldNear*), so it must stay the same while the stars do: the trace restarts when the
+// parameters change. Shaders read the buffer by address: no descriptor binding.
+//
+// Slot safety: at most one write per frame, into the slot after the last one written. The
+// frames still in flight read only the last two slots written, so with FRAMES_IN_FLIGHT (3)
+// slots the one written is never one they read. Indexing by the frame number and writing only
+// on change would break this.
 
 #include <algorithm>
 #include <array>
@@ -54,15 +60,26 @@ public:
 
     bool Ready() const { return m_ready; }
 
-    // Builds the stars around `cameraModelPc` into slot `slot` and returns the buffer's
-    // address (0 = nothing to draw: leave the starfield to its own stars). `radiusOut` is the
-    // radius the stars cover (smaller than kRadiusPc if the density would not fit).
-    uint64_t Update(uint32_t slot, const universe::Galaxy& g, const DVec3& cameraModelPc,
+    // Builds the stars around `cameraModelPc` into the next slot (only when the inputs changed
+    // since the last call) and returns the buffer's address (0 = nothing to draw: leave the
+    // starfield to its own stars). `radiusOut` is the radius the stars cover (smaller than
+    // kRadiusPc if the density would not fit).
+    uint64_t Update(const universe::Galaxy& g, const DVec3& cameraModelPc,
                     const glm::dmat3& modelToTier, double& radiusOut)
     {
         radiusOut = 0.0;
         if (!m_ready)
             return 0;
+        const Key key{g.seed, g.radiusPc, g.densityMul, cameraModelPc, modelToTier};
+        if (m_haveKey && SameKey(key, m_key))
+        {
+            radiusOut = m_cachedRadius;
+            return m_cachedAddr;
+        }
+        m_key     = key;
+        m_haveKey = true;
+        m_cachedRadius = 0.0;
+        m_cachedAddr   = 0;
         double r = kRadiusPc;
         for (int attempt = 0; attempt < 8; ++attempt)
         {
@@ -73,12 +90,15 @@ public:
         }
         if (m_set.count > kMaxStars || (m_set.count == 0 && glm::length(cameraModelPc) > 1.3 * g.radiusPc + 2.0 * kRadiusPc))
             return 0;
-        void* dst = m_buf[slot % m_buf.size()].Map(m_allocator);
+        m_slot = (m_slot + 1) % m_buf.size();
+        void* dst = m_buf[m_slot].Map(m_allocator);
         m_set.Write(dst);
-        m_buf[slot % m_buf.size()].Flush(m_allocator);
-        m_buf[slot % m_buf.size()].Unmap(m_allocator);
-        radiusOut = r;
-        return m_addr[slot % m_buf.size()];
+        m_buf[m_slot].Flush(m_allocator);
+        m_buf[m_slot].Unmap(m_allocator);
+        radiusOut      = r;
+        m_cachedRadius = r;
+        m_cachedAddr   = m_addr[m_slot];
+        return m_cachedAddr;
     }
 
     std::vector<universe::NearStarInfo> Nearest(const DVec3& cameraModelPc, const glm::dmat3& modelToTier, size_t n) const
@@ -98,6 +118,20 @@ public:
     }
 
 private:
+    struct Key
+    {
+        uint64_t   seed;
+        double     radiusPc;
+        double     densityMul;
+        DVec3      camera;
+        glm::dmat3 modelToTier;
+    };
+    static bool SameKey(const Key& a, const Key& b)
+    {
+        return a.seed == b.seed && a.radiusPc == b.radiusPc && a.densityMul == b.densityMul &&
+               a.camera == b.camera && a.modelToTier == b.modelToTier;
+    }
+
     static VkDeviceSize TableBytes()
     {
         const size_t words = static_cast<size_t>(6) * universe::kNearStarBins * universe::kNearStarBins + 2;
@@ -111,6 +145,13 @@ private:
     universe::NearStarField  m_field;
     universe::NearStarBuffer m_set;
     bool m_ready = false;
+
+    Key      m_key{};
+    bool     m_haveKey      = false;
+    size_t   m_slot         = 0;
+    double   m_cachedRadius = 0.0;
+    uint64_t m_cachedAddr   = 0;
+    static_assert(FRAMES_IN_FLIGHT >= 3, "the slot ring needs one slot more than the frames that read the last two writes");
 };
 
 } // namespace bhr
