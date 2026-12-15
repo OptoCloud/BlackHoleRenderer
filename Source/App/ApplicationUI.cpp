@@ -356,8 +356,6 @@ void Application::DrawMainMenu()
                 BudgetSlider("Live chunk budget", m_liveBudgetMs, kLiveBudgetMs);
 
                 ImGui::SeparatorText("Overlays");
-                ImGui::Checkbox("Corner HUD", &m_showHud);
-                ImGui::Checkbox(m_binds.Label("Cockpit overlay in flight mode", Action::Cockpit).c_str(), &m_showFlight);
                 ImGui::Checkbox("Frame counter and graphs (F3)", &m_showStats);
                 break;
             }
@@ -2140,10 +2138,7 @@ void Application::DrawScenarioPanel(int part)
     }
     else
     {
-    ImGui::Checkbox("Corner HUD", &m_showHud);
-    ImGui::Checkbox(m_binds.Label("Cockpit", Action::Cockpit).c_str(), &m_showFlight);
     ImGui::Checkbox(m_binds.Label("Graphs", Action::Graphs).c_str(), &m_showStats);
-    ImGui::TextDisabled("The corner HUD and the cockpit show in flight mode only.");
     }
     if (!m_startup.status.empty())
     {

@@ -1517,6 +1517,8 @@ void Application::SetFlightMode(bool on)
     m_flight.SetEnabled(on);
     if (on && m_camera.GetMode() != CameraMode::FreeFly)
         m_camera.SwitchToFreeFly();
+    if (on)
+        m_showHud = m_showFlight = true;   // the flight instruments come with flight mode
     ShowToast(on ? "Flight mode on: keys and mouse are thrusters" : "Flight mode off", 3.0);
 }
 
@@ -1920,6 +1922,10 @@ void Application::DrawUI()
                 }
                 ImGui::EndDisabled();
                 ImGui::EndDisabled();
+                ImGui::Checkbox("Corner HUD", &m_showHud);
+                ImGui::SetItemTooltip("Speed, position and ship time in the corners. Switched on with flight mode.");
+                ImGui::Checkbox(m_binds.Label("Cockpit overlay", Action::Cockpit).c_str(), &m_showFlight);
+                ImGui::SetItemTooltip("Pitch ladder, heading and the other cockpit instruments. Switched on with flight mode.");
                 const char* frames[] = {"Disk plane", "The hole (like a planet)"};
                 ImGui::Combo(m_binds.Label("HUD reference", Action::HudFrame).c_str(), &m_flight.hudFrame, frames, 2);
                 ImGui::SetItemTooltip("What the pitch ladder, heading and Level (V) refer to. 'The hole': down is toward the\n"
