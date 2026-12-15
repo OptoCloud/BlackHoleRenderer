@@ -94,10 +94,8 @@ void main(uint3 id : SV_DispatchThreadID)
         density = pc.nearDensity;       // an integrated ray: thin these, not the far field
     }
 
-    // Full density: every pixel is sampled, so the list is just the pixels in
-    // order and needs no compaction. This skips the atomic append below, which is
-    // one counter shared by every thread: at full density that contention, not the
-    // ray tracing, was the most expensive part of the frame.
+    // Full density with nothing shortcut: every pixel is sampled, so the list is just the pixels
+    // in order and needs no compaction (and no atomic).
     if (density >= 1.0 && pc.weakFieldB == 0.0)
     {
         uint direct = px.y * pc.width + px.x;
@@ -114,13 +112,24 @@ void main(uint3 id : SV_DispatchThreadID)
     // Decide whether to sample this pixel.
     float rnd = InterleavedGradientNoise(px, pc.frameIndex);
     bool  sampleThisFrame = rnd < density;
+
+    // Append to the compact list with ONE atomic per wave instead of one per pixel: the wave
+    // counts its sampling lanes, its first lane reserves that many slots, and each lane takes
+    // the slot given by its rank among them. (The per-pixel InterlockedAdd on a single counter
+    // was the most expensive part of a dense frame; the list also comes out in wave order, which
+    // keeps neighbouring pixels together for the transport pass.)
+    uint waveCount = WaveActiveCountBits(sampleThisFrame);
+    uint waveBase  = 0u;
+    if (waveCount > 0u)
+    {
+        if (WaveIsFirstLane())
+            InterlockedAdd(g_SampleCountBuf[0], waveCount, waveBase);
+        waveBase = WaveReadLaneFirst(waveBase);
+    }
     if (!sampleThisFrame)
         return;
 
-    // Append to the compact list. The first element of the count buffer is
-    // the atomic counter.
-    uint slot;
-    InterlockedAdd(g_SampleCountBuf[0], 1u, slot);
+    uint slot = waveBase + WavePrefixCountBits(sampleThisFrame);
     if (slot >= pc.maxSamples)
         return;
 
