@@ -15,6 +15,8 @@ add_executable(BlackHoleRenderer
     KeyBindings.cpp
     ApplicationVR.cpp
     ApplicationUI.cpp
+    Ui/RenderStudio.cpp
+    Ui/PauseScreens.cpp
     Ui/Cockpit.cpp
     Ui/CornerHud.cpp
     Ui/Hud.cpp
