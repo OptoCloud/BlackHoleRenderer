@@ -22,24 +22,28 @@ namespace bhr {
 class Window;
 class SkyRenderer;
 
+// Optional start-up requirements from a client that shares this Vulkan
+// device (the VR compositor): extra extensions, and whether the desktop
+// swapchain should wait for the monitor's refresh.
+// Declared outside Renderer: GCC rejects `= {}` as a default argument for a
+// nested struct with default member values.
+struct RendererInitOptions
+{
+    std::vector<std::string>  instanceExtensions;
+    Device::ExtraExtensionsFn deviceExtensions;
+    bool                      vsync = true;
+    // Render size, when it should differ from the window (offscreen render).
+    // {0, 0} = the render follows the window size.
+    VkExtent2D                renderExtent{0, 0};
+};
+
 class Renderer
 {
 public:
     Renderer();
     ~Renderer();
 
-    // Optional start-up requirements from a client that shares this Vulkan
-    // device (the VR compositor): extra extensions, and whether the desktop
-    // swapchain should wait for the monitor's refresh.
-    struct InitOptions
-    {
-        std::vector<std::string>  instanceExtensions;
-        Device::ExtraExtensionsFn deviceExtensions;
-        bool                      vsync = true;
-        // Render size, when it should differ from the window (offscreen render).
-        // {0, 0} = the render follows the window size.
-        VkExtent2D                renderExtent{0, 0};
-    };
+    using InitOptions = RendererInitOptions;
 
     void Init(Window& window, SkyRenderer& sky, const InitOptions& options = {});
     void Shutdown();

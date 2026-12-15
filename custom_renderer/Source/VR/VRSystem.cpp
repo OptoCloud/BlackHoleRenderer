@@ -345,6 +345,7 @@ void VRSystem::WaitGetPoses()
     }
 }
 
+#if BHR_HAVE_OPENVR
 // How OpenVR wants a Vulkan image described (eye textures and the overlay panel).
 static vr::VRVulkanTextureData_t MakeVkTexture(const VRSystem::VulkanHandles& vk, VkImage image,
                                                uint32_t width, uint32_t height, VkFormat format)
@@ -362,6 +363,7 @@ static vr::VRVulkanTextureData_t MakeVkTexture(const VRSystem::VulkanHandles& vk
     data.m_nSampleCount      = 1;
     return data;
 }
+#endif
 
 void VRSystem::Submit(int eye, const VulkanHandles& vk, VkImage image,
                       uint32_t width, uint32_t height, VkFormat format)
