@@ -4,11 +4,12 @@
 for scripted runs, A/B tests and debugging; everything they set can also be changed in
 the GUI. They are read through `Source/Utils/Env.h`:
 
-- **Flags** are on for any value except an empty string, `0`, `false` or `off`.
+- **Flags** are on for any value except an empty string, `0`, `false` or `off`. Where the
+  default is on, `0` turns the thing off.
 - **Numbers** are clamped to the range given below. A malformed value is ignored and the
   default is kept.
-- **Lists** (`W,H` or `a,b,c`) are read from the left: the values given are set, the
-  rest keep their defaults.
+- **Lists** (`W,H` or `a,b,c`; `x` also separates, as in `1920x1080`) are read from the
+  left: the values given are set, the rest keep their defaults.
 
 The scene variables are applied to the startup scene. Picking NEW, LOAD or CONTINUE on the
 main menu replaces the scene, so for scripted runs combine them with `--no-startup` (or
@@ -18,8 +19,8 @@ main menu replaces the scene, so for scripted runs combine them with `--no-start
 
 | Variable | Value | Default | Effect |
 |---|---|---|---|
-| `BHR_SIZE` | `W,H`, 64..7680 x 64..4320 | 1920,1080 | Window size. In a headless job `--size` sets this. |
-| `BHR_RENDER_SIZE` | `W,H`, 16..16384 | the window size | Offscreen render size; the window then shows a scaled preview. Ignored in VR. |
+| `BHR_SIZE` | `W,H`, 64..7680 x 64..4320 | 1920,1080 | Window size. `--size` sets this variable. |
+| `BHR_RENDER_SIZE` | `W,H`, 16..16384 | the window size | Offscreen render size; the window then shows a scaled preview. Takes precedence over a headless job's `--size`. Ignored in VR. |
 | `BHR_BG_DUTY` | 0.05..1 | 0.8 | Share of GPU time a background job in the GUI may use (the GUI slider goes down to 30 %). Headless jobs use `--duty` instead (default 1.0). |
 
 ## Launch and UI
@@ -32,28 +33,28 @@ main menu replaces the scene, so for scripted runs combine them with `--no-start
 
 ## Scene and camera
 
-| Variable | Value | Effect |
-|---|---|---|
-| `BHR_SKY` | `texture` or `procedural` | Sky source: anything other than `texture` means the per-ray procedural sky. See [Sky and starfield](Sky-and-Starfield.md). |
-| `BHR_DIST` | 0.01..1e12 (M) | Camera distance from the hole (default 50). |
-| `BHR_SSAA` | 1..256 | Maximum samples per pixel of the full render (the trace uses at most 16). |
-| `BHR_MAXSTEPS` | 1..1048576 | Maximum geodesic steps per ray. |
-| `BHR_DISKVIEW` | 0..2 | Disk debug view (0 = off). |
-| `BHR_DISKIN` | radius in M, or `isco` | Disk inner edge; never inside the ISCO. |
-| `BHR_SUN` | `az,el,diameterDeg` | Enable the nearby sun at this direction and size. |
-| `BHR_STAR` | `distanceM,azDeg,elDeg,radiusRsun` | Enable the companion star. |
-| `BHR_OBJECT` | `shape,halfSizeM,distanceM,azDeg,elDeg` | Enable the scene object. Shapes: 0 sphere, 1 box, 2 torus, 3 capsule, 4 mesh. |
-| `BHR_MESH` | file path | Import a model as the scene object (place it with `BHR_OBJECT`). |
+| Variable | Value | Default | Effect |
+|---|---|---|---|
+| `BHR_SKY` | `texture` or `procedural` | procedural (desktop), texture (VR) | Sky source: `texture` samples the sky cubemap (the baked procedural sky, or a loaded sky texture); anything else means the per-ray procedural sky. See [Sky and starfield](Sky-and-Starfield.md). |
+| `BHR_DIST` | 0.01..1e12 (M) | 50 | Camera distance from the hole. |
+| `BHR_SSAA` | 1..256 | 16 | Maximum samples per pixel of the full render (the trace uses at most 16). |
+| `BHR_MAXSTEPS` | 1..1048576 | 1024 | Maximum geodesic steps per ray of the full render. |
+| `BHR_DISKVIEW` | 0..2 | 0 | Disk debug view: 1 false-colours the redshift factor g, 2 turns relativistic shading off. |
+| `BHR_DISKIN` | radius in M, or `isco` | 4 | Disk inner edge; never inside the ISCO. |
+| `BHR_SUN` | `az,el,diameterDeg` | off | Enable the nearby sun at this direction and size. |
+| `BHR_STAR` | `distanceM,azDeg,elDeg,radiusRsun` | off | Enable the companion star. |
+| `BHR_OBJECT` | `shape,halfSizeM,distanceM,azDeg,elDeg` | off | Enable the scene object. Shapes: 0 sphere, 1 box, 2 torus, 3 capsule, 4 mesh. |
+| `BHR_MESH` | file path | | Import a model as the scene object (place it with `BHR_OBJECT`). |
 
 ## Look
 
-| Variable | Value | Effect |
-|---|---|---|
-| `BHR_SKYEV` | -40..10 | Night-sky exposure in EV (GUI default -22). |
-| `BHR_DISKTEMP` | 100..1e9 K | Disk peak temperature. |
-| `BHR_DISKSCAT` | 0..1 | Disk scattering. |
-| `BHR_DISKH` | 0..0.3 | Volumetric disk thickness, scale height over radius (default 0.05). |
-| `BHR_RINGGAIN` | 1..12 | Photon ring gain. |
+| Variable | Value | Default | Effect |
+|---|---|---|---|
+| `BHR_SKYEV` | -40..10 | -22 | Night-sky exposure in EV. |
+| `BHR_DISKTEMP` | 100..1e9 K | 4700 | Disk peak temperature. |
+| `BHR_DISKSCAT` | 0..1 | 0 | Disk electron scattering (0 = purely absorbing). |
+| `BHR_DISKH` | 0..0.3 | 0.05 | Volumetric disk thickness, scale height over radius (0 = thin sheet). |
+| `BHR_RINGGAIN` | 1..12 | 1 | Photon ring gain. |
 
 ## Capture and debugging
 
@@ -71,30 +72,31 @@ Details of the capture helpers are in [Headless rendering](Headless-Rendering.md
 
 ## VR
 
-Read only when VR is active. A value given here beats the one saved in
-`user/settings.json`.
+Read only when VR is active, except `BHR_VR_POST`. A value given here beats the one
+saved in `user/settings.json`. See [VR](VR.md) for what these mean.
 
 | Variable | Value | Effect |
 |---|---|---|
-| `BHR_VR_POST` | flag | Post FX on (or off with `0`). |
+| `BHR_VR_POST` | flag | Post FX on (or off with `0`). Outside VR the same switch sets the live post FX of the desktop preview. |
 | `BHR_VR_FPS` | 24..240 | Target frame rate. |
 | `BHR_VR_STEPS` | 8..192 | Max geodesic steps. |
 | `BHR_VR_WEAKFIELD` | 0..1e6 (M) | Analytic far-field radius. |
 | `BHR_VR_SCALE` | 0.01..100 | World scale, M per metre. |
 | `BHR_VR_FP64` | flag | Trace the eyes in fp64. |
-| `BHR_VR_BUDGET` | up to 1 | Pin the governor's budget (governor off). |
+| `BHR_VR_BUDGET` | min budget..1 | Pin the governor's budget (governor off); the floor is the lowest resolution scale squared times the lowest density. |
 | `BHR_VR_LOG` | flag | Log governor stats every 2 s. |
 | `BHR_VR_SHOT` | frame number | Write `vr_left.exr` and `vr_right.exr` at that frame and exit. |
 | `BHR_VR_SIM_EYE` | 256..4096 | Simulated headset: square eyes of this size. |
 | `BHR_VR_PANEL_TEST` | flag | Draw the in-headset panel on the simulated headset too. |
 
-See [VR](VR.md) for what these mean.
-
 ## Tests
+
+Read by `BlackHoleTests` (see [Testing](Testing.md)).
 
 | Variable | Value | Effect |
 |---|---|---|
-| `BHR_TEST_GPU` | substring of a device name | Pick the GPU for the GPU shader tests (for example a software Vulkan device). See [Testing](Testing.md). |
+| `BHR_TEST_GPU` | substring of a device name | Pick the GPU for the GPU suites (for example `llvmpipe`, a software Vulkan device). |
+| `BHR_VHS_DIAG` | set | Print the measured numbers of the `Vhs` suite. |
 
 ## Tools
 
@@ -102,15 +104,16 @@ These are read by the separate tools, not by the renderer.
 
 | Variable | Tool | Effect |
 |---|---|---|
+| `BHR_GPU` | PostProcessor | With `--gpu`: pick the device by a substring of its name (falls back to `BHR_TEST_GPU`). |
 | `SKYPREVIEW_SUN` | SkyPreview | `azDeg,elDeg,diameterDeg[,tempK]`: add the nearby sun. |
 | `FLARELAB_SCENE` | FlareLab | Starting scene, by index. |
-| `FLARELAB_DUMP` | FlareLab | Write the graded scene to a PNG. |
+| `FLARELAB_DUMP` | FlareLab | Write the graded scene to this PNG path. |
 | `FLARELAB_FRAMES` | FlareLab | Run this many frames, then exit. |
 
-ParticleLab reads its own `PARTICLELAB_*` variables; see its source.
+ParticleLab reads its own `PARTICLELAB_*` variables; see `Source/ParticleLab/ParticleLab.cpp`.
 
 ## Build options
 
 `BHR_NO_DEBUG_LAYERS` is a CMake option, not an environment variable: configure with
 `-DBHR_NO_DEBUG_LAYERS=ON` to leave the debug data layers out of the EXR output. See
-[Building](Building.md).
+[Building](Building.md#build-options).

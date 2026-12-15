@@ -27,7 +27,7 @@ Rays are traced backwards from the camera as null geodesics of the Kerr metric i
 - **Camera and flight**: orbit and free-fly cameras, a flight mode (thrusters, brake, stabilised RCS) where the camera is a ship with its own 4-velocity and a cockpit HUD (speed in c, acceleration and tidal acceleration in g).
 - **Timeline**: keyframed camera and parameter animation saved as JSON, rendered interactively or headless as an EXR sequence.
 - **VR**: SteamVR headsets through OpenVR, plus a simulated headset for development.
-- **Post-processing** (CPU, shared by the app and the `PostProcessor` CLI): ACES / AgX / Reinhard tonemapping, lens-PSF bloom, diffraction spikes, lens flare and ghosts, grain, lens dirt, and simulated camera failures.
+- **Post-processing**: ACES / AgX / Reinhard tonemapping, lens-PSF bloom, diffraction spikes, lens flare and ghosts, grain, lens dirt, a VHS tape simulation and simulated camera failures. One grade, run on the CPU for exports (the app's render mode and the `PostProcessor` CLI) and on the GPU for the live preview and VR.
 - **Output**: multi-layer EXR with the linear image plus debug channels (hit mask, step count, closest approach, SSAA sample count, escape direction).
 
 ## Gallery
@@ -96,54 +96,36 @@ One render, put through different cameras and recordings. The raw EXR is never m
 
 ## Requirements
 
-- A GPU with Vulkan 1.3 and the `shaderFloat64` and `shaderInt64` features (the device is rejected without them).
-- **Windows**: Visual Studio 2026 (generator "Visual Studio 18 2026") and the CMake bundled with it, or any CMake new enough to know that generator. Older standalone CMake fails with `could not create CMAKE_GENERATOR`.
-- **Linux**: built and tested by CI on Ubuntu 24.04; the apt packages it installs are listed in `.github/workflows/build.yml`.
-- CMake 3.25 or newer, the [Vulkan SDK](https://vulkan.lunarg.com/) (provides the loader and DXC, which compiles the HLSL to SPIR-V), and [vcpkg](https://vcpkg.io/) with `VCPKG_ROOT` set. Dependencies come from `vcpkg.json` in manifest mode.
-- CUDA is optional and only used by ParticleLab's particle backend (it falls back to CPU threads). The renderer and post-processing do not use it.
+- A GPU with Vulkan 1.3 and the `shaderFloat64` and `shaderInt64` features.
+- Windows with Visual Studio 2026, or Linux (CI builds on Ubuntu 24.04).
+- CMake 3.25 or newer, the [Vulkan SDK](https://vulkan.lunarg.com/) (for DXC, which compiles the HLSL to SPIR-V), and [vcpkg](https://vcpkg.io/) with `VCPKG_ROOT` set.
+- CUDA is optional and only used by the ParticleLab tool.
 
-## Build
+Details, Linux packages and pitfalls: [Building](docs/Building.md).
+
+## Quick start
 
 ```
 cmake --preset default
 cmake --build build --config Release --parallel
-```
+cd build/bin/Release                    # build/bin with a single-config generator
 
-The `default` preset uses `$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake`. Without presets:
-`cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake`.
-
-Executables land in `build/bin/<Config>/` (multi-config generators, Windows) or `build/bin/` (single-config). Compiled shaders are copied next to them under `Shaders/`. There is no shader hot reload: an HLSL change needs a rebuild. See [Building](docs/Building.md) for options and pitfalls.
-
-## Run
-
-Run from the bin directory: shaders are loaded from `Shaders/` relative to the working directory.
-
-```
 BlackHoleRenderer                       # opens on the main menu
-BlackHoleRenderer --no-startup          # skip the main menu (also BHR_NOSTARTUP=1)
-BlackHoleRenderer --vr                  # SteamVR headset, falls back to the desktop if none
-BlackHoleRenderer --vr-sim              # simulated headset (development only)
-
-BlackHoleRenderer --render-still out.exr [--timeline t.json --time s] [options]
-BlackHoleRenderer --render-sequence t.json --out dir [--name prefix] [options]
-options: --size WxH  --duty 0.05..1  --budget ms  --draft
+BlackHoleRenderer --render-still out.exr --size 1920x1080   # headless final still
+PostProcessor out.exr out_graded.exr --png out.png          # tone-mapped PNG
 ```
 
-Headless jobs show only a progress window, ignore input, and exit when done (exit code 0 on success, 2 on failure). `--size` sets the offscreen render size and may exceed the monitor. Many settings can also be set with `BHR_*` environment variables, listed in [Environment Variables](docs/Environment-Variables.md).
+Run the programs from their bin directory: shaders are loaded from `Shaders/` relative to the working directory. All switches, the GUI and key bindings are in [Running](docs/Running.md); headless stills and sequences in [Headless Rendering](docs/Headless-Rendering.md); `BHR_*` environment variables in [Environment Variables](docs/Environment-Variables.md).
 
-Other tools built alongside the app: `PostProcessor` (grades an EXR, e.g. `PostProcessor in.exr out.exr --png out.png`), `FlareLab` (lens-flare tuning), `ParticleLab` (GR particle simulator) and `SkyPreview` (sky look-dev).
+Programs built: `BlackHoleRenderer` (the app), `PostProcessor` (grades EXRs), `FlareLab` (lens-flare tuning), `ParticleLab` (GR particle simulator), `SkyPreview` (sky look-dev) and `BlackHoleTests`.
 
 ## Tests
 
-One GoogleTest executable, `BlackHoleTests`, registered with CTest.
-
 ```
 ctest --test-dir build -C Release --output-on-failure
-BlackHoleTests --gtest_filter=-GpuShaders*     # CPU-only suites
-BlackHoleTests --gtest_filter=GpuShaders*      # GPU harness: runs the shipped HLSL on Vulkan
 ```
 
-The GPU suites skip themselves without an fp64-capable Vulkan device; `BHR_TEST_GPU=<name substring>` picks the device. See [Testing](docs/Testing.md).
+One GoogleTest executable, `BlackHoleTests`, with CPU suites and GPU suites that run the shipped HLSL on Vulkan (skipped without an fp64-capable device). See [Testing](docs/Testing.md).
 
 ## Repository layout
 
@@ -152,7 +134,7 @@ Source/                   C++ modules (App, BlackHole, Progressive, Renderer, Ph
 Shaders/                  HLSL compute shaders (BlackHole, Progressive, FlatSpace, Composite, Post, Tests, ...)
 Tests/                    GoogleTest suites and the GPU shader harness
 Assets/                   runtime assets (menu art, scenes, configs, benchmarks, textures)
-cmake/                    shader compilation
+cmake/                    shader compilation and shared target helpers
 vcpkg-overlay/            local vcpkg port overrides
 docs/                     user and developer documentation
 ```
@@ -162,10 +144,10 @@ docs/                     user and developer documentation
 - [Home](docs/Home.md)
 - [Building](docs/Building.md), [Running](docs/Running.md), [Headless Rendering](docs/Headless-Rendering.md)
 - [Timeline](docs/Timeline.md), [Flight Mode](docs/Flight-Mode.md), [VR](docs/VR.md)
-- [Sky and Starfield](docs/Sky-and-Starfield.md), [Post-Processing](docs/Post-Processing.md)
+- [Sky and Starfield](docs/Sky-and-Starfield.md), [Post-Processing](docs/Post-Processing.md), [VHS](docs/VHS.md)
 - [Physics](docs/Physics.md), [Architecture](docs/Architecture.md), [Shader Conventions](docs/Shader-Conventions.md), [Testing](docs/Testing.md)
 - [Environment Variables](docs/Environment-Variables.md), [FAQ](docs/FAQ.md)
-- [Contributing](CONTRIBUTING.md)
+- [Contributing](CONTRIBUTING.md), [AGENTS.md](AGENTS.md) (guide for coding agents)
 
 ## License
 

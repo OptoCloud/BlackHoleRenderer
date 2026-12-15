@@ -642,7 +642,7 @@ void TileRenderer::Render(VkCommandBuffer cmd, const CameraData& camData)
     if (m_complete && m_traceSeconds == 0.0 && m_traceStart != std::chrono::steady_clock::time_point{})
         m_traceSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_traceStart).count();
 
-    // A2: nothing is shown while a non-live trace runs; the completing frame composites.
+    // Nothing is shown while a non-live trace runs; the completing frame composites.
     if (m_suppressComposite && !m_complete)
         return;
 
@@ -653,7 +653,7 @@ void TileRenderer::Render(VkCommandBuffer cmd, const CameraData& camData)
 }
 
 // --------------------------------------------------------------------------
-// TraceUnits: A1/A4 unit scheduler (HLSL numerical path).
+// TraceUnits: the calibrated unit scheduler (HLSL numerical path).
 //
 // Walks the frame in the same order and with the same unit geometry as the old
 // one-batch-per-frame loop (8-row stripes, batchWidth-wide units, left to right),

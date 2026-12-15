@@ -12,7 +12,7 @@
 //
 // Selected by diskLook2.w = H/r (scale height over radius); <= 0 keeps the thin sheet.
 //
-// V3 (diskLook3.x = "plasma scattering" s in 0..1): the extinction is split into
+// Plasma scattering (diskLook3.x = "plasma scattering" s in 0..1): the extinction is split into
 // absorption and electron scattering. Hot inner gas scatters (Thomson, grey) far more than
 // it absorbs; cool outer gas absorbs (Kramers, kappa_abs ~ rho T^-3.5). In a scattering-
 // dominated atmosphere the source function falls below the blackbody near the surface
@@ -46,7 +46,7 @@
 // and leaves the gaps and outer wisps translucent, like the sheet's opacity law.
 #define VOL_COLUMN_TAU 4.0
 // Absorption fraction eps = x / (1 + x), x = 10^(2 - 4.5 s) * density * (T / T_peak)^-3.5
-// (s = 0 skips the model entirely: pure absorption, V0). Dense gas at the temperature peak:
+// (s = 0 skips the model entirely: pure absorption). Dense gas at the temperature peak:
 // s = 0.5 -> eps ~ 0.36 (mild colour shift); s = 1 -> eps ~ 3e-3, ~300x more scattering than
 // absorption (colour factor at its 1.8 cap). The cool outskirts stay absorbing either way.
 #define VOL_EPS_LOG_MAX 2.0

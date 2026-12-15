@@ -19,6 +19,10 @@ the running app. Expect rough edges.
 - Turning it on switches the camera to free-fly and resets the ship's speed, spin and
   ship time. Turning it off stops the ship.
 - It cannot be toggled while the render is locked (L, render mode, or a job).
+- Flying needs the free-fly camera: switching to orbit (O) suspends it (the ship and
+  the HUD stand still) until you switch back with F.
+- The on/off state is saved with the other flight settings, so flight mode is still on
+  at the next start if it was on when you quit.
 
 ## Controls
 
@@ -28,10 +32,10 @@ the running app. Expect rough edges.
 | A / D | Thrust left / right. |
 | Space / Left Ctrl | Thrust up / down. |
 | Left Shift (hold) | 4x thrust. |
-| Mouse wheel | Thrust level, 10 % per notch (0.0005 to 2). |
+| Mouse wheel | Thrust level, x1.1 per notch (0.0005 to 2). |
 | Mouse | Adds pitch and yaw spin, scaled by "Mouse authority". |
-| Q / E | Adds roll spin. |
-| X (hold) | Brake: removes speed (never past rest) and damps spin strongly. |
+| Q / E | Adds roll spin (2.5 rad/s^2). |
+| X (hold) | Brake: removes speed at the thrust rate (never past rest) and damps spin strongly. |
 | Z | Stabilised RCS on / off. |
 | V | Level the horizon in the HUD reference, and stop the spin. |
 | B | HUD reference: disk plane or the hole. |
@@ -61,14 +65,17 @@ While the pause menu (Escape) is open the ship stands still. While the Adjustmen
 | HUD reference | | Disk plane | Disk plane, or The hole (like a planet). |
 | Distance units, Speed units | | Auto | Units of the HUD and the status bar. Physical units follow from the hole's mass (Objects page, "Hole mass log10(M/Msun)"). |
 
-A readout shows the speed and the ship time flown. These settings are saved in
-`user/settings.json` (section `flight`).
+The settings from Gravity to Mouse authority are disabled while flight mode is off. A
+readout shows the speed (as a fraction of c with gamma near light speed) and the ship
+time flown with gravity on. The settings, the HUD reference and the units are saved in
+`user/settings.json` (sections `flight` and `units`).
 
 ## The mechanics
 
 Thrust is a **proper acceleration in the ship's rest frame**: each frame adds rapidity
 equal to thrust times the ship time elapsed. Speed therefore approaches c and never
-reaches it; nothing is clamped.
+reaches it. (Without gravity the Lorentz factor is capped at 1e12 so the numbers cannot
+overflow; the speed is then still below c.)
 
 - **Without gravity** (default): special relativity in the scene's coordinates. The
   state is the proper velocity (gamma v); the position advances by it times the ship

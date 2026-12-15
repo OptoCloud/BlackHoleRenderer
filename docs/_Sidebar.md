@@ -12,6 +12,7 @@
 - [VR](VR.md)
 - [Sky and starfield](Sky-and-Starfield.md)
 - [Post-processing](Post-Processing.md)
+- [VHS](VHS.md)
 - [Environment variables](Environment-Variables.md)
 
 **Technical**

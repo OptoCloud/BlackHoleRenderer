@@ -24,7 +24,7 @@ realtime preview and VR trace in single precision (fp32).
 - An opt-in flight mode with relativistic thrust and, optionally, the hole's gravity acting
   on the ship.
 - VR through SteamVR (OpenVR).
-- Post-processing (tone map, bloom, lens flare, grain, camera realism) that never
+- Post-processing (tone map, bloom, lens flare, grain, camera realism, VHS tape) that never
   modifies the raw render.
 
 ## Pages
@@ -40,14 +40,15 @@ Using
 - [Flight mode](Flight-Mode.md): thrusters, stabilised RCS, gravity on the ship, the HUD.
 - [VR](VR.md): SteamVR, the frame-rate governor, controllers.
 - [Sky and starfield](Sky-and-Starfield.md): procedural sky, sky textures, the physical starfield.
-- [Post-processing](Post-Processing.md): live post FX, the render-mode grade, the PostProcessor CLI, FlareLab.
+- [Post-processing](Post-Processing.md): live post FX, the render-mode grade, the PostProcessor CLI, camera stress effects, FlareLab.
+- [VHS](VHS.md): the VHS tape simulation (formats, speeds, wear, what is simulated).
 - [Environment variables](Environment-Variables.md): every `BHR_*` switch.
 
 Technical
 - [Physics](Physics.md): the spacetime, the integrator, the disk and shading model.
 - [Architecture](Architecture.md): libraries, renderers and how a frame is built.
-- [Shader conventions](Shader-Conventions.md): compiling, bindings, precision and HLSL pitfalls.
-- [Testing](Testing.md): the GTest suite and the GPU shader harness.
+- [Shader conventions](Shader-Conventions.md): compiling, bindings, precision, code shared with C++ and HLSL pitfalls.
+- [Testing](Testing.md): the GTest suite, the GPU shader harness and the GPU post tests.
 
 ## License
 

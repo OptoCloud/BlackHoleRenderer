@@ -4,8 +4,8 @@
 // covariant momentum p_mu:
 //   dx^mu/dl =  g^{mu nu} p_nu          (closed form, no matrix)
 //   dp_mu/dl = -1/2 (d_mu g^{ab}) p_a p_b
-// Bring-up uses fixed- stepish RK4 with a near-horizon step ceiling (section 4.1
-// "RK4 is fine here"); adaptive Dormand-Prince is a later upgrade.
+// Integrated with RK4 and a near-horizon step ceiling; adaptive Dormand-Prince exists only
+// in the CPU reference (Source/Physics/Geodesic.cpp).
 
 #ifndef BLACKHOLE_GEODESIC_KS_HLSL
 #define BLACKHOLE_GEODESIC_KS_HLSL
@@ -191,7 +191,7 @@ KSResult IntegrateKS(double3 startPos, double4 P0, double M, double a,
     double4 P = P0 / pScale;
     bool capturePlunge=GuaranteedCaptureKS(startPos,P,M,a,rHorizon);
 
-    double absorbR  = rHorizon * 1.001;   // eps_h = 1e-3 (section 4.3)
+    double absorbR  = rHorizon * 1.001;   // eps_h = 1e-3
 
     // Radius that holds everything a ray can hit or be strongly bent by. Inside it (plus a
     // margin) a step travels at most 3 M, so nothing is stepped over. Outside it the cap

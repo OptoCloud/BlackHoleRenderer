@@ -300,8 +300,10 @@ inline bool PostDriversControls(post::PostDriverSample& manual, bool& useManual,
     bool ch = false;
     ImGui::SeparatorText("Drivers");
     if (timelineHasTelemetry)
+    {
         ch |= ImGui::Checkbox("Manual drivers", &useManual);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Ignore the timeline telemetry under the camera and use the values below.");
+    }
     else
         ImGui::TextDisabled("No timeline telemetry here: manual drivers.");
     if (!timelineHasTelemetry || useManual)

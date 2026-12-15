@@ -129,7 +129,7 @@ IntegrationResult Integrate(const GeoState& s0, double M, double a,
 
     for (int step = 0; step < cfg.maxSteps; ++step)
     {
-        // Step ceiling near the horizon: h <= kappa (r - r_+) (section 4.2).
+        // Step ceiling near the horizon: h <= kappa (r - r_+).
         double rNow = kerrR(s);
         double ceil = 0.1 * std::max(rNow - rPlus, cfg.hMin);
         if (h > ceil) h = ceil;
@@ -137,7 +137,7 @@ IntegrationResult Integrate(const GeoState& s0, double M, double a,
 
         StepReport rep = DP45Step(s, M, a, h, cfg);
 
-        // Independent null-constraint guard (section 4.2): reject and halve.
+        // Independent null-constraint guard: reject and halve.
         bool nullOk = NullError(rep.next, M, a) < cfg.nullTol || !rep.accepted;
         if (!rep.accepted || !nullOk)
         {
@@ -168,7 +168,7 @@ IntegrationResult Integrate(const GeoState& s0, double M, double a,
         res.rMin    = std::min(res.rMin, kerrR(s));
         res.maxNull = std::max(res.maxNull, NullError(s, M, a));
 
-        // Termination (priority order, section 4.3).
+        // Termination, in priority order.
         if (kerrR(s) <= rCapture)
         {
             res.outcome = Outcome::Captured;

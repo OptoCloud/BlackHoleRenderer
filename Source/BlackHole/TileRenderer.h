@@ -151,7 +151,7 @@ public:
     static constexpr double kMaxSubmitMs = 1000.0;
     void   SetFrameBudgetMs(double ms) { m_budgetMs = std::clamp(ms, 4.0, kMaxSubmitMs); }
     double GetFrameBudgetMs() const { return m_budgetMs; }
-    // A2: while the trace is incomplete, skip the bloom/tonemap composite (the
+    // While the trace is incomplete, skip the bloom/tonemap composite (the
     // display keeps whatever it showed). The frame the trace completes composites.
     void SetSuppressCompositeWhileTracing(bool on) { m_suppressComposite = on; }
     bool GetSuppressCompositeWhileTracing() const { return m_suppressComposite; }

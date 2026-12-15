@@ -1,30 +1,51 @@
 # Building
 
-All paths below are relative to the repository root, written `<repo>`, which is also the
-CMake project root.
+All paths below are relative to the repository root, which is also the CMake project
+root.
+
+## Quick start
+
+```
+cmake --preset default
+cmake --build build --config Release --parallel
+```
+
+Without presets:
+
+```
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake
+cmake --build build --config Release --parallel
+```
+
+The first configure builds every dependency through vcpkg and takes a while. Then run
+the programs from the bin directory (see [Outputs](#outputs)).
 
 ## Requirements
 
 - A C++20 compiler (MSVC on Windows, GCC or Clang on Linux).
 - CMake 3.25 or newer (the presets file is version 6).
-- The Vulkan SDK. The loader comes from the system (`find_package(Vulkan)`), and the
-  shader compiler DXC is looked up on `PATH` and in `$VULKAN_SDK/Bin`. Without DXC the
-  configure step only warns ("shader compilation disabled"), but the app cannot run
-  without its compiled shaders, so treat DXC as required.
+- The Vulkan SDK. The shader compiler DXC is looked up on `PATH` and in
+  `$VULKAN_SDK/Bin`. Without DXC the configure step only warns ("shader compilation
+  disabled"), but the app cannot run without its compiled shaders, so treat DXC as
+  required.
 - vcpkg, with the `VCPKG_ROOT` environment variable pointing at it.
-- A GPU with Vulkan 1.3. The full render traces in fp64, so a device with
-  `shaderFloat64` is needed for it and for the GPU tests.
+- A GPU with Vulkan 1.3 and the `shaderFloat64` and `shaderInt64` features. The app uses
+  the first device the Vulkan loader reports and stops with "GPU does not support
+  shaderFloat64" (or `shaderInt64`) if it lacks them. The GPU tests pick their own device
+  (see [Testing](Testing.md#device-selection-and-skips)).
 - Optional: the CUDA toolkit (see [CUDA](#cuda-optional)).
 
 ## Dependencies (vcpkg manifest mode)
 
-`vcpkg.json` lists everything; vcpkg builds it on the first configure
-(this takes a while). Also used: `vcpkg-configuration.json` and the `vcpkg-overlay/`
-ports.
+`vcpkg.json` lists everything; vcpkg builds it on the first configure. Also used:
+`vcpkg-configuration.json` (registry baseline) and the `vcpkg-overlay/` ports.
 
 glfw3, glm, imgui (glfw and vulkan bindings, docking, freetype), implot,
 vulkan-memory-allocator, vk-bootstrap, spirv-reflect, spdlog, nlohmann-json, tinygltf,
 stb, gtest, openexr, nativefiledialog-extended, openvr.
+
+The Vulkan loader itself is not taken from vcpkg: CMake uses `find_package(Vulkan)`, and
+on Linux the system `libvulkan` from `/usr/lib64` or `/usr/lib` is preferred when present.
 
 ## Presets
 
@@ -36,22 +57,10 @@ stb, gtest, openexr, nativefiledialog-extended, openvr.
 | `debug` | `build/` | Debug |
 | `release` | `build/` | Release |
 
-All three use `$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake` as the toolchain file.
-
-## Typical build
-
-```
-cd <repo>
-cmake --preset default
-cmake --build build --config Release --parallel
-```
-
-Without presets:
-
-```
-cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake
-cmake --build build --config Release --parallel
-```
+All three use `$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake` as the toolchain file
+and write `compile_commands.json`. They share one build directory: the build type only
+matters for single-config generators (Ninja, Makefiles), and switching between `debug`
+and `release` reconfigures the same `build/`.
 
 ## Windows
 
@@ -92,9 +101,8 @@ cmake --build build --config Release --parallel
 
 CUDA is used only by ParticleLab's SPH particle backend. Without a CUDA compiler the
 configure step says so and ParticleLab uses its CPU path. The renderer, the
-post-processing and the tests do not use CUDA. Known issue noted in `CMakeLists.txt`:
-with some toolkit and MSVC versions nvcc can crash on Debug builds of the CUDA targets;
-build those in Release.
+post-processing and the tests do not use CUDA. With some toolkit and MSVC versions nvcc
+crashes on Debug builds of the CUDA targets; build them in Release.
 
 ## Build options
 
@@ -108,10 +116,11 @@ build those in Release.
 |---|---|
 | `BlackHoleRenderer` | The application ([Running](Running.md)). |
 | `BlackHoleTests` | The GTest suite ([Testing](Testing.md)). |
-| `PostProcessor` | Command-line grade of an EXR ([Post-processing](Post-Processing.md)). |
+| `PostProcessor` | Command-line grade of an EXR or an EXR sequence ([Post-processing](Post-Processing.md)). |
 | `FlareLab` | Interactive lens-flare tuning tool on synthetic scenes. |
 | `ParticleLab` | Interactive GR particle simulator. |
 | `SkyPreview` | CPU look-dev tool for the procedural sky ([Sky and starfield](Sky-and-Starfield.md)). |
+| `Shaders` | Compiles every HLSL entry point to SPIR-V (a dependency of the programs that load shaders). |
 
 ## Outputs
 
@@ -134,11 +143,13 @@ written relative to the working directory (see [Running](Running.md)).
 - Only single-config Debug builds compile shaders with `-Zi -Od`; every other build uses
   `-O3` (the `.spv` files are shared by all configurations of a multi-config build).
 - There is no shader hot reload: an HLSL change needs a rebuild and a restart.
+- Adding a shader and the HLSL rules: [Shader conventions](Shader-Conventions.md).
 
 ## Building while a render is running
 
 A running executable locks its own file, so the link step for that configuration fails.
-To keep working while a long Release render runs, build another configuration:
+With a multi-config generator, keep working during a long Release render by building
+another configuration:
 
 ```
 cmake --build build --config RelWithDebInfo --parallel
@@ -146,14 +157,16 @@ cmake --build build --config RelWithDebInfo --parallel
 
 Its executables and its copy of the shaders land in `build/bin/RelWithDebInfo/`, which
 leaves the running `build/bin/Release/` executable and its `.spv` files untouched.
-Rebuild Release after the render has finished.
+Rebuild Release after the render has finished. With a single-config generator all
+configurations share `build/bin/`; use a second build directory instead.
 
 ## Common failures
 
 | Symptom | Cause |
 |---|---|
 | `could not create CMAKE_GENERATOR "Visual Studio 18 2026"` | An older CMake is being used. Use the one bundled with VS 2026. |
-Configure warns that DXC was not found and shader compilation is disabled | Install the Vulkan SDK or set `VULKAN_SDK`, then reconfigure. |
+| Configure warns that DXC was not found and shader compilation is disabled | Install the Vulkan SDK or set `VULKAN_SDK`, then reconfigure. |
 | Toolchain file not found | `VCPKG_ROOT` is not set in the shell that runs CMake. |
 | Link error "cannot open file ... .exe" on Windows | That executable is running. Close it or build another configuration (see above). |
 | App exits at start with "Failed to open file: Shaders/..." | Started outside the bin directory. |
+| App exits with "GPU does not support shaderFloat64" | The first Vulkan device lacks fp64 shader support (see [Requirements](#requirements)). |

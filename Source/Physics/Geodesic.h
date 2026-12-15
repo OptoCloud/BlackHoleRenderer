@@ -230,12 +230,12 @@ BHR_HD inline T AdaptiveStepSize(const GeoStateT<T>& s, const GeoStateT<T>& k1, 
 // ---------------------------------------------------------------------------
 struct IntegratorConfig
 {
-    double relTol     = 1e-9;     // final-mode tolerances (section 4.2)
+    double relTol     = 1e-9;     // final-mode tolerances
     double absTol     = 1e-12;
     double nullTol    = 1e-8;     // |H|/p_t^2 reject threshold
     double hInit      = 1e-2;
     double hMin       = 1e-10;
-    double rEscape    = 1000.0;   // rho >= rEscape => escaped (section 4.3)
+    double rEscape    = 1000.0;   // rho >= rEscape => escaped
     double epsHorizon = 1e-3;     // capture at r <= r_+ (1 + epsHorizon)
     int    maxSteps   = 100000;
 };

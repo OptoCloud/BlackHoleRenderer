@@ -1,76 +1,78 @@
 # Post-processing
 
 The renderer produces a linear, scene-referred HDR image. Turning it into a picture
-(exposure, tone map, bloom, lens flare, grain, camera artefacts) is a separate step that
-never changes the render itself.
+(exposure, tone map, bloom, lens flare, grain, camera artefacts, a VHS recording) is a
+separate step that never changes the render itself.
 
-**House rule: post never touches a raw render.** The PostProcessor CLI refuses to write
-over its input and stores the graded image as a separate `post` layer next to the
-untouched raw pixels; the GUI's CPU grade is saved the same way. The raw linear data is
-always kept.
+**Post never touches a raw render.** The PostProcessor CLI refuses to write over its
+input and stores the graded image as a separate `post` layer next to the untouched raw
+pixels; the GUI's grade is saved the same way.
 
-There are three places post-processing happens:
+## Where post-processing runs
 
-| Where | Code | Runs on | Used for |
-|---|---|---|---|
-| Live post FX (Adjustments, **Post FX** page) | `Source/App/VRPostFX.*` | GPU, every frame | The progressive preview and the VR eyes. |
-| Render mode, **Post-process** step | `Source/PostProcessCore` + `Source/PostProcessBackend` (CPU) | CPU, once per converged frame | Grading a finished full render in the GUI. |
-| `PostProcessor` CLI | `Source/PostProcessor/main.cpp` | CPU | Grading EXR files from headless jobs, stills and sequences. |
+All of them grade one settings object (`PostProcessSettings` in
+`Source/PostProcessCore/PostProcessCore.h`), resolved per frame against the drivers (see
+[Effects, drivers and events](#effects-drivers-and-events)), so they cannot drift.
 
-The render-mode grade and the CLI share one implementation (`PostProcessCore`), so the
-same settings give the same result in both. Only a CPU backend exists. `FlareLab` is a
-separate tool for developing the lens effects on synthetic scenes.
-
-## Live post FX (GPU)
-
-Adjustments (Tab), **Post FX** page. Off by default ("Enable post FX"). On the desktop it
-applies to the progressive preview; in VR it runs per eye (see [VR](VR.md)).
-
-| Setting | Range | Default |
+| Where | Runs on | Used for |
 |---|---|---|
-| Tonemap | None, Reinhard, ACES, AgX | ACES |
-| Exposure EV | -6..6 stops | 0 |
-| Bloom | on/off | on |
-| Threshold, Knee | 0..4, 0..1 | 1.0, 0.5 |
-| Intensity | 0..2 | 0.5 |
-| Scatter | 0..1 | 0.85 (wider halo when higher) |
-| Grain | on/off | off |
-| Strength, Grain chroma | 0..0.2, 0..1 | 0.04, 0.15 |
+| **Post FX** page (Adjustments, Tab) | GPU, every frame (`Source/PostProcessGpu/GpuPostChain`) | The progressive preview, the full render while it traces, and each VR eye. |
+| Render mode, step 3 **Post-process** | CPU, once per converged frame (`Source/PostProcessBackend`) | Grading a finished full render in the GUI; saved as the `post` layer. |
+| `PostProcessor` CLI | CPU by default, GPU with `--gpu` | Grading EXR files from headless stills and sequences. |
+| `FlareLab` | CPU | Developing the lens effects on synthetic scenes (see [FlareLab](#flarelab)). |
 
-The bloom here is a bright-pass mip pyramid. In VR both eyes get the same grain at the
-same screen position so it fuses instead of shimmering. The settings are saved in
-`user/settings.json` (section `post`) and in scenario files (`livePost`).
+The CPU grade is the reference. The GPU chain matches it to about one half-float step,
+except for three things it leaves out (and says so when they are used): auto-detected
+flare sources, whole-image ghosts (drawn as point ghosts instead), and light scattered
+by the faces of a cracked lens. Images too large for the GPU lens FFT fall back to the
+pyramid bloom there.
 
-## CPU grade in render mode
+## Grading in the app
 
-Render mode (R) has three steps: Set up, Render, Post-process. The **Post-process** step
-grades the converged frame with `PostProcessCore` when "Enable CPU post-process" is on.
-It re-grades once per convergence; while the camera moves, the live GPU tone map shows
-instead.
+The Post FX page and the render-mode Post-process step show the same controls on the
+same settings: a change in one is a change in the other.
 
-The panel exposes the same groups as the CLI options below: tone map, exposure and an
-extra gamma, bloom (model, lens halo radius, diffraction, threshold, knee, scatter), lens
-dust and smudges, the physically based flare (aperture, diffraction, ghosts, coating
-tint, anamorphic streak, auto point sources, point lights), film grain, and camera
-realism (lateral CA, vignetting, sensor noise). The camera stress effects are CLI only.
+- **Post FX page**: "Enable post FX" (off by default; `BHR_VR_POST=1` starts with it on)
+  turns on the GPU grade of the preview, of the full render while it traces, and of the
+  VR eyes.
+- **Render mode** (R), step 3 **Post-process**: "Enable CPU post-process" grades the
+  converged frame on the CPU. It re-grades once per convergence; while the camera moves,
+  the live view shows instead.
+- **Save EXR** (render mode) writes the render with the CPU grade added as a `post` layer
+  when that grade is on and current; the base channels stay the raw render. See
+  [Headless rendering](Headless-Rendering.md#exr-output) for the layer list.
 
-**Save EXR** writes the render with the grade added as a `post` layer when the grade is
-on and current; the base channels stay the raw render. See
-[Headless rendering](Headless-Rendering.md#exr-output) for the layer list.
+Panel layout, top to bottom: Tonemap, Exposure EV (-4..4), Extra gamma (1..3); Bloom;
+Lens (spike softness, dust, smudge); Lens flare; Film grain; Camera (lateral CA,
+vignetting, sensor noise, crack shear, cracked glass); and **Effects and drivers** (every
+effect's enable, max and response, the events, and the drivers). The option tables
+below give each control's meaning and the matching CLI flag.
+
+**Gamma.** In the app the grade defaults to an extra gamma of 1, because the sRGB
+display already applies the display encode. The CLI defaults to 2.2, because it writes
+files. A `post` layer saved from the GUI is therefore not gamma-encoded the way a CLI
+`post` layer is.
+
+**Where the settings are saved.** In `user/settings.json` (section `post`, plus `on` for
+the Post FX switch), in scenario files (`livePost`), and in a timeline file saved from
+the Timeline page (`post`; loading the timeline restores the grade). Vignetting follows
+the camera's field of view automatically.
 
 ## PostProcessor CLI
 
 ```
 PostProcessor <input.exr> <output.exr> [options]
+PostProcessor --sequence <in_dir> <out_dir> [options]
 ```
 
 - Reads the input's base RGBA channels, grades them, and writes a new two-layer EXR: the
   base channels are the untouched raw input, the `post` layer is the graded result (both
   RGBA half). The output's header comment is `PostProcessor grade`; the input's metadata
   is not copied.
-- The output path must differ from the input; otherwise it refuses and exits with 1.
-  Any error exits with 1, success with 0.
+- The output path (and `--png`) must differ from the input; otherwise it refuses.
 - `--png PATH` also writes an 8-bit PNG of the graded layer.
+- Exit codes: 0 success, 1 any error (bad arguments, unreadable input, write failure),
+  2 `--gpu` found no usable GPU or failed.
 
 Examples:
 
@@ -79,232 +81,271 @@ PostProcessor render.exr render_graded.exr --png render.png
 PostProcessor render.exr render_flat.exr --png flat.png --tonemap none --no-bloom
 PostProcessor frame_00042.exr graded_00042.exr --flare --grain --frame 42
 PostProcessor frame_00042.exr stressed_00042.exr --stress-from-metadata --png stressed.png
+PostProcessor --sequence frames graded --effects timeline.json --format both --jobs 4
 ```
+
+### Run options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--png PATH` | none | Also write an 8-bit PNG of the graded layer (single frame only). |
+| `--gpu` | off | Grade on the GPU (Vulkan 1.3; `BHR_GPU=<name>` picks the device). Prints the grade time. |
+| `--effects FILE` | none | Load the grade from JSON (see [Settings files](#settings-files)). Every other flag overrides it, wherever it stands on the line. |
+| `--frame N` | 0 | Frame index: animates grain, stress and VHS, and picks the frame of `--drivers`. |
+| `--print-resolved` | off | Print the frame's resolved strengths as the equivalent direct flags. |
 
 ### Tone map and exposure
 
-| Option | Default | Meaning |
-|---|---|---|
-| `--exposure EV` | 0 | Exposure in stops. |
-| `--tonemap OP` | `aces` | `none`, `reinhard`, `aces` or `agx`. |
-| `--gamma G` | 2.2 | Output gamma encode; `<= 0` disables it. |
+| Option | Panel | Default | Meaning |
+|---|---|---|---|
+| `--exposure EV` | Exposure EV | 0 | Exposure in stops. |
+| `--tonemap OP` | Tonemap | `aces` | `none`, `reinhard`, `aces` or `agx`. |
+| `--gamma G` | Extra gamma | 2.2 (app: 1) | Output gamma encode; `<= 0` disables it. |
 
 ### Bloom
 
-Two models:
+Two models (panel: "Bloom model"):
 
-- **lens** (default): the image is convolved with the lens point spread function, a
-  glare halo plus the diffraction spikes of the aperture. Physically, every pixel
-  scatters, not only those above a threshold.
-- **pyramid**: the classic bright-pass blur over mip levels (the same kind the live GPU
-  post uses).
+- **lens** (default, "Lens (PSF convolution)"): the whole image is convolved with the
+  lens point spread function, a glare halo plus the diffraction spikes of the aperture.
+  Every pixel scatters in proportion to its energy, not only those above a threshold, so
+  a bright disk throws the same starburst a star does; the flare then draws ghosts only.
+- **pyramid** ("Bright-pass pyramid"): the classic bright-pass blur over mip levels.
 
-| Option | Default | Meaning |
-|---|---|---|
-| `--no-bloom` | bloom on | Disable bloom. |
-| `--bloom-model M` | `lens` | `lens` or `pyramid`. |
-| `--bloom-intensity V` | 0.05 | |
-| `--bloom-halo V` | 0.004 | Lens: glare halo core radius, in frame heights. |
-| `--bloom-threshold V`, `--bloom-knee V`, `--bloom-scatter V` | 1.0, 0.5, 0.85 | Pyramid only. |
+| Option | Panel | Default | Meaning |
+|---|---|---|---|
+| `--no-bloom` | Bloom | on | Disable bloom. |
+| `--bloom-model M` | Bloom model | `lens` | `lens` or `pyramid`. |
+| `--bloom-intensity V` | Intensity | 0.05 | Lens: the fraction of light the halo moves. |
+| `--bloom-halo V` | Halo radius | 0.004 | Lens: glare halo core radius, in frame heights. |
+| `--diffraction-strength V` | Diffraction strength | 1.0 | Lens: strength of the spikes (shared with the flare starburst). |
+| `--bloom-threshold V` | Threshold | 1.0 | Pyramid only. |
+| `--bloom-knee V` | Knee | 0.5 | Pyramid only: soft-knee half-width. |
+| `--bloom-scatter V` | Scatter | 0.85 | Pyramid only: wider halo when higher. |
 
 ### Lens flare, diffraction and ghosts
 
-Off by default (`--flare`). The aperture shape drives both the diffraction starburst and
-the ghost shapes.
+Off by default. The aperture shape drives both the diffraction starburst and the ghost
+shapes. Flares come only from point lights: the explicit ones, plus auto-detected
+unresolved sources when that is on. Extended light never flares.
 
-| Option | Default | Meaning |
-|---|---|---|
-| `--flare` | off | Enable the flare layer. |
-| `--flare-intensity V` | 0.15 | Master mix of the flare layer. |
-| `--aperture-blades N` | 7 | Iris blade count, 0 = round. |
-| `--aperture-rotation V` | 0 | Radians. |
-| `--aperture-roundness V` | 0.10 | 0 = polygon, 1 = circle. |
-| `--aperture-curvature V` | 0.20 | Blade bulge, 0..1. |
-| `--no-diffraction` | on | Disable the starburst. |
-| `--diffraction-scale V`, `--diffraction-strength V` | 0.55, 1.0 | Spike size and strength. |
-| `--diffraction-softness V` | 0.035 | Aberration blur of the spikes, growing with distance from their centre; 0 = ideal lens. |
-| `--no-ghosts` | on | Disable lens ghosts. |
-| `--ghost-strength V` | 0.6 | |
-| `--ghost-source S` | `image` | `image`: ghosts of the whole image, flipped and scaled through the centre and blurred by the iris (extended shapes give soft ghosts, not crisp points). `points`: ghosts of the point lights only. |
-| `--ghost-dispersion V` | 0.30 | Coating tint spread. |
-| `--flare-light U V R G B` | none | Add an explicit point light (repeatable). |
-| `--flare-auto-sources` | off | Also detect unresolved point sources in the HDR; extended or elongated light is rejected. |
-| `--flare-threshold V`, `--flare-sources N` | 2.0, 8 | Auto-source luminance cutoff and maximum count. |
-| `--anamorphic-streak V` | 0 | Horizontal blue streak strength, 0 = off. |
-| `--streak-length V` | 0.6 | Streak half-width in frame heights. |
+| Option | Panel | Default | Meaning |
+|---|---|---|---|
+| `--flare` | Flare | off | Enable the flare layer. |
+| `--flare-intensity V` | Flare intensity | 0.15 | Master mix of the flare layer. |
+| `--aperture-blades N` | Blades | 7 | Iris blade count (0..16), 0 = round. |
+| `--aperture-rotation V` | Rotation | 0 | Radians. |
+| `--aperture-roundness V` | Roundness | 0.10 | 0 = polygon, 1 = circle. |
+| `--aperture-curvature V` | Blade curvature | 0.20 | Blade bulge, 0..1. |
+| `--no-diffraction` | Diffraction | on | Disable the starburst. |
+| `--diffraction-scale V` | Streak size | 0.55 | Spike size, fraction of the frame height. |
+| `--diffraction-strength V` | Streak strength | 1.0 | Spike strength. |
+| `--diffraction-softness V` | Spike softness | 0.035 | Aberration blur of the spikes, growing away from the source; 0 = ideal lens. |
+| `--no-ghosts` | Ghosts | on | Disable lens ghosts. |
+| `--ghost-source S` | Ghost source | `image` | `image` ("Whole image"): every ghost applied to the whole picture, flipped and scaled through the centre and blurred by the iris, so a star gets crisp iris blobs and the disk a faint mirrored veil. `points` ("Point lights"): ghosts of the point lights only. |
+| `--ghost-strength V` | Ghost strength | 0.6 | |
+| `--ghost-dispersion V` | Coating tint | 0.30 | Spread of the per-ghost coating tint. |
+| `--anamorphic-streak V` | Anamorphic streak | 0 | Horizontal blue streak strength, 0 = off. |
+| `--streak-length V` | Streak length | 0.6 | Streak half-width in frame heights. |
+| `--flare-light U V R G B` | Point lights | none | Add an explicit point light at screen UV with a linear colour (repeatable). The panel has "Add at center" and "Clear". |
+| `--flare-auto-sources` | Auto point sources | off | Also detect unresolved (about 2 px or smaller) point sources in the HDR. |
+| `--flare-threshold V` | Source threshold | 2.0 | Auto-source luminance cutoff (after exposure). |
+| `--flare-sources N` | Auto sources | 8 | Maximum number of auto sources. |
 
 ### Lens dirt
 
-| Option | Default | Meaning |
-|---|---|---|
-| `--lens-dust V` | off | Dust on the front element; 1 = about 2000 grains. |
-| `--lens-smudge V` | off | Fingerprint smudges on the front element, strength. |
-| `--lens-dirt-seed N` | 7 | Which dust and smudge pattern. |
+Dirt on the front element acts through the point spread function, on every source alike.
+
+| Option | Panel | Default | Meaning |
+|---|---|---|---|
+| `--lens-dust V` | Lens dust, Dust amount | off (0.5 when on) | Opaque grains: a wide faint haze around bright things. 1 = about 2000 grains. |
+| `--lens-smudge V` | Fingerprint smudge, Smudge strength | off (0.6 when on) | Fingerprint ridges: soft curved streaks of glare. |
+| `--lens-dirt-seed N` | Dirt pattern | 7 | Which dust and smudge pattern. |
 
 ### Film grain
 
-| Option | Default | Meaning |
-|---|---|---|
-| `--grain` | off | Enable. |
-| `--grain-strength V` | 0.06 | |
-| `--grain-clump V` | 1.8 | Cluster size; above 1 is coarser. |
-| `--grain-chroma V` | 0.12 | Chroma noise as a fraction of luma. |
-| `--grain-seed N` | 42 | |
-| `--frame N` | 0 | Frame index; animates grain and stress across a sequence. |
+Applied in display space, after the tone map.
+
+| Option | Panel | Default | Meaning |
+|---|---|---|---|
+| `--grain` | Grain | off | Enable. |
+| `--grain-strength V` | Strength | 0.06 | |
+| `--grain-clump V` | Clump | 1.8 | Cluster size; above 1 is coarser. |
+| `--grain-chroma V` | Grain chroma | 0.12 | Chroma noise as a fraction of luma. |
+| `--grain-seed N` | | 42 | |
 
 ### Camera realism
 
-All off by default.
+The optics and the sensor of a real camera. All off by default.
 
-| Option | Meaning |
-|---|---|
-| `--lateral-ca PX` | Lateral colour: red-blue split at the frame corner, in pixels per 1080 rows. |
-| `--vignette V` | Natural cos^4 falloff, 0..1 mix of the full law. |
-| `--vignette-fov DEG` | Vertical field of view for the vignette. Default: the render's own `camera.fovYDeg` from the EXR header, else 60. |
-| `--sensor-noise GAIN` | Sensor shot and read noise at this ISO gain over base (1 = clean base ISO, 8 = about ISO 800, 32 = very noisy). |
-| `--read-noise E` | Read noise in electrons rms (default 3). |
+| Option | Panel | Meaning |
+|---|---|---|
+| `--lateral-ca PX` | Lateral CA (px) | Lateral colour: red-blue split at the frame corner, in pixels per 1080 rows (real lenses about 0.5 to 3). |
+| `--vignette V` | Vignetting | Natural cos^4 falloff, 0..1 mix of the full law. |
+| `--vignette-fov DEG` | | Vertical field of view for the vignette. Default: the render's own `camera.fovYDeg` from the EXR header, else 60. The app uses its camera's. |
+| `--sensor-noise GAIN` | Sensor noise, ISO gain | Photon shot noise plus read noise at this ISO gain over base (1 = clean base ISO, 8 = about ISO 800, 32 = very noisy). |
+| `--read-noise E` | Read noise (e-) | Read noise in electrons rms (default 3). |
 
 ### Camera stress and failure
 
 Physical failures of a camera near a black hole. Each strength is 0..1 or more; 0 is off
-(and bit-identical to no stress step), about 0.3 to 0.5 is tasteful, 1 is severe.
+(and bit-identical to no stress step), about 0.3 to 0.5 is tasteful, 1 is severe. The
+randomness is deterministic from `--stress-seed` and `--frame`.
+
+`--radiation`, `--tidal-ca` and `--thermal` set this frame's **drivers**; with the default
+responses (max 1, following the driver) that is the strength. In the panel these are the
+rows of the **Camera failure** group (Tidal optics, Radiation, Heat, Link / codec, Dose
+damage, Lens crack) and the **Failure style** combo.
 
 | Option | Meaning |
 |---|---|
+| `--glitch-style S` | `physical` (default): real sensor, link and codec failures. `camera`: the classic look from causes inside the camera only (tidal stress defocuses, adds astigmatism along the tidal axis and cracks the lens; heat drives readout banding, dark current, noise, blooming and clipping; radiation drives row, bank and register upsets held until a watchdog reset; the dose leaves hot, dead and stuck pixels and defect columns). `classic`: the original banding, dropouts and garbage rectangles, all from `--thermal`. |
 | `--radiation S` | Particle hits: hot pixels, tracks, small blooms (in HDR, before the tone map). With the physical style also register upsets: a gain, black level or ADC bit step held for some frames, then a black reset frame. |
 | `--tidal-ca S` | Tidal chromatic aberration, red out and blue in (HDR, before the tone map). |
 | `--tidal-axis DEG` | Make the tidal CA an anisotropic stretch along this screen axis (0 = +x, counter-clockwise); default radial. |
-| `--thermal S` | Hot sensor: raised grainy dark floor, hot and dead pixels, blinking pixels, row noise, a drifting supply band. Also drives `--link` unless that is given. |
-| `--link S` | Transport and codec failures: lost, repeated and zeroed lines, sheared and rolled frames, Bayer colour slips, lost H.264 slices that smear until the keyframe, JPEG desync. |
-| `--glitch-style S` | `physical` (default), `camera` (the classic look from causes inside the camera: tidal optics and lens cracks, heat, radiation upsets, dose damage) or `classic` (the original banding, dropouts and garbage rectangles, all from `--thermal`). |
+| `--thermal S` | Hot sensor: raised grainy dark floor, hot and dead pixels, blinking pixels, row noise, a drifting supply band. Also drives the link (its default response follows `thermal`). |
+| `--link S` | Physical style only. Transport and codec failures: lost, repeated and zeroed lines, sheared and rolled frames, Bayer colour slips, lost H.264 slices that smear until the keyframe, JPEG desync. Sets the link to a fixed strength S. |
 | `--stress-seed N` | Per-frame randomness seed (default 0). |
-
-### VHS tape
-
-The recording medium: the graded frame is recorded to VHS and played back, simulated as
-signals rather than as an image filter.
-It runs last in the chain, after the camera and link effects. Each frame is encoded to a
-composite signal (two interlaced fields, sampled at 8 x the colour subcarrier) and goes
-through the deck. Recording:
-
-- FM luma on the tape, with pre-emphasis.
-- Colour-under chroma, about 629 kHz NTSC or 627 kHz PAL.
-
-Tape and heads:
-
-- Spacing loss, tape and head noise, and dropouts from oxide defects.
-- Head clog, and tracking error with crosstalk from the next track.
-- Tension skew and drum time base error (wow and per-line jitter).
-- The head switch a few lines before V sync.
-
-Playback:
-
-- RF equaliser and limiter, FM demodulation and de-emphasis.
-- Dropout compensation that repeats the line above.
-- AFC and APC burst loops, with the comb filter that cancels crosstalk, and ACC with a
-  colour killer.
-- Playback detail enhancer.
-
-The TV's sync separator and line PLL then decode the signal back to RGB. Each generation
-re-records the previous playback. The result is deterministic per frame (seeded by
-`--frame` and `--vhs-seed`), so a frame graded alone equals the same frame of a sequence.
-It runs on the CPU and in the GPU post chain (`--gpu`, about 20 ms at 720p for one generation).
-
-| Option | Default | Meaning |
-|---|---|---|
-| `--vhs W` | off | Enable, with tape and head wear W (0 fresh, 0.3 a used tape, 1 worn, 2 wrecked). |
-| `--vhs-format F` | `ntsc` | `ntsc` or `pal`. |
-| `--vhs-speed S` | `sp` | `sp`, `lp` or `ep` (also `slp`): narrower tracks, less signal, more crosstalk. |
-| `--vhs-generations N` | 1 | 1 = the original tape, 2 = a dub of it, up to 5. |
-| `--vhs-tracking T` | 0 | Head offset from the track centre, in track pitches (-1..1). |
-| `--vhs-tension V` | 1 | Record/play tension mismatch (skew at the head switch), times the default. |
-| `--vhs-jitter V` | 1 | Drum and capstan time base error, times the default. |
-| `--vhs-head-switch L` | 6.5 | Head switch point, lines before V sync (0..40). |
-| `--vhs-sharpness V` | 0.5 | Playback detail enhancer. |
-| `--vhs-clog V` | 0 | Second head clogged with oxide, 0..1. |
-| `--vhs-noise V` | 1 | Tape and head noise, times the default. |
-| `--vhs-display D` | `tv` | `tv` (a TV's sync separator and line PLL) or `tbc` (a line time base corrector). |
-| `--vhs-seed N` | 1 | Which decks and tape. |
-
-The JSON keys are the same names in camel case (`vhsEnable`, `vhsWear`, `vhsFormat`,
-`vhsSpeed`, `vhsGenerations`, ...). In the app, the effect row is **VHS** in the Recording
-group, with a **VHS deck and tape** node for the settings.
-
-```
-PostProcessor f_00300.exr vhs_00300.exr --png vhs.png --frame 300 --vhs 0.3
-PostProcessor f_00300.exr dub_00300.exr --png dub.png --frame 300 --vhs 1 --vhs-speed ep --vhs-generations 3
-```
+| `--radiation-dose D` | Camera style: the radiation integrated so far, strength x seconds (permanent damage grows with it). Default: estimated as 8 x the current radiation. |
+| `--tidal-peak P` | Camera style: the highest tidal strength so far (cracks stay open). Default: the current tidal value. |
+| `--fracture-axes A0,A1,A2,A3` | Camera style: the screen tidal axis, in degrees, when each crack formed, so the cracks stay fixed; `radial` = tension along the view, `-` = unknown (the current axis). |
+| `--crack-shear X` | Camera style ("Crack shear"): how far the cracked fragments shift their images (0..10, default 2.5). |
+| `--crack-site lens\|cover` | Camera style ("Cracked glass"): `lens` (default) cracks an element near the stop (no visible line; each piece forms its own displaced copy of the frame, plus flare from the crack faces); `cover` cracks the flat cover glass over the sensor (soft crack lines where the image steps). |
+| `--motion-prev EXR` | Camera style: the previous frame's render; its camera header gives the rotation for the rolling-shutter skew. |
+| `--readout F` | Camera style: readout time over frame time when cool (default 0.5; it triples at thermal 1). |
 
 ### Stress from the render's telemetry
 
 `--stress-from-metadata` reads the input EXR's JSON header (written by `--render-still`
-and `--render-sequence`; see [Timeline](Timeline.md#telemetry)) and sets the stress from
-the physics the camera went through:
+and `--render-sequence` when the timeline carries telemetry; see
+[Timeline](Timeline.md#telemetry)) and sets the drivers from the physics the camera went
+through. The same mapping feeds the app's drivers (panel: Drivers, "Telemetry mapping").
 
-| Stress | From | Mapping (saturates at 1.5) |
+| Driver | From | Mapping (saturates at 1.5) |
 |---|---|---|
-| radiation | `radiationFlux_Wm2` (F) | `log10(F/F0) / log10(F1/F0)`, `--flux-range F0 F1`, default 1361 to 1e7 W/m^2 |
-| tidal-ca | `tidal_g` (g) | `log10(g/G0) / log10(G1/G0)`, `--tidal-range G0 G1`, default 0.01 to 10 Earth g |
-| thermal | `temperatureK` (T) | `(T - T0) / (T1 - T0)`, `--temp-range T0 T1`, default 330 to 500 K |
-| tidal-axis | `tidalAxis` | Projected onto the camera's right/up plane; radial when it points within about 11 degrees of the view axis. |
+| radiation | `radiationFlux_Wm2` (F) | `log10(F/F0) / log10(F1/F0)`; `--flux-range F0 F1`, default 1361 to 1e7 W/m^2 (solar constant to about 7000 suns) |
+| tidal | `tidal_g` (g) | `log10(g/G0) / log10(G1/G0)`; `--tidal-range G0 G1`, default 0.01 to 10 Earth g |
+| thermal | `temperatureK` (T) | `(T - T0) / (T1 - T0)`; `--temp-range T0 T1`, default 330 to 500 K |
+| gload | `properAccel_g` | log map over 1 to 100 g |
+| speed, thrust | `speedLocal`, `thrust` | Clamped to 0..1 |
+| tidal axis | `tidalAxis` | Projected onto the camera's right/up plane; radial when it points within about 11 degrees of the view axis. |
 | frame | `job.frame` | Sequence frame index. |
 
 Explicit `--radiation`, `--tidal-ca`, `--tidal-axis`, `--thermal` and `--frame` win over
-the metadata. A file without telemetry leaves the stress as given.
+the metadata. A file without telemetry leaves the stress as given (with a warning); a
+file without a JSON header is an error.
+
+### Grading a sequence
+
+```
+PostProcessor --sequence <in_dir> <out_dir> [options]
+```
+
+Grades every `*.exr` of `in_dir`, in name order, into `out_dir` (created if needed; it
+must differ from `in_dir`). Each output keeps the input's file name.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--format F` | `png` | What is written per frame: `png`, `exr` or `both`. |
+| `--first N`, `--last N` | all | Frame range (indices in name order). |
+| `--jobs N` | 1 | Frames graded at once on the CPU (1..64); each also uses the thread pool. Ignored with `--gpu`. |
+| `--drivers FILE` | none | The per-frame drivers (format below). Without it, every frame's own EXR telemetry is used, at the `job.fps` of the headers (else 24). |
+| `--driver-art FILE` | none | Without `--drivers`: values in this drivers file override the telemetry ones per frame (its last frame repeats). |
+| `--write-drivers FILE` | none | Save the drivers used, then continue. |
+| `--no-motion` | off | No rolling-shutter skew (by default it comes from the previous frame's camera). |
+
+History (peaks, integrals, the lens fracture) is replayed from the first frame, so a
+frame graded alone with `--drivers` and `--frame N` equals the same frame of the sequence.
+The per-frame flags (`--radiation`, `--tidal-ca`, `--thermal`, `--frame`,
+`--radiation-dose`, `--tidal-peak`, `--fracture-axes`, `--motion-prev`, `--png`) are
+rejected with `--sequence`; use a drivers file instead.
+
+Drivers file: `{"fps": 24, "frames": [{"radiation": .., "tidal": .., "thermal": ..,
+"gload": .., "speed": .., "thrust": .., "axis": radians or "radial"}, ...]}`, or a bare
+array of frames. Every key is optional; `tidalCA` is accepted for `tidal`. A frame past
+the end of the file uses the last one.
 
 ## Effects, drivers and events
 
-Every effect is a feature with an **enable** switch, a **max** strength and a **response**
-to the per-frame **drivers**: strength = max x response. One-time **events** (the lens
-fracture) fire once and their result persists. The model lives in
-`PostProcessCore/PostEffectTypes.h` and `PostEffects.h` and is part of the one
-`PostProcessSettings` (JSON keys `fxResponse` and `events`, plus one key per max/enable).
-The live preview, VR and export all grade `ResolvePostFrame(settings, drivers)`, so they
-cannot drift.
+Every effect has an **enable** switch, a **max** strength and a **response** to the
+per-frame **drivers**: strength = max x response. One-time **events** (the lens
+fracture) fire once and their result persists. The model is in
+`Source/PostProcessCore/PostEffectTypes.h` and `PostEffects.h`.
 
-**Drivers**: `radiation`, `tidal`, `thermal`, `gload`, `speed`, `thrust`, `time` and the
-constant `one`, each also as `.peak` (running maximum) and `.int` (time integral; `dose` =
-`radiation.int`). From telemetry they use the mapping in the table above (g-load: log of
-`properAccel_g` over 1 to 100 g). The history kinds are replayed from the first frame of
-the sequence, so any frame graded alone equals the same frame of a sequence grade. A frame
-with no sequence estimates them: peak = value, integral = 8 s x value.
+**Drivers**: `radiation`, `tidal`, `thermal`, `gload`, `speed`, `thrust`, `time` (seconds
+since the first frame) and the constant `one`, each also as `.peak` (running maximum)
+and `.int` (time integral; `dose` = `radiation.int`). In a sequence the history is
+replayed from the first frame. A frame with no sequence estimates it: peak = value,
+integral = 8 s x value.
 
 **Responses**: up to four terms `gain x max(driver - threshold, 0)^exponent`, combined by
-sum, max or product. Defaults reproduce the grade before the effect system: static effects
-follow `one`; tidal optics, radiation and heat follow their own driver with max 1; the
-link follows `thermal`; dose damage follows `dose`.
+sum, max or product. A response with no terms is 0 (the effect stays off). Defaults:
+the failure effects follow their own driver (Link follows `thermal`, Dose damage follows
+`dose`); every other effect follows `one`, so its strength is its max.
+
+| Effect (JSON key) | Panel row and group | Max is |
+|---|---|---|
+| `bloom` | Bloom, Optics | bloom intensity |
+| `diffraction` | Diffraction spikes, Optics | diffraction strength |
+| `lensDust`, `lensSmudge` | Lens dust, Fingerprint smudge, Optics | dust amount, smudge strength |
+| `lateralCA`, `vignette` | Lateral CA (px), Vignetting, Optics | |
+| `flare`, `ghosts`, `anamorphic` | Lens flare, Ghosts, Anamorphic streak, Lens flare | flare intensity, ghost strength, streak strength |
+| `grain`, `sensorNoise` | Film grain, Sensor noise (ISO), Film and sensor | grain strength, ISO gain |
+| `tidalOptics` | Tidal optics, Camera failure | tidal CA and optics strength |
+| `radiation`, `thermal`, `link` | Radiation, Heat, Link / codec, Camera failure | |
+| `doseDamage` | Dose damage, Camera failure | |
+| `lensCrack` | Lens crack, Camera failure | crack shear (when: the Lens fracture event) |
+| `vhs` | VHS tape (wear), Recording | tape and head wear (see [VHS](VHS.md)) |
 
 **Events**: the lens fracture fires when a driver first passes a threshold (default
-`tidal.peak` > 0.90) or at a time; at least `initial` cracks open then, more as the
-severity driver (default `tidal.peak`) passes 0.96, 1.08 and 1.20. Each crack keeps the
-screen tidal axis of the frame it formed in.
+`tidal.peak` > 0.90) or at a time; at least "Cracks at once" (`initial`, default 1)
+cracks open then, more as the severity driver ("More cracks with", default `tidal.peak`)
+passes 0.96, 1.08 and 1.20, up to 4. Each crack keeps the screen tidal axis of the frame
+it formed in.
 
-| Option | Meaning |
-|---|---|
-| `--effects FILE` | The grade as JSON (a post settings object, or one under `post` in a timeline or `livePost` in a scenario). Other flags override it. |
-| `--drivers FILE` | Per-frame drivers: `{"fps":24,"frames":[{"radiation":..,"tidal":..,"thermal":..,"gload":..,"speed":..,"thrust":..,"axis":rad or "radial"}]}` or a bare array (`tidalCA` = `tidal`). `--frame N` picks the frame. |
-| `--sequence IN OUT` | Grade every `*.exr` of IN into OUT: drivers from `--drivers`, else each frame's telemetry with `--driver-art FILE` values on top; `--write-drivers FILE`, `--format png`, `exr` or `both`, `--first`/`--last`, `--jobs N`, `--gpu`, `--no-motion`. |
-| `--print-resolved` | Print the frame's resolved strengths as the equivalent old flags. |
+**Drivers in the app**: with timeline telemetry under the camera, the drivers come from
+it, replayed from the timeline's first frame exactly as a rendered sequence would be
+graded. Otherwise (or with "Manual drivers") the sliders set them. "Values this frame"
+shows the current value, peak and integral of each.
 
-`--radiation`, `--tidal-ca` and `--thermal` now set this frame's drivers;
-`--radiation-dose` and `--tidal-peak` pin `dose` and `tidal.peak`; `--fracture-axes`
-sets the recorded crack axes; `--link S` is the link effect at max S following `one`.
-The old command lines grade bit-identically.
+## Settings files
 
-In the app the post panel has an **Effects and drivers** section: each effect's row
-(enable, max, the strength this frame) opens a compact response editor; the events; and
-the drivers (the timeline telemetry under the camera, replayed from the timeline's first
-frame like the rendered sequence, or manual values). A saved timeline carries the grade
-(`post`).
+`--effects FILE` takes a post settings object, or a file holding one under `post` (a
+timeline, `user/settings.json`) or `livePost` (a scenario). Keys missing from the file
+keep their defaults.
+
+- Scalars use the field names of `PostProcessSettings`, for example `exposureEV`,
+  `gamma`, `bloomEnable`, `bloomIntensity`, `bloomHaloRadius`, `flareEnable`,
+  `apertureBlades`, `ghostStrength`, `grainEnable`, `lateralCA`, `vignette`,
+  `sensorGain`, `crackShear`, `rsReadout`, the effect switches and maxima
+  (`radiationEnable`, `radiationMax`, ...), the VHS keys (see [VHS](VHS.md#settings)),
+  and the telemetry mapping (`driverFluxLo`, `driverFluxHi`, `driverTidalLo`,
+  `driverTidalHi`, `driverTempLo`, `driverTempHi`, `driverGloadLo`, `driverGloadHi`).
+- Choices are integers: `tonemap` (0 none, 1 Reinhard, 2 ACES, 3 AgX), `bloomMode`
+  (0 pyramid, 1 lens), `ghostSource` (0 points, 1 image), `glitchStyle` (0 classic,
+  1 physical, 2 camera), `crackSite` (0 lens element, 1 cover glass).
+- `flareLights`: `[{"uv": [u, v], "color": [r, g, b]}, ...]`.
+- `fxResponse`: `{"<effect key>": {"combine": "sum" | "max" | "product", "terms":
+  [{"driver": "radiation.peak", "weight": 1, "threshold": 0, "exponent": 1}]}}`.
+- `events`: `{"lensFracture": {"enable": true, "trigger": "driver" | "time", "time": 0,
+  "driver": "tidal.peak", "threshold": 0.9, "severity": "tidal.peak", "initial": 1}}`.
+
+The camera-failure strengths themselves are per-frame results of the drivers and are
+not stored.
+
+## VHS tape
+
+The last stage of the chain records the graded picture to a VHS tape and plays it back,
+simulated as analog signals. Enable it with `--vhs W` or the **VHS tape (wear)** row of
+the Recording group. See [VHS](VHS.md).
+
 ## FlareLab
 
-`FlareLab` is an interactive tool for developing the lens effects. It builds synthetic
-HDR scenes on the CPU (a point grid, an offscreen sun, an extended disk, a plume, several
-lights, a ramp), grades them with the same `PostProcessCore` CPU backend and shows the
-result with an ImGui panel of all the settings. The flare is on by default in the lab.
-
-| Variable | Effect |
-|---|---|
-| `FLARELAB_SCENE=<index>` | Starting scene, by index. |
-| `FLARELAB_DUMP=<file.png>` | Write the graded scene to a PNG (once). |
-| `FLARELAB_FRAMES=<n>` | Run this many frames, then exit. Combine with `FLARELAB_DUMP` for a headless capture. |
+`FlareLab` is an interactive tool for developing the lens effects without the renderer.
+It builds synthetic HDR scenes on the CPU (Point grid, Offscreen sun, Extended disk,
+Rocket plume, Multi light, Exposure ramp), grades them with the same CPU grade and shows
+the result with an ImGui panel of the tone map, bloom, lens, flare, grain and camera
+settings (no camera stress, effect system or VHS). The flare is on by default in the
+lab, and "Feed scene's explicit lights to flare" uses the scene's own sources as point
+lights. `FLARELAB_SCENE`, `FLARELAB_DUMP` and `FLARELAB_FRAMES` allow a headless capture
+(see [Environment variables](Environment-Variables.md#tools)).

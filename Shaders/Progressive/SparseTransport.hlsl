@@ -17,7 +17,7 @@
 // Preview step budget: the sparse path is the
 // optimized preview, so cap the FP64 geodesic at a low step count for
 // responsiveness. Geometry is identical to the final tile path - only the step
-// budget differs (section 9.1 preview correctness contract).
+// budget differs (the preview must converge to the same image as the full render).
 #define PREVIEW_MAX_STEPS 192       // default when the host sends no override
 #define PREVIEW_STEPS_LIMIT 4096     // hard bound on the override
 

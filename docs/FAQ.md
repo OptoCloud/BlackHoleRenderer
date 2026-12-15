@@ -44,11 +44,18 @@ into submissions sized to a time budget; the GUI caps the job budget at 1000 ms 
 headless default is 400 ms. Lower `--budget` if it still happens. A headless job that
 loses the device exits with code 2. See [Headless rendering](Headless-Rendering.md).
 
+## Which GPU does it use?
+
+The first device the Vulkan loader reports (its name is logged as `GPU: ...` at start).
+The renderer has no switch to pick another one. It needs Vulkan 1.3 with `shaderFloat64`
+and `shaderInt64`, and stops with "GPU does not support shaderFloat64" otherwise. The
+GPU tests and `PostProcessor --gpu` choose their own device (`BHR_TEST_GPU`, `BHR_GPU`;
+see [Environment variables](Environment-Variables.md)).
+
 ## Two renders of the same scene compare as identical PNGs but differ as EXRs
 
-Final renders are not bit-reproducible: a few trace units can differ by about 1e-4
-relative from run to run. 8-bit PNGs hide this. Compare the EXR channels, and compare
-against more than one baseline before calling a difference real. See
+Expected: final renders are not bit-reproducible, and 8-bit PNGs hide the small
+differences. Compare EXR channels against several baselines; see
 [Headless rendering](Headless-Rendering.md#comparing-renders).
 
 ## The GPU tests are skipped

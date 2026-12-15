@@ -21,7 +21,7 @@ struct GpuBlackHole
     float4 objPosSize;        // xyz = scene object position relative to the hole, w = half-size (<= 0 = off)
     float4 objParams;         // x = shape (0 sphere, 1 box, 2 torus, 3 capsule), y = spin rad, z = tilt rad
     float4 objColor;          // rgb = albedo
-    float4 diskLook3;         // x = volume plasma scattering 0..1 (DiskVolume.hlsl V3), y = camera hover 0..1 (TetradKS ObserverKS),
+    float4 diskLook3;         // x = volume plasma scattering 0..1 (DiskVolume.hlsl), y = camera hover 0..1 (TetradKS ObserverKS),
                               // z = camera velocity blend 0..1 (TetradKS CameraObserverKS; 0 when no camVel),
                               // w = sky Doppler strength 0..1 (SkyLookup.hlsl SkyDopplerKS)
     float4 camVel;            // camera 4-velocity u^mu (t, x, y, z), contravariant KS, hole-relative; x <= 0 = none

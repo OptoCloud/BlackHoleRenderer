@@ -11,6 +11,24 @@ BlackHoleRenderer --render-sequence t.json --out dir [--name prefix] [options]
 options: --size WxH  --duty 0.05..1  --budget ms  --draft
 ```
 
+## Examples
+
+```
+cd build/bin/Release        # build/bin with a single-config generator
+
+# A 4K final still of the startup view
+BlackHoleRenderer --render-still renders/default_4k.exr --size 3840x2160
+
+# A draft still posed from a timeline at t = 2.5 s, using half the GPU
+BlackHoleRenderer --render-still renders/t2_5.exr --timeline timeline.json --time 2.5 --draft --duty 0.5
+
+# Every frame of a timeline
+BlackHoleRenderer --render-sequence timeline.json --out frames/flyby --name flyby --size 1920x1080
+
+# Grade a still to PNG (see "Turning an EXR into a PNG" below)
+PostProcessor renders/default_4k.exr renders/default_4k_graded.exr --png renders/default_4k.png
+```
+
 ## Options
 
 | Option | Default | Meaning |
@@ -22,14 +40,14 @@ options: --size WxH  --duty 0.05..1  --budget ms  --draft
 | `--name <prefix>` | `frame` | Sequence file prefix: files are `<dir>/<prefix>_00000.exr`, `_00001.exr`, ... |
 | `--size WxH` (or `W,H`) | the window size | Offscreen render size, 16..16384 per side. It may exceed the monitor: the window is only a preview, fitted inside 1280 x 720 with the same aspect ratio. |
 | `--duty <0.05..1>` | 1.0 | Share of GPU time the job may use; the rest of each frame the GPU is left idle. |
-| `--budget <ms>` | 400 | GPU time per submission. Keep it well under the Windows GPU watchdog (about 2 s). |
+| `--budget <ms>` | 400 | GPU time per submission, clamped to 4..1000. Lower it if the GPU is reset (Windows resets a submission that runs longer than about 2 s). |
 | `--draft` | off | Draft quality: fp64, 1 ray per pixel. Default is Final (fp64, supersampled on edges). |
 
 `--vr` cannot be combined with a headless job. Unknown arguments print the usage and
 exit with code 2.
 
 Without `--size` the render size is the window size (1920 x 1080 unless `BHR_SIZE` says
-otherwise), or `BHR_RENDER_SIZE` if that is set.
+otherwise). `BHR_RENDER_SIZE`, if set, takes precedence over both.
 
 ## What is rendered
 
@@ -97,21 +115,6 @@ PostProcessor render.exr render_graded.exr --png render.png
 PostProcessor render.exr render_flat.exr --png render_flat.png --tonemap none --no-bloom
 ```
 
-## Examples
-
-```
-cd <repo>/build/bin/Release
-
-# A 4K final still of the startup view
-BlackHoleRenderer --render-still renders/default_4k.exr --size 3840x2160
-
-# A draft still posed from a timeline at t = 2.5 s, using half the GPU
-BlackHoleRenderer --render-still renders/t2_5.exr --timeline timeline.json --time 2.5 --draft --duty 0.5
-
-# Every frame of a timeline
-BlackHoleRenderer --render-sequence timeline.json --out frames/flyby --name flyby --size 1920x1080
-```
-
 ## Capture helpers (`BHR_SHOT`)
 
 These run the interactive app without a person (no main menu, input ignored, no user
@@ -123,12 +126,8 @@ settings) and exit after one capture:
 | `BHR_SHOT_RAW=1` | With `BHR_SHOT`: also write `auto_shot_raw.exr`, the multi-layer EXR with metadata described above. |
 | `BHR_SHOT_PREVIEW=1` | With `BHR_SHOT`: capture the progressive preview at that frame instead of the full render. With `--timeline f --time s` the camera is posed from that timeline. |
 
-## Debug variables for the full render
-
-| Variable | Effect |
-|---|---|
-| `BHR_TRACE_MAX_UNITS=<n>` | Cap the trace units per frame. `1` reproduces the old one-batch-per-frame schedule. |
-| `BHR_TRACE_BATCH=1` | Log the batches. |
+`BHR_TRACE_MAX_UNITS` and `BHR_TRACE_BATCH` cap and log the full render's scheduling; see
+[Environment variables](Environment-Variables.md#capture-and-debugging).
 
 ## Comparing renders
 
