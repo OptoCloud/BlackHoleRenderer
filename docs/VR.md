@@ -44,6 +44,12 @@ The governor holds a target frame rate by spending a budget on the expensive nea
 rays: render scale and ray density drop together, so the picture softens rather than
 turning sparse. Far rays are always drawn at every pixel.
 
+- It steers by what a frame costs, not by how far apart frames are: the GPU time of the
+  previous frame's command buffer (timestamps) plus the CPU time spent recording it, aimed
+  10 % under the frame interval to leave room for the compositor. The time between frames
+  is a multiple of the display refresh under SteamVR's pacing and hides spare headroom.
+  Without GPU timestamps it falls back to the time between frames. The VR page shows both
+  ("Rendering" is the frame rate, "Cost" what the governor sees).
 - Target: half the headset's display rate (at least 30 fps) by default.
 - Hard floor: 24 fps. A frame slower than that cuts the budget at once (to 70 %, to 50 %
   when it repeats).

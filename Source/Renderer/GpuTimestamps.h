@@ -27,6 +27,11 @@ public:
     void WriteTimestamp(VkCommandBuffer cmd, VkPipelineStageFlagBits stage, const std::string& name);
     void ReadResults(VkDevice device, uint32_t slot);
 
+    // GPU time from the first to the last timestamp `slot` recorded, without waiting: false
+    // when nothing was recorded, the results are not available yet, or they make no sense.
+    // Does not touch GetAllTimesMs.
+    bool SlotSpanMs(VkDevice device, uint32_t slot, float& ms) const;
+
     float GetTimeMs(const std::string& name) const;
     const std::unordered_map<std::string, float>& GetAllTimesMs() const { return m_results; }
 

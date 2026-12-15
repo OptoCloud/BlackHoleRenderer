@@ -638,7 +638,13 @@ private:
     float          m_vrBudget       = 0.25f;    // fraction of the full eye's pixels traced per frame
     float          m_vrResScale     = 0.5f;     // per-axis render scale derived from the budget
     float          m_vrDensity      = 1.0f;     // sample density derived from the budget
-    float          m_vrFrameMs      = 0.0f;     // smoothed frame time
+    float          m_vrFrameMs      = 0.0f;     // smoothed frame cost the governor steers by (GPU + CPU, or wall time)
+    float          m_vrWallMs       = 0.0f;     // smoothed wall time between frames (the frame rate shown)
+    float          m_vrCpuMs        = 0.0f;     // last frame: CPU time from the queue-idle wait to the submit
+    float          m_vrGpuMs        = 0.0f;     // last frame: GPU time of its command buffer (timestamps)
+    bool           m_vrCostTimed    = false;    // the last governor step used GPU + CPU cost (not wall time)
+    bool           m_vrLastSubmitted = false;   // the previous frame was recorded and submitted
+    uint32_t       m_vrLastSlot     = 0;        // its frame slot (for its timestamps)
     float          m_vrWorstMs      = 0.0f;     // worst frame in the current stats window
     int            m_vrHitchFrames  = 0;
     float          m_vrCeiling      = 1.0f;     // budget at the last overrun (relaxes slowly)

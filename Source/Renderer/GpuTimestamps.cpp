@@ -69,6 +69,24 @@ void GpuTimestamps::ReadResults(VkDevice device, uint32_t slot)
     }
 }
 
+bool GpuTimestamps::SlotSpanMs(VkDevice device, uint32_t slot, float& ms) const
+{
+    const Slot& s = m_slots[slot % FRAMES_IN_FLIGHT];
+    if (s.nextQuery < 2 || m_pool == VK_NULL_HANDLE || m_timestampPeriod <= 0.0f)
+        return false;
+    std::vector<uint64_t> t(s.nextQuery);
+    if (vkGetQueryPoolResults(device, m_pool, (slot % FRAMES_IN_FLIGHT) * m_maxQueries, s.nextQuery,
+                              s.nextQuery * sizeof(uint64_t), t.data(), sizeof(uint64_t),
+                              VK_QUERY_RESULT_64_BIT) != VK_SUCCESS)
+        return false;
+    const uint64_t first = t[s.sections.front().queryIndex];
+    const uint64_t last  = t[s.sections.back().queryIndex];
+    if (last <= first)
+        return false;
+    ms = static_cast<float>(static_cast<double>(last - first) * m_timestampPeriod * 1e-6);
+    return ms < 10000.0f;
+}
+
 float GpuTimestamps::GetTimeMs(const std::string& name) const
 {
     auto it = m_results.find(name);

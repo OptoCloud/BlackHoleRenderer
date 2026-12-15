@@ -423,8 +423,9 @@ CameraData Application::BuildVREyeCamera(int eye, VkExtent2D activeExtent) const
 // Frame-rate governor.
 //
 // The frame loop is synchronous in VR (one frame in flight, see RenderVRFrame),
-// so the time between two frames IS the cost of tracing one, and it responds to
-// a budget change on the very next frame. A multiplicative controller on the
+// so a frame's cost is measured on the very next frame (GPU timestamps plus the
+// CPU recording time; the wall time between frames when there are no timestamps)
+// and responds to a budget change at once. A multiplicative controller on the
 // traced-ray budget is enough:
 //   - slower than the 24 fps floor   -> cut hard, at once
 //   - slower than the target (twice) -> scale down in proportion
@@ -442,9 +443,27 @@ CameraData Application::BuildVREyeCamera(int eye, VkExtent2D activeExtent) const
 // --------------------------------------------------------------------------
 void Application::UpdateVRQuality()
 {
-    const float dtMs = m_timer.DeltaTime() * 1000.0f;
-    if (dtMs <= 0.0f)
+    const float wallMs = m_timer.DeltaTime() * 1000.0f;
+    if (wallMs <= 0.0f)
         return;
+    m_vrWallMs = (m_vrWallMs <= 0.0f) ? wallMs : glm::mix(m_vrWallMs, wallMs, 0.15f);
+
+    // What the frame cost, rather than how far apart the compositor let the frames be: the
+    // wall time is quantised to display refreshes (a frame that fits reads exactly one
+    // interval, one that just misses reads two), the GPU timestamps of the previous frame plus
+    // the CPU time spent recording it are not. The frame loop is serial (the queue-idle wait
+    // in RenderVRFrame), so their sum is the frame's critical path, and the previous frame's
+    // timestamps are complete here. Without timestamps (none recorded, not available) the
+    // wall time is used as before.
+    float gpuMs = 0.0f;
+    m_vrCostTimed = m_vrLastSubmitted && m_renderer.GetTimestamps().SlotSpanMs(m_renderer.GetDevice(), m_vrLastSlot, gpuMs);
+    m_vrGpuMs = m_vrCostTimed ? gpuMs : 0.0f;
+    const float dtMs = m_vrCostTimed ? gpuMs + m_vrCpuMs : wallMs;
+    // The measured cost leaves out the compositor's own GPU work (distortion, reprojection)
+    // and the CPU outside the measured span; it aims a tenth below the frame interval.
+    // Wall time already contains both.
+    constexpr float kCostAim = 0.9f;
+    const float aim = m_vrCostTimed ? kCostAim : 1.0f;
 
     // A lone stall (file dialog, window drag, shader compile) says nothing about
     // render cost; only react if it persists.
@@ -457,8 +476,8 @@ void Application::UpdateVRQuality()
     m_vrWorstMs = std::max(m_vrWorstMs, dtMs);
 
     const float targetFps = std::max(m_vrTargetFps, kVRMinFps);
-    const float targetMs  = 1000.0f / targetFps;
-    const float floorMs   = 1000.0f / kVRMinFps;
+    const float targetMs  = aim * 1000.0f / targetFps;
+    const float floorMs   = aim * 1000.0f / kVRMinFps;
 
     if (dtMs > targetMs * 1.08f)
     {
@@ -517,12 +536,18 @@ bool Application::RenderVRFrame(long frameNo)
 
     // Pacing. WaitGetPoses blocks until the compositor wants a frame and latches
     // the head pose for it; the GPU keeps working on the previous frame meanwhile.
-    // Then let that previous frame finish before recording the next: with a single
-    // frame in flight the camera UBOs written below can never be read by an older
-    // frame still executing (which would render it with a pose the compositor was
-    // not told about, i.e. judder), and frame time tracks render cost directly.
+    // Then let that previous frame finish before recording the next. The camera and
+    // hole UBOs are now recorded into the command buffer, but the single frame in
+    // flight is still relied on by host-side work done before BeginFrame's fence wait:
+    // UpdateUniverseNav writes the near-star slot ring (safe only with at most two frames
+    // in flight), RenderVRPanel destroys and recreates the panel image on a resize, and
+    // the panel's first barrier does not wait for the compositor's read of the last
+    // frame. It also makes the previous frame's timestamps complete for the governor.
+    // Whether overlapping frames would judder against the compositor's pacing cannot be
+    // checked without a headset; until it is, the wait stays.
     m_vr.WaitGetPoses();
     m_renderer.WaitQueueIdle();
+    const double recordStart = NowSeconds();     // the CPU part of this frame's cost starts here
     UpdateVRQuality();
 
     if (!m_vrRecentered)
@@ -535,10 +560,12 @@ bool Application::RenderVRFrame(long frameNo)
 
     if (!m_renderer.BeginFrame())
     {
+        m_vrLastSubmitted = false;
         if (m_renderer.WasResized())
             HandleResize();
         return true;
     }
+    m_vrLastSlot = m_renderer.FrameIndex();
 
     VkCommandBuffer  cmd    = m_renderer.GetCurrentCmd();
     // Recorded into the frame (like the desktop path), not a host write: correct even
@@ -681,6 +708,8 @@ bool Application::RenderVRFrame(long frameNo)
     RenderVRPanel(cmd, window);
 
     m_renderer.EndFrame();
+    m_vrCpuMs         = static_cast<float>((NowSeconds() - recordStart) * 1000.0);
+    m_vrLastSubmitted = true;
 
     // The frame's commands are on the queue: hand both eyes to the compositor.
     VRSystem::VulkanHandles vk{};
@@ -701,8 +730,10 @@ bool Application::RenderVRFrame(long frameNo)
     static const bool logStats = EnvFlag("BHR_VR_LOG");
     if (logStats && NowSeconds() - m_vrStatsClock > 2.0)
     {
-        LOG_INFO("VR: {:.1f} fps (avg {:.1f} ms, worst {:.1f} ms), scale {:.0f}% ({}x{}), density {:.0f}%, frames below {:.0f} fps: {}",
-                 m_vrFrameMs > 0.0f ? 1000.0f / m_vrFrameMs : 0.0f, m_vrFrameMs, m_vrWorstMs,
+        LOG_INFO("VR: {:.1f} fps ({:.1f} ms apart); cost {} avg {:.1f} ms (GPU {:.1f} + CPU {:.1f}), worst {:.1f} ms; "
+                 "scale {:.0f}% ({}x{}), density {:.0f}%, frames below {:.0f} fps: {}",
+                 m_vrWallMs > 0.0f ? 1000.0f / m_vrWallMs : 0.0f, m_vrWallMs,
+                 m_vrCostTimed ? "(timed)" : "(wall)", m_vrFrameMs, m_vrGpuMs, m_vrCpuMs, m_vrWorstMs,
                  m_vrResScale * 100.0f, active.width, active.height, m_vrDensity * 100.0f,
                  kVRMinFps, m_vrFramesBelowFloor);
         for (const auto& [name, ms] : m_renderer.GetTimestamps().GetAllTimesMs())
@@ -740,8 +771,10 @@ void Application::DrawVRPanel()
     ui::Readout("Tracer  : %s", m_vrSinglePrecision ? "float32 (fast)" : "float64 (BHR_VR_FP64)");
 
     ImGui::SeparatorText("Frame rate");
-    const float fps = m_vrFrameMs > 0.0f ? 1000.0f / m_vrFrameMs : 0.0f;
-    ui::Readout("Rendering : %.1f fps (%.1f ms)", fps, m_vrFrameMs);
+    const float fps = m_vrWallMs > 0.0f ? 1000.0f / m_vrWallMs : 0.0f;
+    ui::Readout("Rendering : %.1f fps (%.1f ms apart)", fps, m_vrWallMs);
+    ui::Readout("Cost      : %.1f ms %s", m_vrFrameMs,
+                m_vrCostTimed ? "(GPU + CPU, what the governor steers by)" : "(wall time: no GPU timestamps)");
     ui::Readout("Traced    : %u x %u (%.0f%% scale)", m_vrActiveExtent.width, m_vrActiveExtent.height,
                 m_vrResScale * 100.0f);
     ui::Readout("Density   : %.0f%% of near-hole rays per frame", m_vrDensity * 100.0f);
