@@ -12,6 +12,7 @@
 #include "../BlackHole/TetradKS.hlsl"
 #include "../BlackHole/WeakField.hlsl"
 #include "../BlackHole/SkyDoppler.hlsli"
+#include "../FlatSpace/SkyAberration.hlsli"
 
 #include "TestCodes.hlsli"
 
@@ -172,6 +173,14 @@ void main(uint3 id : SV_DispatchThreadID)
         // in0 = (rgb, g), in1.x = strength. o0 = (shifted rgb, fitted colour temperature)
         float3 c = (float3) in0.xyz;
         o0 = double4((double3) SkyDopplerKS(c, (float) in0.w, (float) in1.x), (double) SkyColourTemperature(c));
+    }
+
+    else if (pushConsts.test == TEST_SKYABERR)
+    {
+        // in0 = (n' xyz, gamma), in1 = (beta-hat xyz, blend). o0 = (rest-frame direction, g)
+        float g;
+        float3 n = SkyAberrate((float3) in0.xyz, (float3) in1.xyz, (float) in0.w, (float) in1.w, g);
+        o0 = double4((double3) n, (double) g);
     }
 
     uint b = i * OUT_STRIDE;

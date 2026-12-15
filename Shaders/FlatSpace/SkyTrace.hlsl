@@ -5,6 +5,8 @@
 #include "../Common/Camera.hlsl"
 #include "../BlackHole/BlackHoleCommon.hlsl"   // GpuBlackHole: the starfield settings
 #include "Starfield.hlsli"                     // the physical starfield (also includes SkyModel.hlsli)
+#include "SkyAberration.hlsli"                  // a fast camera: aberration and the frequency ratio
+#include "../BlackHole/SkyDoppler.hlsli"        // SkyDopplerKS
 
 // Set 0, binding 0: Camera uniform buffer
 [[vk::binding(0, 0)]] ConstantBuffer<CameraData> camera;
@@ -53,6 +55,20 @@ void main(uint3 id : SV_DispatchThreadID)
         return;
 
     float3 rayDir = ReconstructWorldRay(id.xy, float2(pc.width, pc.height), camera.invViewProj);
+    const float3 camDir = rayDir;      // the pixel's direction in the camera's own frame
+
+    // A fast camera (the flight's 4-velocity, flat space: the hole is too far to matter here):
+    // the stars are at rest, so the ray is turned into the rest frame (aberration: the sky
+    // piles up ahead) and the colours are shifted by g. Only with the physical starfield, the
+    // one that uploads these parameters in this pass.
+    float skyG = 1.0;
+    if (bh.starfield0.w > 0.5 && bh.diskLook3.z > 0.0 && bh.camVel.x > 0.0)
+    {
+        float3 vel = bh.camVel.yzw;
+        float  vl  = length(vel);
+        if (vl > 0.0)
+            rayDir = SkyAberrate(rayDir, vel / vl, bh.camVel.x, bh.diskLook3.z, skyG);
+    }
     float3 glow   = PointLight(rayDir);
 
     // The far tier's hole: too small to resolve, but it still bends the light of the
@@ -82,11 +98,13 @@ void main(uint3 id : SV_DispatchThreadID)
     // It is the same lookup the tracers use, seen from the hole's position in the field.
     if (bh.starfield0.w > 0.5)
     {
-        float3 dx    = ReconstructWorldRay(id.xy + uint2(1, 0), float2(pc.width, pc.height), camera.invViewProj) - rayDir;
-        float  skyRad = 0.5 * length(dx);
+        float3 dx    = ReconstructWorldRay(id.xy + uint2(1, 0), float2(pc.width, pc.height), camera.invViewProj) - camDir;
+        // A pixel covers g times the sky's angle in the rest frame (aberration squeezes the sky
+        // ahead into few pixels): the footprint grows with it, so stars blend into glow there.
+        float  skyRad = min(0.5 * length(dx) * skyG, 3.0);
         float3 stars = StarfieldSky(bh.starfieldOrigin.xyz, rayDir, skyRad, bh.starfield0, bh.starfield1, bh.starfieldNear)
                      + SkySun(rayDir, skyRad, bh.sunDirSize, bh.sunColor);
-        OutputImage[id.xy] = float4(stars + glow, 1.0);
+        OutputImage[id.xy] = float4(SkyDopplerKS(stars + glow, skyG, bh.diskLook3.w), 1.0);
         return;
     }
 

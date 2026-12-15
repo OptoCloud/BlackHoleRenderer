@@ -1821,3 +1821,64 @@ TEST(GpuShadersF32, ExtremeGammaCameraKeepsItsDoppler)
     REQUIRE_GPU();
     CheckExtremeGammaCamera(true);
 }
+
+// ---- The far tier's moving camera (FlatSpace/SkyAberration.hlsli) ----
+// Special relativity in closed form: with beta = tanh(blend * eta), a pixel looking at angle
+// theta' from the velocity sees a source whose rest-frame direction has
+//   cos theta = (cos theta' - beta) / (1 - beta cos theta')   (angle from the direction of motion),
+// the azimuth unchanged, and the frequency ratio g = 1 / (gamma (1 - beta cos theta')).
+// The reference builds 1 - beta and gamma from the rapidity in double, so it holds to gamma 1e12.
+TEST(GpuShaders, FarTierSkyAberrationMatchesSpecialRelativity)
+{
+    REQUIRE_GPU();
+    const double gammas[] = {1.0001, 2.0, 10.0, 45.0, 1e3, 1e6, 1e12};
+    const double blends[] = {1.0, 0.5};
+    const double angles[] = {0.02, 0.1, 0.5, 1.0, 1.5707963, 2.0, 2.8, 3.1};   // theta' from the velocity
+    const double az = 0.7;
+    const double bhat[3] = {0.0, 0.6, 0.8};              // an arbitrary unit direction of motion
+    // Two unit vectors perpendicular to bhat.
+    const double e1[3] = {1.0, 0.0, 0.0};
+    const double e2[3] = {0.0, 0.8, -0.6};
+    std::vector<In> in;
+    for (double g : gammas)
+        for (double bl : blends)
+            for (double th : angles)
+            {
+                In c;
+                double n[3];
+                for (int k = 0; k < 3; ++k)
+                    n[k] = std::cos(th) * bhat[k] + std::sin(th) * (std::cos(az) * e1[k] + std::sin(az) * e2[k]);
+                c.v[0] = {n[0], n[1], n[2], g};
+                c.v[1] = {bhat[0], bhat[1], bhat[2], bl};
+                in.push_back(c);
+            }
+    const auto out = GpuContext::Get().Run(TEST_SKYABERR, in, false);
+    size_t i = 0;
+    int bad = 0;
+    for (double g : gammas)
+        for (double bl : blends)
+            for (double th : angles)
+            {
+                const double eta = std::log(g + std::sqrt(g * g - 1.0)) * bl;
+                const double oneMB = 2.0 / (std::exp(2.0 * eta) + 1.0);
+                const double beta = 1.0 - oneMB;
+                const double gam = std::cosh(eta);
+                const double c = std::cos(th);
+                const double den = (1.0 - c) + oneMB * c;             // 1 - beta cos theta'
+                const double cosRest = ((c - 1.0) + oneMB) / den;      // (c - beta) / den
+                const double sinRest = std::sin(th) / (gam * den);
+                const double wantG = 1.0 / (gam * den);
+                double n[3];
+                for (int k = 0; k < 3; ++k)
+                    n[k] = cosRest * bhat[k] + sinRest * (std::cos(az) * e1[k] + std::sin(az) * e2[k]);
+                const auto& o = out[i++].v[0];
+                const bool ok = std::abs(o[0] - n[0]) < 3e-5 && std::abs(o[1] - n[1]) < 3e-5 && std::abs(o[2] - n[2]) < 3e-5
+                             && std::abs(o[3] / wantG - 1.0) < 2e-3;
+                (void) beta;
+                if (!ok && ++bad <= 6)
+                    ADD_FAILURE() << "gamma " << g << " blend " << bl << " theta' " << th << ": got n " << o[0] << " " << o[1]
+                                  << " " << o[2] << " g " << o[3] << ", want n " << n[0] << " " << n[1] << " " << n[2]
+                                  << " g " << wantG;
+            }
+    EXPECT_EQ(bad, 0);
+}
