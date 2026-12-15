@@ -10,7 +10,7 @@
 // One thread per output pixel:
 //   - pixel sampled this frame  -> use its freshly-traced colour
 //   - else                      -> Gaussian gather over nearby sampled pixels
-//   - else (no neighbours yet)  -> black (fills in within a frame or two)
+//   - else (no neighbours)      -> the nearest traced pixels, searched in growing rings
 
 struct Push
 {
@@ -51,6 +51,31 @@ float4 SpatialGather(int2 px, uint2 res)
 
     if (w > 0.0)
         return sum / w;
+
+    // No traced pixel within the gather radius. At the lowest densities (1/64, about 0.8 traced
+    // pixels in the 7 x 7 window) this was nearly half of the near-field pixels: they came out
+    // black while the image moved. Grow square rings until one holds a traced pixel (nearest
+    // traced pixels, equally weighted); the rings are cheap because only the holes get here.
+    for (int r = kRadius + 1; r <= 16; ++r)
+    {
+        for (int i = -r; i <= r; ++i)
+        {
+            const int2 offs[4] = {int2(i, -r), int2(i, r), int2(-r, i), int2(r, i)};
+            [unroll]
+            for (int k = 0; k < 4; ++k)
+            {
+                int2 n = px + offs[k];
+                if (any(n < int2(0, 0)) || any(n >= int2(res)))
+                    continue;
+                if (g_SampleMap[uint2(n)] == 0u)
+                    continue;
+                sum += g_AccumColor[uint2(n)];
+                w   += 1.0;
+            }
+        }
+        if (w > 0.0)
+            return sum / w;
+    }
     return float4(0, 0, 0, 0);
 }
 

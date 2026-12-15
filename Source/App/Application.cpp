@@ -1158,7 +1158,14 @@ void Application::MainLoop()
             m_skyOnlyDrawn = false;
             m_sparse.Invalidate();
             if (effective == RenderMode::Full)
-                m_tile.Restart();   // begin the trace from black
+            {
+                m_tile.Restart();   // begin the trace under the picture that was on screen
+                const VkExtent2D pe = m_sparse.GetActiveExtent();
+                const VkExtent2D se = m_renderer.GetRenderExtent();
+                if (m_lastEffectiveMode == RenderMode::Progressive && !cameraMoved)
+                    m_tile.SeedFromImage(m_renderer.GetStorageImage(), pe.width == se.width ? se.width : 0u,
+                                         pe.height == se.height ? se.height : 0u);
+            }
             m_lastEffectiveMode = effective;
         }
         // Any camera movement restarts the full render.

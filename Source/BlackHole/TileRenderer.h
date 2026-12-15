@@ -98,7 +98,15 @@ public:
     // Restart the render: clears the frame to black and re-traces the whole frame
     // on the next Render(). Call when the camera moves or the BH params change.
     void Restart() { m_complete = false; m_needsClear = true; m_bandCursor = 0; m_bandColumn = 0; m_bandTimed = false;
-                     m_traceStart = {}; m_traceSeconds = 0.0; m_compositeValid = false; }
+                     m_traceStart = {}; m_traceSeconds = 0.0; m_compositeValid = false; m_seedImage = VK_NULL_HANDLE; }
+
+    // After Restart(): start the frame from `src` (an RGBA16F image of the same size, in GENERAL
+    // layout, holding linear HDR such as the preview) instead of black, so the picture the user
+    // was looking at stays until the traced units replace it. Cleared again by the next Restart().
+    void SeedFromImage(VkImage src, uint32_t w, uint32_t h)
+    {
+        if (w == m_extent.width && h == m_extent.height) m_seedImage = src;
+    }
 
     // True once every pixel has been traced since the last Restart(). The trace
     // takes many frames (see the unit scheduler below).
@@ -275,6 +283,7 @@ private:
         bool     skipNormal = false;
         bool operator==(const CompositeKey&) const = default;
     };
+    VkImage      m_seedImage = VK_NULL_HANDLE;
     CompositeKey m_compositeKey{};
     bool         m_compositeValid = false;
 

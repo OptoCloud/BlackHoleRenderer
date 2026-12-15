@@ -530,7 +530,7 @@ void TileRenderer::Render(VkCommandBuffer cmd, const CameraData& camData)
         ? 0 : (VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);
     // When clearing, the destination is the transfer-stage clear; otherwise the compute tile passes.
     const VkPipelineStageFlags2 accDstStage = m_needsClear
-        ? VK_PIPELINE_STAGE_2_CLEAR_BIT
+        ? VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT      // the clears, and the copy of a seed image
         : VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     const VkAccessFlags2 accDstAccess = m_needsClear
         ? VK_ACCESS_2_TRANSFER_WRITE_BIT
@@ -567,7 +567,21 @@ void TileRenderer::Render(VkCommandBuffer cmd, const CameraData& camData)
         range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         range.levelCount = 1;
         range.layerCount = 1;
-        vkCmdClearColorImage(cmd, m_hdrColor.GetImage(),  VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
+        if (m_seedImage != VK_NULL_HANDLE)
+        {
+            // Keep the picture that was on screen (the preview) under the units that are traced.
+            CmdMemoryBarrier(cmd, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT,
+                             VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+            VkImageCopy copy{};
+            copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            copy.dstSubresource = copy.srcSubresource;
+            copy.extent         = {w, h, 1};
+            vkCmdCopyImage(cmd, m_seedImage, VK_IMAGE_LAYOUT_GENERAL, m_hdrColor.GetImage(), VK_IMAGE_LAYOUT_GENERAL,
+                           1, &copy);
+            m_seedImage = VK_NULL_HANDLE;
+        }
+        else
+            vkCmdClearColorImage(cmd, m_hdrColor.GetImage(),  VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
         vkCmdClearColorImage(cmd, m_hitMask.GetImage(),   VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
         vkCmdClearColorImage(cmd, m_stepCount.GetImage(), VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
         vkCmdClearColorImage(cmd, m_ssaaCount.GetImage(), VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
@@ -579,7 +593,7 @@ void TileRenderer::Render(VkCommandBuffer cmd, const CameraData& camData)
         vkCmdClearColorImage(cmd, m_closestR.GetImage(), VK_IMAGE_LAYOUT_GENERAL, &farValue, 1, &range);
 
         // The clear (transfer) writes must be visible to the tile compute passes.
-        CmdMemoryBarrier(cmd, VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        CmdMemoryBarrier(cmd, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
                          VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);
 
         m_needsClear = false;
