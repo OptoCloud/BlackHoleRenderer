@@ -52,7 +52,12 @@ void March(Vec2 p, float th0, float maxLen, float ds, Vec2 C, float Rw, bool rim
     {
         drift = 0.95f * drift + (r() - 0.5f) * 0.012f;
         th   += drift + 0.04f * WrapPi(th0 - th);
-        if (r() < 0.012f) th += (r() < 0.5f ? -1.0f : 1.0f) * (0.12f + 0.3f * r());
+        if (r() < 0.012f)
+        {
+            const float side = r();
+            const float kink = r();
+            th += (side < 0.5f ? -1.0f : 1.0f) * (0.12f + 0.3f * kink);
+        }
         if (rimNormal)
         {
             const Vec2  rp = p - C;
@@ -89,7 +94,11 @@ void March(Vec2 p, float th0, float maxLen, float ds, Vec2 C, float Rw, bool rim
         }
         segs.push_back({p, q});
         if (spawn && step > 4 && r() < 0.010f)
-            spawn->push_back({q, th + (r() < 0.5f ? -1.0f : 1.0f) * (0.35f + 0.3f * r())});
+        {
+            const float side = r();
+            const float turn = r();
+            spawn->push_back({q, th + (side < 0.5f ? -1.0f : 1.0f) * (0.35f + 0.3f * turn)});
+        }
         p = q;
         len += ds;
     }
@@ -172,7 +181,11 @@ LensCrackNet BuildLensCrackNet(const PostProcessSettings& s, int w, int h)
         const float axis    = unknown ? s.tidalAxisAngle : hist;
         float heading;
         if (!radial)
-            heading = -axis + 0.5f * kPi + (r() - 0.5f) * 0.5f + (r() < 0.5f ? kPi : 0.0f);
+        {
+            const float flip = r();
+            const float wobble = r();
+            heading = -axis + 0.5f * kPi + (wobble - 0.5f) * 0.5f + (flip < 0.5f ? kPi : 0.0f);
+        }
         else
             heading = r() * 2.0f * kPi;
         const Vec2 t(std::cos(heading), std::sin(heading));
