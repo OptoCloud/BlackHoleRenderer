@@ -2017,16 +2017,20 @@ TEST(GpuShaders, StarfieldBandTablesMatchTheStars)
 // The draw distance moves stars between being drawn one by one and the glow (and the far
 // points), with complementary weights, so the light of a wide patch of sky must not depend on
 // it: no visibility limit, a limit that culls only the brightest bands' far stars, one that
-// culls every star, and an 8x wider footprint (which also moves the far points into glow).
+// culls every star, and an 8x wider footprint. The far stars drawn as points on the direction
+// lattice (only at footprints below ~0.3 lattice cells) are checked the same way: with the walk
+// off, the points of a fine footprint against the glow they become at 8x.
 // The patch mean is integrated on a grid one sigma apart (exact for the Gaussians), so what
 // remains is which stars happen to sit where: the Poisson noise of the stars that change
 // representation, var = sum(F_i^2) / A^2 with sum(F^2) = 4 pi sigma^2 h^2 sum(L^2) from the
-// grid itself. Tolerance 4 sigma of that, plus 1e-4 for fp32 summation.
+// grid itself (L about each 16 x 16 tile's mean, which takes the smooth glow out). Tolerance
+// 4 sigma of that, plus 1e-4 for fp32 summation.
 TEST(GpuShaders, StarfieldLightIsIndependentOfTheDrawDistance)
 {
     REQUIRE_GPU();
     const double f = 1.0e-3;                                    // footprint (sigma) and grid step, rad
-    // 64 patches of 0.19 x 0.19 rad spread over the sky (a Fibonacci sphere): 2.4 sr in all.
+    // 64 patches of 192 x 192 grid steps spread over the sky (a Fibonacci sphere): 2.4 sr in all
+    // at f, 0.09 sr at fl.
     std::vector<std::array<double, 3>> dirs;
     for (int i = 0; i < 64; ++i)
     {
@@ -2034,12 +2038,16 @@ TEST(GpuShaders, StarfieldLightIsIndependentOfTheDrawDistance)
         dirs.push_back({r * std::cos(a), r * std::sin(a), z});
     }
     // vis = sqrt(gain / 1e-3): cinematic (0 EV, gain 2^22) and realistic (-22 EV, gain 1) exposures.
-    struct Cfg { double vis, foot; const char* name; };
-    const Cfg cfgs[] = {{0.0, f, "no limit"}, {6.5e4, f, "cinematic exposure"}, {31.6, f, "realistic exposure"},
-                        {0.0, 8.0 * f, "8x footprint"}};
-    double mean[4] = {}, var[4] = {};
-    for (int ci = 0; ci < 4; ++ci)
+    const double fl = 2.0e-4;                                   // fine enough for the far points
+    struct Cfg { double vis, foot, h; int ref; const char* name; };
+    const Cfg cfgs[] = {{0.0, f, f, -1, "no limit"},           {6.5e4, f, f, 0, "cinematic exposure"},
+                        {31.6, f, f, 0, "realistic exposure"}, {0.0, 8.0 * f, f, 0, "8x footprint"},
+                        {1e-3, fl, fl, -1, "far points"},       {1e-3, 8.0 * fl, fl, 4, "far points as glow"}};
+    const int nc = 6;
+    double mean[nc] = {}, var[nc] = {};
+    for (int ci = 0; ci < nc; ++ci)
     {
+        const double h = cfgs[ci].h;
         std::vector<In> in;
         for (const auto& d : dirs)
         {
@@ -2054,13 +2062,13 @@ TEST(GpuShaders, StarfieldLightIsIndependentOfTheDrawDistance)
             for (int ty = 0; ty < 12; ++ty)
                 for (int tx = 0; tx < 12; ++tx)
                 {
-                    const double a = 16.0 * f * (tx - 5.5), b = 16.0 * f * (ty - 5.5);
+                    const double a = 16.0 * h * (tx - 5.5), b = 16.0 * h * (ty - 5.5);
                     In c;
                     c.v[0] = {dz[0] + a * e1[0] + b * e2[0], dz[1] + a * e1[1] + b * e2[1], dz[2] + a * e1[2] + b * e2[2],
                               cfgs[ci].foot};
                     c.v[1] = {3.0, -2.0, 1.0, 1.0};
                     c.v[2] = {cfgs[ci].vis, 6.0, 1.0, 1.0};
-                    c.v[3] = {f, 0.0, 0.0, 0.0};
+                    c.v[3] = {h, 0.0, 0.0, 0.0};
                     in.push_back(c);
                 }
         }
@@ -2075,19 +2083,56 @@ TEST(GpuShaders, StarfieldLightIsIndependentOfTheDrawDistance)
         double s = 0.0, s2 = 0.0;
         for (const auto& o : out)
         {
-            s += 0.2126 * o.v[0][0] + 0.7152 * o.v[0][1] + 0.0722 * o.v[0][2];
-            s2 += o.v[0][3];
+            const double l = 0.2126 * o.v[0][0] + 0.7152 * o.v[0][1] + 0.0722 * o.v[0][2];
+            s += l;
+            s2 += std::max(o.v[0][3] - l * l / 256.0, 0.0);   // about the tile's mean: the glow is smooth
         }
         const double N = 256.0 * out.size();
         const double sig = cfgs[ci].foot;
         mean[ci] = s / N;
-        var[ci] = 4.0 * 3.14159265358979 * sig * sig * s2 / (N * N * f * f);
+        var[ci] = 4.0 * 3.14159265358979 * sig * sig * s2 / (N * N * h * h);
         std::printf("starfield patch %-18s mean luma %.6e +- %.2e (Poisson)\n", cfgs[ci].name, mean[ci], std::sqrt(var[ci]));
     }
-    for (int ci = 1; ci < 4; ++ci)
+    for (int ci = 0; ci < nc; ++ci)
     {
-        const double tol = 4.0 * std::sqrt(var[0] + var[ci]) + 1e-4 * mean[0];
-        EXPECT_NEAR(mean[ci], mean[0], tol) << cfgs[ci].name;
+        const int r = cfgs[ci].ref;
+        if (r < 0)
+            continue;
+        const double tol = 4.0 * std::sqrt(var[r] + var[ci]) + 1e-4 * mean[r];
+        EXPECT_NEAR(mean[ci], mean[r], tol) << cfgs[ci].name;
+    }
+}
+
+// ---- The far-lattice star weight (Starfield.hlsli SfLatticeWeight) ----
+// A lattice cell carries a star with probability `accept`, which depends on where the observer is.
+// The hard test u < accept switched stars on and off at full brightness as the camera moved;
+// the soft weight fades each star in over the top quarter of the accepted range. Its mean over
+// the hash values must stay accept (the expected light is unchanged): within the hash's own
+// quantisation, 2 / 65536. And a small change of accept must change a cell's weight only a
+// little: the ramp's slope bounds it by r / (0.21875 (1 + r)) for a relative change r (the old
+// test jumped by 1).
+TEST(GpuShaders, StarfieldLatticeAcceptIsSoft)
+{
+    REQUIRE_GPU();
+    const double accepts[] = {1e-3, 0.01, 0.1, 0.37, 0.5, 0.9, 0.999, 1.0};
+    const double r = 1e-3;
+    std::vector<In> in;
+    for (double a : accepts)
+    {
+        In c;
+        c.v[0] = {a, r, 0.0, 0.0};
+        in.push_back(c);
+    }
+    const auto out = GpuContext::Get().Run(TEST_LATTICEW, in, false);
+    for (size_t i = 0; i < in.size(); ++i)
+    {
+        const double a = accepts[i];
+        const auto& o = out[i].v[0];
+        EXPECT_NEAR(o[0], a, 2.0 / 65536.0) << "accept " << a;
+        EXPECT_NEAR(o[2], a, 2.0 / 65536.0) << "accept " << a << " (the old hard test)";
+        EXPECT_LT(o[1], r / (0.21875 * (1.0 + r)) + 1e-6) << "accept " << a;
+        std::printf("lattice weight accept %.3f: mean %.7f (hard test %.7f), largest change %.2e for +%.0e\n", a, o[0],
+                    o[2], o[1], r);
     }
 }
 

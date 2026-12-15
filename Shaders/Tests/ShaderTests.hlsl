@@ -280,6 +280,29 @@ void main(uint3 id : SV_DispatchThreadID)
         }
         o0 = double4((double3) s, (double) s2);
     }
+    else if (pushConsts.test == TEST_LATTICEW)
+    {
+        // in0 = (accept a, relative step r). Over the 65536 values u = i / 65536 the shader's
+        // hash takes: o0 = (mean weight at a, the largest change of one cell's weight from a to
+        // a (1 + r), the mean of the old hard test u < a, 0).
+        float a  = (float) in0.x;
+        float a1 = a * (1.0 + (float) in0.y);
+        float m = 0.0, hard = 0.0, jump = 0.0;
+        [loop] for (uint i0 = 0u; i0 < 256u; ++i0)      // summed in two levels: fp32 round-off
+        {
+            float mi = 0.0;
+            [loop] for (uint i1 = 0u; i1 < 256u; ++i1)
+            {
+                float u  = float(i0 * 256u + i1) / 65536.0;
+                float w0 = SfLatticeWeight(u, a);
+                mi   += w0;
+                hard += u < a ? 1.0 : 0.0;
+                jump  = max(jump, abs(SfLatticeWeight(u, a1) - w0));
+            }
+            m += mi;
+        }
+        o0 = double4((double) (m / 65536.0), (double) jump, (double) (hard / 65536.0), 0.0);
+    }
     else if (pushConsts.test == TEST_SKYABERR)
     {
         // in0 = (n' xyz, gamma), in1 = (beta-hat xyz, blend). o0 = (rest-frame direction, g)

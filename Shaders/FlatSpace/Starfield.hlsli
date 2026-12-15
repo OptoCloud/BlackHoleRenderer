@@ -157,6 +157,17 @@ float SfDustPatch(float3 x, uint seed)
     return 2.2 * p * p;
 }
 
+// Weight of a far-lattice cell whose hashed number is u (uniform in [0, 1)) when a cell carries a
+// star with probability `accept`. accept depends on where the observer is, so a hard u < accept
+// switched stars on and off at full brightness as the camera moved. Instead the star fades in
+// over the top quarter of the accepted range (a stable hashed alpha): saturate((accept - u) /
+// (0.25 accept)) has the mean 0.875 accept over u, so dividing by 0.875 keeps the expected light
+// equal to accept stars of full flux.
+float SfLatticeWeight(float u, float accept)
+{
+    return u < accept ? saturate((accept - u) / (0.25 * accept)) / 0.875 : 0.0;
+}
+
 // --- How a point of light at a sky offset from the evaluated direction lands in the image.
 //
 // The lens map near a pixel is linear: a sky offset D (radians, tangent to the direction)
@@ -418,7 +429,8 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
                                                         float((h >> 20) & 1023u)) / 1024.0) * latCell;
                 float ql = length(q);
                 if (abs(ql - 1.0) > 0.5 * latCell) continue;
-                if (float(h2 & 0xffffu) / 65536.0 >= accept) continue;
+                float  aw = SfLatticeWeight(float(h2 & 0xffffu) / 65536.0, accept);
+                if (aw <= 0.0) continue;
                 float3 dd = q / ql - dir;
                 if (dot(dd, dd) > lcull * lcull) continue;
 
@@ -440,7 +452,7 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
                 float  T  = gi ? kSfGiantT[k] : T0 * pow(L / Lk, 0.12);
                 float  R  = SfRadiusPc(L, T);
                 float  flux = 0.8 * 3.14159265 * (R / dist) * (R / dist);
-                sum += SfDiscRadiance(T) * ext[j] * (flux * SfStarWeight(KL, dd, 0.0) * resolved * params1.y);
+                sum += SfDiscRadiance(T) * ext[j] * (flux * SfStarWeight(KL, dd, 0.0) * aw * resolved * params1.y);
             }
         }
 

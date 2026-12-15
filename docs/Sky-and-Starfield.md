@@ -79,6 +79,11 @@ Every point of light is a star at a position in space:
   through the grid is skipped, which saves about a quarter of the starfield's GPU time per
   ray. Stars culled this way are still in the glow. The cut uses the unshifted brightness, so
   stars brightened by the camera's Doppler shift ahead are not drawn farther.
+- Past the reach, as many of the far stars as a fine direction lattice can hold are drawn as
+  points (each at a distance drawn from where they lie along the ray), the rest are glow. How
+  many a lattice cell carries depends on where the camera is, so a star there fades in and
+  out over a range of camera positions instead of switching on at full brightness; the
+  expected light is unchanged.
 - The density follows a model galaxy (exponential thin and thick disk, a bulge). The
   hole starts where the Sun is, 8.2 kpc from the centre and 20 pc above the plane, in the
   same galactic frame as the procedural sky.
