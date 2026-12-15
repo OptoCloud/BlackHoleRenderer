@@ -1,4 +1,5 @@
 #include "TileRenderer.h"
+#include "UnitCosts.h"
 #include "Renderer/BloomCommon.h"
 #include "Renderer/VkHelpers.h"
 
@@ -169,6 +170,7 @@ void TileRenderer::SeedUnitCosts(const double (&ms)[kCostClasses], int ssaa)
 {
     for (int c = 0; c < kCostClasses; ++c)
         m_costMs[c] = std::max(0.0, ms[c]);
+    MonotoneUnitCosts(m_costMs, kCostClasses);    // a stored glitch must not admit every unit in one frame
     m_costSsaa = ssaa;
 }
 
@@ -234,6 +236,7 @@ void TileRenderer::CollectTimestamps()
             else if (sample > cost) cost = 0.4 * cost + 0.6 * sample;
             else                    cost = 0.85 * cost + 0.15 * sample;
         }
+        MonotoneUnitCosts(m_costMs, kCostClasses);
         m_gpuMsTotal += totalMs;
         if (totalUnits > 0 && totalMs > 0.0)
         {
@@ -685,6 +688,7 @@ void TileRenderer::TraceUnits(VkCommandBuffer cmd, const CameraData& camData)
     // takes a single unit (that frame is the measurement).
     double cost[kCostClasses];
     for (int c = 0; c < kCostClasses; ++c) cost[c] = m_costMs[c];
+    MonotoneUnitCosts(cost, kCostClasses);
     if (cost[1] <= 0.0 && cost[0] > 0.0) cost[1] = cost[0] * 16.0;
     if (cost[2] <= 0.0 && cost[1] > 0.0) cost[2] = cost[1] * 8.0;
     if (cost[2] <= 0.0 && cost[0] > 0.0) cost[2] = cost[0] * 128.0;

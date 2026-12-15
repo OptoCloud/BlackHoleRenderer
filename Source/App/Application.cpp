@@ -1,5 +1,6 @@
 #include "Application.h"
 #include "Assets/ExrWriter.h"
+#include "BlackHole/UnitCosts.h"
 #include "Assets/MeshBvh.h"
 #include "Utils/Log.h"
 #include "Utils/Env.h"
@@ -2422,6 +2423,7 @@ void Application::SeedCalibration()
     const char* names[TileRenderer::kCostClasses] = {"far", "near", "ring"};
     for (int c = 0; c < TileRenderer::kCostClasses; ++c)
         ms[c] = it->value(names[c], 0.0);
+    MonotoneUnitCosts(ms, TileRenderer::kCostClasses);
     m_tile.SeedUnitCosts(ms, ssaa);
     LOG_INFO("Calibration: seeded '{}' (far {:.3f} near {:.3f} ring {:.3f} ms/unit)", key, ms[0], ms[1], ms[2]);
 }
@@ -2436,10 +2438,13 @@ void Application::SaveCalibration()
     nlohmann::json e = j.contains(key) && j[key].is_object() ? j[key] : nlohmann::json::object();
     const char* names[TileRenderer::kCostClasses] = {"far", "near", "ring"};
     bool any = false;
+    double costs[TileRenderer::kCostClasses];
+    for (int c = 0; c < TileRenderer::kCostClasses; ++c)
+        costs[c] = m_tile.GetUnitCostMs(c);
+    MonotoneUnitCosts(costs, TileRenderer::kCostClasses);     // never store a class cheaper than a nearer-to-sky one
     for (int c = 0; c < TileRenderer::kCostClasses; ++c)
     {
-        const double ms = m_tile.GetUnitCostMs(c);
-        if (ms > 0.0) { e[names[c]] = ms; any = true; }
+        if (costs[c] > 0.0) { e[names[c]] = costs[c]; any = true; }
     }
     if (!any)
         return;
