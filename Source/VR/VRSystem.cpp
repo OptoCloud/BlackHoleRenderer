@@ -1,4 +1,5 @@
 #include "VRSystem.h"
+#include "HiddenAreaMask.h"
 
 #include "Utils/Log.h"
 #include "Utils/Env.h"
@@ -285,6 +286,28 @@ void VRSystem::GetEyeTangents(int eye, double& left, double& right, double& bott
     right  = (eye == 0) ?  inner :  outer;
     bottom = -1.22;
     top    =  1.22;
+}
+
+std::vector<Vec2> VRSystem::GetHiddenAreaMesh(int eye) const
+{
+    std::vector<Vec2> tris;
+#if BHR_HAVE_OPENVR
+    if (m_backend == Backend::OpenVR)
+    {
+        const vr::HiddenAreaMesh_t mesh = vr::VRSystem()->GetHiddenAreaMesh(eye == 0 ? vr::Eye_Left : vr::Eye_Right,
+                                                                            vr::k_eHiddenAreaMesh_Standard);
+        if (mesh.pVertexData && mesh.unTriangleCount > 0)
+        {
+            tris.reserve(static_cast<size_t>(mesh.unTriangleCount) * 3);
+            for (uint32_t i = 0; i < mesh.unTriangleCount * 3; ++i)
+                tris.emplace_back(mesh.pVertexData[i].v[0], mesh.pVertexData[i].v[1]);
+        }
+        return tris;
+    }
+#endif
+    if (m_backend == Backend::Simulated && EnvFlag("BHR_VR_SIM_HIDDEN"))
+        tris = hmd::MakeSimHiddenAreaMesh(eye);
+    return tris;
 }
 
 void VRSystem::PollEvents()

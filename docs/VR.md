@@ -35,6 +35,11 @@ the simulated headset. VR cannot be combined with a headless job.
   it is copied 1:1 into the top-left of the eye image and SteamVR is given that rectangle
   as the texture bounds, so the compositor resamples the picture once (for its lens
   distortion) instead of twice.
+- Pixels the headset's lenses never show (SteamVR's hidden-area mesh) are drawn black and
+  never traced; the log reports the share per eye. `BHR_VR_HIDDEN_AREA=0` turns this off,
+  `=flip` mirrors the mesh vertically (the mesh is taken as v down from the top; flip it if
+  the black band shows up at the wrong edge). The simulated headset has no mesh unless
+  `BHR_VR_SIM_HIDDEN=1`, which gives it a stand-in (an ellipse and a nose cut-out).
 - The window mirrors both eyes side by side, or only the left one ("Mirror both eyes").
 - Render mode, quick render, screenshots (F12) and full screen are not available in VR.
 

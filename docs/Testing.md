@@ -40,6 +40,7 @@ Do not run the GPU suites while a long render is using the same GPU. They compet
 | `PostProcessCore`, `CpuPostProcessTest`, `LensBloom`, `LensDirt`, `LensFlareModel`, `LensFlareEmitters`, `ImageGhosts`, `CameraRealism`, `CameraStressTest`, `CameraGlitch`, `PhysicalGlitch`, `PostSettingsJson` | TestPostProcess.cpp | The CPU post-processing grade and its JSON | CPU |
 | `PostEffects` | TestPostEffects.cpp | The post effect system: drivers, responses, one-time events, the resolved grade | CPU |
 | `Vhs` | TestVhs.cpp | The VHS record and playback chain, measured on its output (bandwidths, noise, head switch, dropouts, determinism); `BHR_VHS_DIAG=1` prints the numbers | CPU |
+| `HiddenAreaMask` | TestHiddenAreaMask.cpp | The VR hidden-area rasteriser: exact pixel-centre counts for a triangle (both windings, flipped), coverage of the simulated mesh against its triangle area within the edge-pixel bound, the two eyes mirrored | CPU |
 | `SkyGen` | TestSkyGen.cpp | The procedural star catalog | CPU |
 | `MeshBvh` | TestMeshBvh.cpp | Mesh BVH segment queries against brute force | CPU |
 | `Timeline` | TestTimeline.cpp | Keys, interpolation, JSON round trip, telemetry | CPU |

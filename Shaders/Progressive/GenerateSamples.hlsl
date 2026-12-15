@@ -37,6 +37,8 @@ struct Push
     float weakFieldB;        // weak-field split: > 0 fixed threshold impact parameter (M),
                              // < 0 automatic (quarter-pixel accuracy, |value| the floor), 0 off
     float nearDensity;       // with the split: fraction of the INTEGRATED rays traced per frame
+    uint  maskWidth;         // hidden-area mask size (VR): 0 = no mask
+    uint  maskHeight;
 };
 
 [[vk::push_constant]] Push pc;
@@ -57,6 +59,23 @@ struct Push
 [[vk::binding(6, 0)]] TextureCube<float4>                                 SkyCubemap;
 [[vk::binding(7, 0)]] SamplerState                                        SkySampler;
 
+// Hidden-area mask (VR): one bit per pixel of the eye's full view, row-major, 32 pixels
+// per uint; a set bit is a pixel the headset's lenses never show. The traced frame may
+// be smaller than the mask (the governor scales it): a pixel maps by its position in the
+// image. Such a pixel is resolved black here and never traced.
+[[vk::binding(8, 0)]] StructuredBuffer<uint>                              g_HiddenMask;
+
+bool PixelHidden(uint2 px)
+{
+    if (pc.maskWidth == 0u)
+        return false;
+    // The mask pixel under this pixel's centre: floor((px + 0.5) * mask / frame).
+    uint mx = min(((2u * px.x + 1u) * pc.maskWidth) / (2u * pc.width), pc.maskWidth - 1u);
+    uint my = min(((2u * px.y + 1u) * pc.maskHeight) / (2u * pc.height), pc.maskHeight - 1u);
+    uint bit = my * pc.maskWidth + mx;
+    return (g_HiddenMask[bit >> 5] >> (bit & 31u) & 1u) != 0u;
+}
+
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
@@ -64,6 +83,13 @@ void main(uint3 id : SV_DispatchThreadID)
         return;
 
     uint2 px = id.xy;
+
+    if (PixelHidden(px))
+    {
+        g_AccumColor[px] = float4(0.0, 0.0, 0.0, 1.0);
+        g_SampleMap[px]  = 1u;          // resolved: Reconstruct copies it through
+        return;
+    }
 
     // Clear this frame's sample-mask bit.
     g_SampleMap[px] = 0;
@@ -95,8 +121,9 @@ void main(uint3 id : SV_DispatchThreadID)
     }
 
     // Full density with nothing shortcut: every pixel is sampled, so the list is just the pixels
-    // in order and needs no compaction (and no atomic).
-    if (density >= 1.0 && pc.weakFieldB == 0.0)
+    // in order and needs no compaction (and no atomic). Not with a mask: hidden pixels would
+    // leave holes in that list.
+    if (density >= 1.0 && pc.weakFieldB == 0.0 && pc.maskWidth == 0u)
     {
         uint direct = px.y * pc.width + px.x;
         if (direct < pc.maxSamples)

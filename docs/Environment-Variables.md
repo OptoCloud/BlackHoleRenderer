@@ -91,6 +91,8 @@ saved in `user/settings.json`. See [VR](VR.md) for what these mean.
 | `BHR_VR_LOG` | flag | Log governor stats every 2 s. |
 | `BHR_VR_SHOT` | frame number | Write `vr_left.exr` and `vr_right.exr` at that frame and exit. |
 | `BHR_VR_SIM_EYE` | 256..4096 | Simulated headset: square eyes of this size. |
+| `BHR_VR_HIDDEN_AREA` | flag or `flip` | Hidden-area mask (default on): pixels the lenses never show are drawn black and not traced. `0` off; `flip` mirrors the mesh vertically. |
+| `BHR_VR_SIM_HIDDEN` | flag | Simulated headset: give it a stand-in hidden-area mesh (an ellipse and a nose cut-out). |
 | `BHR_VR_PANEL_TEST` | flag | Draw the in-headset panel on the simulated headset too. |
 
 ## Tests

@@ -47,8 +47,10 @@ struct PushGenerate
     uint32_t maxSamples;
     float    weakFieldB;
     float    nearDensity;
+    uint32_t maskWidth;     // hidden-area mask (0 = none)
+    uint32_t maskHeight;
 };
-static_assert(sizeof(PushGenerate) == 32, "PushGenerate must match the shader's push block");
+static_assert(sizeof(PushGenerate) == 40, "PushGenerate must match the shader's push block");
 
 struct PushFixup
 {
@@ -98,6 +100,8 @@ void SparseRenderer::Init(const InitInfo& info)
                        VMA_MEMORY_USAGE_CPU_TO_GPU);
 
     CreateTargets(info);
+    // The hidden-area mask buffer is always bound; without a mask it is one zero word.
+    CreateHiddenMaskBuffer(nullptr, 0, 0);
 
     m_singlePrecision = info.singlePrecision;
     m_pipelineCache   = info.pipelineCache;
@@ -132,6 +136,7 @@ void SparseRenderer::Shutdown(VkDevice device, VmaAllocator allocator)
 
     DestroyTargets(device, allocator);
 
+    m_hiddenMaskBuf.Destroy(allocator);
     m_cameraUBO.Destroy(allocator);
 }
 
@@ -270,6 +275,8 @@ void SparseRenderer::WriteDescriptors(VkDevice device, const InitInfo& info)
     writes[n++] = MakeImageWrite (m_genDS, 5, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,  &accumInfo);
     writes[n++] = MakeImageWrite (m_genDS, 6, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,  &skyImageInfo);
     writes[n++] = MakeImageWrite (m_genDS, 7, VK_DESCRIPTOR_TYPE_SAMPLER,        &skySamplerInfo);
+    VkDescriptorBufferInfo maskInfo{m_hiddenMaskBuf.GetBuffer(), 0, VK_WHOLE_SIZE};
+    writes[n++] = MakeBufferWrite(m_genDS, 8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, &maskInfo);
 
     // Fixup set
     writes[n++] = MakeBufferWrite(m_fixDS, 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, &sampleCountInfo);
@@ -291,6 +298,39 @@ void SparseRenderer::WriteDescriptors(VkDevice device, const InitInfo& info)
     writes[n++] = MakeImageWrite (m_recDS, 2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, &outputInfo);
 
     vkUpdateDescriptorSets(device, n, writes.data(), 0, nullptr);
+}
+
+// --------------------------------------------------------------------------
+// Hidden-area mask
+// --------------------------------------------------------------------------
+void SparseRenderer::CreateHiddenMaskBuffer(const uint8_t* mask, uint32_t width, uint32_t height)
+{
+    const bool on = mask != nullptr && width > 0 && height > 0;
+    const size_t words = on ? (static_cast<size_t>(width) * height + 31) / 32 : 1;
+    m_hiddenMaskBuf.Create(m_allocator, words * sizeof(uint32_t), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                           VMA_MEMORY_USAGE_CPU_TO_GPU);
+    std::vector<uint32_t> bits(words, 0u);
+    if (on)
+        for (size_t i = 0; i < static_cast<size_t>(width) * height; ++i)
+            if (mask[i])
+                bits[i >> 5] |= 1u << (i & 31u);
+    void* dst = m_hiddenMaskBuf.Map(m_allocator);
+    std::memcpy(dst, bits.data(), words * sizeof(uint32_t));
+    m_hiddenMaskBuf.Flush(m_allocator);
+    m_hiddenMaskBuf.Unmap(m_allocator);
+    m_hiddenMaskW = on ? width : 0u;
+    m_hiddenMaskH = on ? height : 0u;
+}
+
+void SparseRenderer::SetHiddenAreaMask(const uint8_t* mask, uint32_t width, uint32_t height)
+{
+    // The old buffer may still be read by a frame in flight; this is a setup-time call.
+    vkDeviceWaitIdle(m_device);
+    m_hiddenMaskBuf.Destroy(m_allocator);
+    CreateHiddenMaskBuffer(mask, width, height);
+    VkDescriptorBufferInfo maskInfo{m_hiddenMaskBuf.GetBuffer(), 0, VK_WHOLE_SIZE};
+    const VkWriteDescriptorSet w = MakeBufferWrite(m_genDS, 8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, &maskInfo);
+    vkUpdateDescriptorSets(m_device, 1, &w, 0, nullptr);
 }
 
 // --------------------------------------------------------------------------
@@ -471,6 +511,8 @@ void SparseRenderer::RenderBegin(VkCommandBuffer cmd, const CameraData& camData,
     pg.weakFieldB   = m_weakFieldB;
     // Automatic split (desktop): the integrated rays keep the progressive density ramp.
     pg.nearDensity  = m_weakFieldB < 0.0f ? m_density : m_nearDensity;
+    pg.maskWidth    = m_hiddenMaskW;
+    pg.maskHeight   = m_hiddenMaskH;
     m_generate.Push(cmd, pg);
     vkCmdDispatch(cmd, (w + 7) / 8, (h + 7) / 8, 1);
 

@@ -9,11 +9,13 @@
 #include "Renderer/VkHelpers.h"
 #include "Assets/ExrWriter.h"
 #include "Utils/Log.h"
+#include "VR/HiddenAreaMask.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 #define GLFW_INCLUDE_VULKAN
@@ -104,6 +106,30 @@ void Application::InitVR()
         m_vrSparse[eye].Init(MakeVREyeInfo(eye));
         m_vrDisplay[eye].Create(device, &m_renderer.GetPipelineCache());
         m_vrDisplay[eye].Bind(device, allocator, m_renderer.GetDescriptorAllocator(), m_vrEyeHdr[eye].GetView(), m_vrEyeExtent);
+    }
+
+    // Hidden-area mask: the pixels the lenses never show are drawn black and never traced.
+    // BHR_VR_HIDDEN_AREA=0 turns it off; =flip mirrors the mesh vertically, in case a
+    // runtime's v points up (VR/HiddenAreaMask.h assumes v down, from the top).
+    {
+        const char* env   = EnvString("BHR_VR_HIDDEN_AREA");
+        const bool  flipV = env && std::strcmp(env, "flip") == 0;
+        bool        on    = true;
+        if (!flipV)
+            EnvFlag("BHR_VR_HIDDEN_AREA", on);
+        for (int eye = 0; eye < 2 && on; ++eye)
+        {
+            const std::vector<Vec2> mesh = m_vr.GetHiddenAreaMesh(eye);
+            if (mesh.empty())
+                continue;
+            const std::vector<uint8_t> mask =
+                hmd::RasterizeHiddenArea(mesh, m_vrEyeExtent.width, m_vrEyeExtent.height, flipV);
+            const size_t hidden = static_cast<size_t>(std::count(mask.begin(), mask.end(), uint8_t{1}));
+            m_vrSparse[eye].SetHiddenAreaMask(mask.data(), m_vrEyeExtent.width, m_vrEyeExtent.height);
+            LOG_INFO("VR: {} eye hidden-area mask, {} triangles, {:.1f}% of the pixels never traced{}",
+                     eye == 0 ? "left" : "right", mesh.size() / 3,
+                     100.0 * static_cast<double>(hidden) / static_cast<double>(mask.size()), flipV ? " (flipped)" : "");
+        }
     }
 
     {

@@ -135,6 +135,13 @@ public:
     /// Rays that run out are drawn black, so too low a cap fattens the shadow edge.
     void SetPreviewSteps(uint32_t steps) { m_previewSteps = steps; }
 
+    /// Hidden-area mask (VR): `mask` is width x height bytes, row-major, nonzero where the
+    /// headset's lenses never show the pixel (VR/HiddenAreaMask.h). It covers the full view
+    /// at any active extent. Those pixels are written black and never traced. nullptr
+    /// removes it. Setup-time call: it waits for the device to go idle.
+    void SetHiddenAreaMask(const uint8_t* mask, uint32_t width, uint32_t height);
+    [[nodiscard]] bool HasHiddenAreaMask() const { return m_hiddenMaskW != 0; }
+
     /// Force a full reset of the accumulation state.
     void Invalidate() { m_needsReset = true; }
     /// True while an Invalidate() has not been picked up by a Render() yet.
@@ -149,6 +156,7 @@ private:
     void DestroyPipelines(VkDevice device);
 
     void WriteDescriptors(VkDevice device, const InitInfo& info);
+    void CreateHiddenMaskBuffer(const uint8_t* mask, uint32_t width, uint32_t height);
 
     // Spatial-fill reconstruct dispatch (preview). Assumes accumColor/sampleMap GENERAL-readable,
     // output GENERAL-writable.
@@ -176,6 +184,9 @@ private:
     // --- Compact dispatch buffers ---
     Buffer m_sampleListBuf;     // uint[width*height]
     Buffer m_sampleCountBuf;    // uint[4]: count, indirectX, indirectY, indirectZ
+    Buffer m_hiddenMaskBuf;     // 1 bit per mask pixel (one zero word without a mask)
+    uint32_t m_hiddenMaskW = 0; // 0 = no mask
+    uint32_t m_hiddenMaskH = 0;
 
     // --- Compute passes + their descriptor sets ---
     ComputePass     m_generate;      // set 0 (ssbos + sampleMap)

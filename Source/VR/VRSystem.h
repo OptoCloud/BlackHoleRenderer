@@ -69,6 +69,12 @@ public:
     [[nodiscard]] DMat4 GetEyeToHead(int eye) const;
     void GetEyeTangents(int eye, double& left, double& right, double& bottom, double& top) const;
 
+    // The eye's hidden-area mesh (pixels the lenses never show): a triangle list in texture
+    // coordinates, u right, v down, [0, 1] (VR/HiddenAreaMask.h). Empty when the headset has
+    // none. The simulated headset has none unless BHR_VR_SIM_HIDDEN=1, which gives it a
+    // stand-in (an ellipse and a nose cut-out) to exercise the path.
+    [[nodiscard]] std::vector<Vec2> GetHiddenAreaMesh(int eye) const;
+
     // Pump runtime events. Sets QuitRequested() when SteamVR asks the app to exit.
     void PollEvents();
     [[nodiscard]] bool QuitRequested() const { return m_quit; }
