@@ -510,11 +510,10 @@ void SparseRenderer::RenderTrace(VkCommandBuffer cmd)
     }
     const ComputePass& transport = useF64 ? m_transportF64 : m_transport;
     transport.Bind(cmd, trSets, 3);
-    // 16-frame Halton(2,3) jitter in [-0.5, +0.5)
-    uint32_t jitterIdx = m_frameIndex % 16u;
-    float jx = Halton(jitterIdx, 2u) - 0.5f;
-    float jy = Halton(jitterIdx, 3u) - 0.5f;
-    PushTransport pt{ w, h, maxSamples, 0u, jx, jy, 0u, m_previewSteps, m_frameIndex, 0u };
+    // No jitter: the preview keeps no history to average it, so a per-frame sub-pixel offset
+    // only made every edge and lensed star shimmer (and the settled picture froze on a random
+    // phase). Rays go through the pixel centre, like the weak-field pixels.
+    PushTransport pt{ w, h, maxSamples, 0u, 0.0f, 0.0f, 0u, m_previewSteps, m_frameIndex, 0u };
     transport.Push(cmd, pt);
     vkCmdDispatchIndirect(cmd, m_sampleCountBuf.GetBuffer(),
                           sizeof(uint32_t) /* skip count, point at indirect args */);

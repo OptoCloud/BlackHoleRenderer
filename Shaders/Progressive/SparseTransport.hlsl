@@ -125,19 +125,7 @@ void main(uint3 tid : SV_DispatchThreadID)
     }
     else if (gr.outcome == KS_ESCAPED)
     {
-        // The rays are jittered a sub-pixel amount each frame (anti-aliasing by accumulation).
-        // The physical starfield is points about a quarter of a pixel wide: sampled at a
-        // different offset every frame their brightness swings several-fold, so they blink
-        // wherever the preview traces (inside the influence radius) and are steady outside it
-        // (pixel-centre rays). Undo the jitter in the star lookup: the exit direction is moved
-        // by the amount the jitter moved the camera ray, so the stars are sampled at the pixel
-        // centre like the rest of the sky. Exact where the lensing is weak, close elsewhere.
         float3 skyDir = (float3) gr.escapeDir;
-        if (bh.starfield0.w > 0.5)
-        {
-            float3 centreDir = ReconstructWorldRayF(float2(px) + 0.5, res, camera.invViewProj);
-            skyDir = normalize(skyDir + (centreDir - rayDir));
-        }
         color = SampleSkyShiftedKS(SkyCubemap, SkySampler, skyDir, skyRad, skyLod, bh, (float) P0.x);
     }
     else if (gr.outcome == KS_ABSORBED || gr.outcome == KS_VOLUME)
