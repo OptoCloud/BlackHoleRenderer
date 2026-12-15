@@ -51,6 +51,7 @@ main menu replaces the scene, so for scripted runs combine them with `--no-start
 | Variable | Value | Default | Effect |
 |---|---|---|---|
 | `BHR_SKYEV` | -40..10 | -22 | Night-sky exposure in EV. |
+| `BHR_WINDOWED` | `1` | off | Interactive sessions start in borderless full screen; this starts windowed instead (F11 toggles either way). |
 | `BHR_NO_NEAR_STARS` | `1` | off | Turns off the generated stars within 30 pc of the camera; only the hashed starfield is drawn. |
 | `BHR_NEAR_DEBUG` | `1` | off | Logs one line about the generated near stars (camera position, count, nearest star). |
 | `BHR_DISKTEMP` | 100..1e9 K | 4700 | Disk peak temperature. |

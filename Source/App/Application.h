@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Renderer/BootProgress.h"
 #include "Platform/Window.h"
 #include "Platform/Timer.h"
 #include "Renderer/Renderer.h"
@@ -243,6 +244,7 @@ private:
     void DrawKeybindsEditor();      // the editor, and bookkeeping for a press it took
     void ToggleFullscreen();        // borderless full screen on the window's monitor, and back
     bool m_fullscreen = false;
+    bool m_startOnTop = false;      // top-most while starting up, so the window is not left behind the launcher
     int  m_windowedRect[4] = {100, 100, 1920, 1080};   // x, y, w, h to return to
     float m_rollRate = 60.0f;       // free-fly roll, degrees per second
 
@@ -260,6 +262,7 @@ private:
     bool        m_nearStarsOn = true;   // BHR_NO_NEAR_STARS=1 turns the generated near stars off
     NearStarStream m_nearStars;     // generated stars around the camera, for the starfield shaders
     void SyncNav();                 // nav follows the camera when something else moved it
+    void DrawBootFrame(const boot::Step& step);   // start-up shader-build progress
     void FlyToStar(const universe::NearStarInfo& star);   // stop beside a generated star, facing it
     void DrawNearestStars();        // the TAB panel's list of the nearest stars
     void UpdateUniverseNav();       // per frame: sync, and hand the starfield its observer

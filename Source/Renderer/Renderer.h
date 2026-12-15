@@ -35,6 +35,9 @@ struct RendererInitOptions
     // Render size, when it should differ from the window (offscreen render).
     // {0, 0} = the render follows the window size.
     VkExtent2D                renderExtent{0, 0};
+    // Called once the swapchain and frame resources exist, before the first pipeline is built:
+    // the start-up progress screen can present from here on.
+    std::function<void()>     onReadyToPresent;
 };
 
 class Renderer
@@ -76,6 +79,9 @@ public:
 
     // Block until everything submitted to the graphics queue has finished.
     void WaitQueueIdle();
+    // Presents a CPU-drawn RGBA image (R,G,B,A bytes) as one frame, before any pipeline exists.
+    // The image is drawn at the swapchain size by `draw`. Returns false if no frame could start.
+    bool PresentCpuFrame(const std::function<void(std::vector<uint32_t>&, uint32_t, uint32_t)>& draw);
     void EndFrame();
 
     // Compute-only frame: same frame slot / fence / command buffer as

@@ -1,6 +1,8 @@
 #include "Application.h"
 #include "Assets/ExrWriter.h"
 #include "BlackHole/UnitCosts.h"
+#include "Renderer/BootProgress.h"
+#include "Renderer/BootScreen.h"
 #include "Assets/MeshBvh.h"
 #include "Utils/Log.h"
 #include "Utils/Env.h"
@@ -62,6 +64,9 @@ void Application::Run()
 
 void Application::Init()
 {
+    // Start-up pipeline builds are reported to the progress frame (a cold start only: shader
+    // files newer than the saved pipeline cache). Begin before the renderer builds its own.
+    boot::Begin("pipeline_cache.bin", "Shaders");
     // VR has to come up BEFORE Vulkan: the SteamVR compositor dictates instance
     // and device extensions. BHR_VR=1 (SteamVR) / BHR_VR=sim (simulated headset)
     // do the same as the --vr / --vr-sim switches.
@@ -100,6 +105,24 @@ void Application::Init()
         }
     }
 
+    // Interactive sessions start in borderless full screen, BEFORE the renderer is built, so the
+    // start-up screen is already full screen (F11 leaves it; BHR_WINDOWED=1 skips it).
+    if (!Scripted() && !m_vr.IsActive() && !EnvFlag("BHR_WINDOWED"))
+        ToggleFullscreen();
+    // A window started by another program (a terminal, a script) is denied the foreground and
+    // opens behind it. Stay on top while starting up, and take focus; cleared when Init is done.
+    if (!Scripted() && !m_vr.IsActive())
+    {
+        glfwSetWindowAttrib(m_window.GetHandle(), GLFW_FLOATING, GLFW_TRUE);
+        glfwFocusWindow(m_window.GetHandle());
+        m_startOnTop = true;
+    }
+
+    // The start-up screen can draw as soon as the swapchain exists, before the first pipeline.
+    if (!Scripted() && !m_vr.IsActive())
+        rendererOptions.onReadyToPresent = [this] {
+            boot::SetCallback([this](const boot::Step& step) { DrawBootFrame(step); });
+        };
     m_renderer.Init(m_window, m_sky, rendererOptions);
     m_imgui.Init(m_window.GetHandle(), m_renderer);
 
@@ -129,6 +152,12 @@ void Application::Init()
     m_postSettings.gamma = 1.0f;
     InitSparseRenderer();
     InitTileRenderer();
+    boot::End();
+    if (m_startOnTop)
+    {
+        glfwSetWindowAttrib(m_window.GetHandle(), GLFW_FLOATING, GLFW_FALSE);   // keep the focus, drop the top-most
+        m_startOnTop = false;
+    }
     if (m_vr.IsActive())
         InitVR();
     InitLivePost();
@@ -227,6 +256,26 @@ void Application::Init()
     }
 
     LOG_INFO("Application initialized");
+}
+
+// One frame of the start-up progress screen, drawn between pipeline builds on a cold start.
+// It is a console-style panel drawn on the CPU (BootScreen), not ImGui: nothing here needs a
+// pipeline, so it works while the driver is still compiling them.
+void Application::DrawBootFrame(const boot::Step& step)
+{
+    static boot::ScreenState state;
+    glfwPollEvents();                          // keep the window answering while the driver compiles
+    state.lines.push_back(std::filesystem::path(step.what).stem().string());
+    state.done     = step.done;
+    state.expected = std::max(step.expected, 1);
+    state.before   = step.before;
+    state.share    = step.share;
+    const bool shown = m_renderer.PresentCpuFrame([](std::vector<uint32_t>& px, uint32_t w, uint32_t h) {
+        boot::DrawScreen(px, w, h, state);
+    });
+    static int calls = 0;
+    if (calls++ < 2)
+        LOG_INFO("Boot frame {}: {} ({} / {}, {})", calls, shown ? "presented" : "no frame", step.done, step.expected, step.what);
 }
 
 void Application::InitSparseRenderer()

@@ -63,6 +63,8 @@ void Renderer::Init(Window& window, SkyRenderer& sky, const InitOptions& options
     m_descriptorAllocator.Init(m_device.GetDevice(), 32);
     m_pipelineCache.Init(m_device.GetDevice(), "pipeline_cache.bin");
     m_timestamps.Init(m_device.GetDevice(), m_device.GetPhysicalDevice());
+    if (options.onReadyToPresent)
+        options.onReadyToPresent();
 
     sky.Init(m_device.GetDevice(), m_allocator, m_device.GetGraphicsQueue(), m_device.GetGraphicsQueueFamily());
     InitSkyPipeline(sky);
@@ -349,6 +351,45 @@ void Renderer::BlitImagesToSwapchain(const std::vector<SwapchainBlit>& blits)
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
 }
 
+bool Renderer::PresentCpuFrame(const std::function<void(std::vector<uint32_t>&, uint32_t, uint32_t)>& draw)
+{
+    if (!BeginFrame())
+        return false;
+    const VkExtent2D ext = m_swapchain.GetExtent();
+    std::vector<uint32_t> px;
+    draw(px, ext.width, ext.height);
+    // The swapchain may be BGRA: swap red and blue so the bytes match.
+    const VkFormat fmt = m_swapchain.GetFormat();
+    if (fmt == VK_FORMAT_B8G8R8A8_SRGB || fmt == VK_FORMAT_B8G8R8A8_UNORM)
+        for (uint32_t& p : px)
+            p = (p & 0xFF00FF00u) | ((p & 0xFFu) << 16) | ((p >> 16) & 0xFFu);
+
+    Buffer staging;
+    const VkDeviceSize bytes = static_cast<VkDeviceSize>(px.size()) * sizeof(uint32_t);
+    staging.Create(m_allocator, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VMA_MEMORY_USAGE_CPU_TO_GPU);
+    void* mapped = staging.Map(m_allocator);
+    std::memcpy(mapped, px.data(), static_cast<size_t>(bytes));
+    staging.Unmap(m_allocator);
+    staging.Flush(m_allocator);
+
+    auto cmd = GetCurrentCmd();
+    auto swapImage = m_swapchain.GetImage(m_imageIndex);
+    TransitionImage(cmd, swapImage, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    VkBufferImageCopy region{};
+    region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    region.imageSubresource.layerCount = 1;
+    region.imageExtent = {ext.width, ext.height, 1};
+    vkCmdCopyBufferToImage(cmd, staging.GetBuffer(), swapImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    TransitionImage(cmd, swapImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    EndFrame();
+    WaitQueueIdle();
+    staging.Destroy(m_allocator);
+    return true;
+}
+
 void Renderer::WaitQueueIdle()
 {
     vkQueueWaitIdle(m_device.GetGraphicsQueue());
@@ -609,6 +650,10 @@ bool Renderer::SetRenderExtent(VkExtent2D extent)
 
 void Renderer::RecreateStorageImage()
 {
+    // Before the sky pipeline exists (the start-up screen presents earlier) there is no storage
+    // image to replace; InitSkyPipeline creates it at the then-current size.
+    if (m_skyDS0 == VK_NULL_HANDLE)
+        return;
     auto device = m_device.GetDevice();
     auto extent = GetRenderExtent();
 

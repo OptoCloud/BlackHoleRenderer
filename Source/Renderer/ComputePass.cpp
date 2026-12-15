@@ -1,4 +1,5 @@
 #include "ComputePass.h"
+#include "BootProgress.h"
 
 #include "Renderer/PipelineCache.h"
 #include "Renderer/SpirvReflect.h"
@@ -74,6 +75,7 @@ void ComputePass::Create(VkDevice device, PipelineCache* cache, const char* spvP
     layout     = CreatePipelineLayout(device, shader.reflected, layouts);
     ownsLayout = true;
     pushBytes  = PushBytes(shader.reflected);
+    boot::Notify(spvPath);
     pipeline   = MakePipeline(device, cache, shader.module, layout);
     vkDestroyShaderModule(device, shader.module, nullptr);
 
@@ -97,6 +99,7 @@ void ComputePass::CreateSharingLayout(VkDevice device, PipelineCache* cache, con
     layout     = layoutOf.layout;
     ownsLayout = false;
     pushBytes  = layoutOf.pushBytes;   // the shared layout's range is what the pipeline gets
+    boot::Notify(spvPath);
     pipeline   = MakePipeline(device, cache, shader.module, layout);
     vkDestroyShaderModule(device, shader.module, nullptr);
     setLayouts.clear();

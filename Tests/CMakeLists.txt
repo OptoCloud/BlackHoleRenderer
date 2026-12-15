@@ -32,6 +32,8 @@ add_executable(BlackHoleTests
     TestThreadPool.cpp
     # SPIRV-Reflect over the compiled shaders (Renderer/SpirvReflect): CPU only, no device.
     TestShaderReflection.cpp
+    TestBootProgress.cpp
+    TestBootScreen.cpp
     # GPU harness: dispatches Shaders/Tests/ShaderTests.hlsl (the shipped HLSL) on Vulkan.
     TestGpuShaders.cpp
     # GPU post chain vs the CPU post backend (drift), and its 720p cost.
