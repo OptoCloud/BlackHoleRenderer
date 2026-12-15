@@ -1905,7 +1905,7 @@ void Application::DrawUI()
                 if (ImGui::Button("Stop ship")) StopShip();
                 ImGui::SameLine();
                 {
-                    char sp[64];
+                    char sp[96];   // a 48-char number plus " c (gamma ...)" or a unit
                     const units::Value vs = HudSpeed(FlightSpeed());
                     const double eps = m_flight.SpeedDeficit(m_camera, m_blackHole.Params());
                     if (std::strcmp(vs.unit, "c") == 0 && eps < 0.1)
@@ -1929,7 +1929,7 @@ void Application::DrawUI()
                                       "physical units follow from the hole's mass (Companion star page). Auto keeps M\n"
                                       "within 1000 M of the hole, then km, AU, light-years, parsecs.");
                 ImGui::Combo("Speed units", &m_speedUnit, units::SpeedNames(), static_cast<int>(units::Speed::Count));
-                ImGui::SetItemTooltip("HUD speeds. Auto: c from 1 % of light speed, else km/s, else m/s.");
+                ImGui::SetItemTooltip("HUD speeds. Auto: c from 1 %% of light speed, else km/s, else m/s.");
             }
             EndPanelGroup();
         }
