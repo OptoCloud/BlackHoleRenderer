@@ -30,6 +30,7 @@ main menu replaces the scene, so for scripted runs combine them with `--no-start
 | `BHR_NOSTARTUP` | flag | Skip the main menu and start in the view (same as `--no-startup`). |
 | `BHR_UI` | `startup`, `fly` or `menu` | Force the GUI state at launch: the main menu, the view, or the view with the Adjustments panel open. |
 | `BHR_VR` | `1` or `sim` | Start in VR, or with the simulated headset (same as `--vr` / `--vr-sim`). See [VR](VR.md). |
+| `BHR_SHOW_WINDOW` | flag | Headless jobs and `BHR_SHOT` runs show their window (preview and progress) instead of running hidden without taking the focus (same as `--show-window`). |
 
 ## Scene and camera
 
@@ -63,7 +64,7 @@ main menu replaces the scene, so for scripted runs combine them with `--no-start
 
 | Variable | Value | Effect |
 |---|---|---|
-| `BHR_SHOT` | frame number | Run without a person, wait for the full render from that frame on, write `auto_shot.exr` and exit. |
+| `BHR_SHOT` | frame number | Run without a person, wait for the full render from that frame on, write `auto_shot.exr` and exit. The window stays hidden unless `BHR_SHOW_WINDOW=1`. |
 | `BHR_SHOT_RAW` | flag | With `BHR_SHOT`: also write `auto_shot_raw.exr` with all layers and metadata. |
 | `BHR_SHOT_PREVIEW` | flag | With `BHR_SHOT`: capture the progressive preview instead. |
 | `BHR_TRACE_MAX_UNITS` | 0..65536 | Cap the full render's trace units per frame; below 1 means no cap. |

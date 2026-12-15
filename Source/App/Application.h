@@ -36,7 +36,9 @@ namespace bhr {
 class Application
 {
 public:
-    Application();
+    // hiddenWindow: create the window hidden and unfocused and never show it (headless jobs
+    // and BHR_SHOT runs without --show-window). Jobs then trace without presenting.
+    explicit Application(bool hiddenWindow = false);
     ~Application();
 
     void Run();

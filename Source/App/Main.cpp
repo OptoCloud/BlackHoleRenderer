@@ -1,4 +1,5 @@
 #include "Application.h"
+#include "Utils/Env.h"
 #include "Utils/Log.h"
 
 #include <algorithm>
@@ -19,8 +20,10 @@
 //   --no-startup          skip the main menu (also BHR_NOSTARTUP=1)
 //   --version             print the version and exit
 //
-// Headless render: the window shows only a progress overlay, input is
-// ignored, and the app exits when the job is done (exit code 0 ok, 2 failed).
+// Headless render: no window is shown and the focus is left alone (the window exists
+// hidden, for Vulkan); input is ignored, and the app exits when the job is done (exit
+// code 0 ok, 2 failed). The BHR_SHOT auto-capture runs hidden the same way.
+//   --show-window                   show the old progress window instead (also BHR_SHOW_WINDOW=1)
 //   --render-still <out.exr>        trace one final image of the startup view
 //   --render-sequence <timeline>    render every frame of a timeline JSON
 //   --out <dir>                     sequence output folder (default "frames")
@@ -39,7 +42,8 @@ void PrintUsage()
         "BlackHoleRenderer [--vr | --vr-sim] [--no-startup]\n"
         "BlackHoleRenderer --render-still out.exr [--timeline t.json --time s] [options]\n"
         "BlackHoleRenderer --render-sequence t.json --out dir [--name prefix] [options]\n"
-        "options: --size WxH  --duty 0.05..1  --budget ms  --draft\n");
+        "options: --size WxH  --duty 0.05..1  --budget ms  --draft  --show-window\n"
+        "(headless renders run without a window unless --show-window or BHR_SHOW_WINDOW=1)\n");
 }
 } // namespace
 
@@ -52,6 +56,7 @@ int main(int argc, char** argv)
         bhr::Application::HeadlessRequest headless;
         int vr = 0; // 1 SteamVR, 2 simulated
         bool noStartup = false;
+        bool showWindow = false;
         std::string sizeArg;
         bool badArgs = false;
         auto next = [&](int& i) -> const char* {
@@ -74,6 +79,7 @@ int main(int argc, char** argv)
             else if (std::strcmp(a, "--duty") == 0)            headless.duty = std::atof(next(i));
             else if (std::strcmp(a, "--budget") == 0)          headless.budgetMs = std::atof(next(i));
             else if (std::strcmp(a, "--draft") == 0)           headless.draft = true;
+            else if (std::strcmp(a, "--show-window") == 0)     showWindow = true;
             else if (std::strcmp(a, "--version") == 0)         { std::printf("BlackHoleRenderer %s\n", BHR_VERSION); return 0; }
             else if (std::strcmp(a, "--help") == 0 || std::strcmp(a, "-h") == 0) { PrintUsage(); return 0; }
             else { LOG_ERROR("Unknown argument: {}", a); badArgs = true; }
@@ -121,7 +127,12 @@ int main(int argc, char** argv)
             bool again = false;
             int exitCode = 0;
             {
-                bhr::Application app;
+                // Headless jobs and the BHR_SHOT auto-capture run with a hidden window unless a
+                // visible one is asked for. Interactive and VR runs always show it.
+                const bool scripted = headless.kind != bhr::Application::HeadlessRequest::Kind::None
+                                   || bhr::EnvString("BHR_SHOT") != nullptr;
+                const bool hidden = scripted && vr == 0 && !showWindow && !bhr::EnvFlag("BHR_SHOW_WINDOW");
+                bhr::Application app(hidden);
                 if (vr == 1) app.RequestVR(bhr::Application::VRRequest::SteamVR);
                 if (vr == 2) app.RequestVR(bhr::Application::VRRequest::Simulated);
                 if (noStartup) app.SkipStartup();

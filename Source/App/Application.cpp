@@ -34,9 +34,10 @@
 
 namespace bhr {
 
-Application::Application()
-    : m_window([] {
+Application::Application(bool hiddenWindow)
+    : m_window([hiddenWindow] {
         WindowCreateInfo info{1920, 1080, "BlackHole Renderer", true};
+        info.visible = !hiddenWindow;
         double wh[2];
         if (EnvNumbers("BHR_SIZE", wh, 2) == 2)
         {
@@ -1086,7 +1087,9 @@ void Application::MainLoop()
         {
             int fbw = 0, fbh = 0;
             glfwGetFramebufferSize(m_window.GetHandle(), &fbw, &fbh);
-            if (fbw == 0 || fbh == 0)
+            // A hidden window (headless job without --show-window) is treated like a minimised
+            // one while a job runs: trace and write without presenting anything.
+            if (fbw == 0 || fbh == 0 || (m_window.IsHidden() && JobActive()))
             {
                 // A background job keeps tracing without presenting.
                 if (JobActive())

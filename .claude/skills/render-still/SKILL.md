@@ -26,7 +26,8 @@ BlackHoleRenderer --render-sequence shot.json --out frames --name frame
 - Sequence frames are `<out>/<name>_NNNNN.exr`; frames that already exist are skipped, so a
   rerun resumes.
 - Exit code: 0 done, 2 failed (bad arguments, timeline load failure, failed job), 1 fatal
-  exception. The window shows only a progress overlay and closes when done.
+  exception. No window is shown and the focus is not taken (the job runs hidden);
+  `--show-window` (or `BHR_SHOW_WINDOW=1`) shows the progress window instead.
 - `calibration.json` beside the exe caches the scheduler's ms per trace unit; delete it to
   re-measure. `BHR_TRACE_MAX_UNITS=1` reproduces the old one-batch-per-frame schedule.
 

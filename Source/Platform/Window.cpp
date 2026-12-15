@@ -78,13 +78,17 @@ struct WindowModalHook
 #endif
 
 Window::Window(const WindowCreateInfo& info)
-    : m_width(info.width), m_height(info.height)
+    : m_width(info.width), m_height(info.height), m_hidden(!info.visible)
 {
     if (!glfwInit())
         throw std::runtime_error("Failed to initialize GLFW");
 
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+    // Hidden: never mapped, never focused, so a headless job neither pops up nor steals focus.
+    glfwWindowHint(GLFW_VISIBLE, info.visible ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_FOCUSED, info.visible ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_FOCUS_ON_SHOW, info.visible ? GLFW_TRUE : GLFW_FALSE);
 
     m_window = glfwCreateWindow(
         static_cast<int>(m_width),
@@ -105,7 +109,7 @@ Window::Window(const WindowCreateInfo& info)
     WindowModalHook::Install(this);
 #endif
 
-    LOG_INFO("Window created: {}x{}", m_width, m_height);
+    LOG_INFO("Window created: {}x{}{}", m_width, m_height, m_hidden ? " (hidden)" : "");
 }
 
 Window::~Window()

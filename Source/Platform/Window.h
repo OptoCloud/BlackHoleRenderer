@@ -14,6 +14,9 @@ struct WindowCreateInfo
     uint32_t    height = 1080;
     std::string title  = "BlackHole Renderer";
     bool        vsync  = true;
+    // false: the window is created hidden, unfocused, and never shown (headless render jobs).
+    // Vulkan still gets a surface and renders offscreen.
+    bool        visible = true;
 };
 
 class Window
@@ -30,6 +33,7 @@ public:
     [[nodiscard]] uint32_t    GetWidth() const { return m_width; }
     [[nodiscard]] uint32_t    GetHeight() const { return m_height; }
     [[nodiscard]] bool        WasResized() const { return m_resized; }
+    [[nodiscard]] bool        IsHidden() const { return m_hidden; }
     void        ResetResizedFlag() { m_resized = false; }
 
     // Called about every millisecond while the OS runs its modal loop for a window drag or
@@ -46,6 +50,7 @@ private:
     uint32_t    m_width   = 0;
     uint32_t    m_height  = 0;
     bool        m_resized = false;
+    bool        m_hidden  = false;
 
     std::function<void()> m_modalFrame;
     void*       m_prevWndProc = nullptr;    // GLFW's window procedure (Windows)

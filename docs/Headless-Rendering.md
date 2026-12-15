@@ -1,14 +1,16 @@
 # Headless rendering
 
-`BlackHoleRenderer` can render a still or a whole timeline without the GUI. The window
-still opens, but it only shows a small preview with a progress overlay, input is
-ignored, and the app exits when the job is done. Run it from the bin directory (see
+`BlackHoleRenderer` can render a still or a whole timeline without the GUI. No window is
+shown and the focus is left where it was (the window exists hidden, only so Vulkan has a
+surface; the job traces without presenting), input is ignored, and the app exits when the
+job is done. `--show-window` (or `BHR_SHOW_WINDOW=1`) brings back the visible window with a
+small preview and a progress overlay. The `BHR_SHOT` auto-capture runs hidden the same way. Run it from the bin directory (see
 [Building](Building.md)).
 
 ```
 BlackHoleRenderer --render-still out.exr [--timeline t.json --time s] [options]
 BlackHoleRenderer --render-sequence t.json --out dir [--name prefix] [options]
-options: --size WxH  --duty 0.05..1  --budget ms  --draft
+options: --size WxH  --duty 0.05..1  --budget ms  --draft  --show-window
 ```
 
 ## Examples
@@ -38,10 +40,11 @@ PostProcessor renders/default_4k.exr renders/default_4k_graded.exr --png renders
 | `--render-sequence <timeline.json>` | | Render every frame of the timeline. |
 | `--out <dir>` | `frames` | Sequence output folder (created if missing). Ignored for stills. |
 | `--name <prefix>` | `frame` | Sequence file prefix: files are `<dir>/<prefix>_00000.exr`, `_00001.exr`, ... |
-| `--size WxH` (or `W,H`) | the window size | Offscreen render size, 16..16384 per side. It may exceed the monitor: the window is only a preview, fitted inside 1280 x 720 with the same aspect ratio. |
+| `--size WxH` (or `W,H`) | the window size | Offscreen render size, 16..16384 per side. It may exceed the monitor: the window (when shown) is only a preview, fitted inside 1280 x 720 with the same aspect ratio. |
 | `--duty <0.05..1>` | 1.0 | Share of GPU time the job may use; the rest of each frame the GPU is left idle. |
 | `--budget <ms>` | 400 | GPU time per submission, clamped to 4..1000. Lower it if the GPU is reset (Windows resets a submission that runs longer than about 2 s). |
 | `--draft` | off | Draft quality: fp64, 1 ray per pixel. Default is Final (fp64, supersampled on edges). |
+| `--show-window` | off | Show the window (preview and progress overlay) instead of running hidden. Same as `BHR_SHOW_WINDOW=1`. |
 
 `--vr` cannot be combined with a headless job. Unknown arguments print the usage and
 exit with code 2.
