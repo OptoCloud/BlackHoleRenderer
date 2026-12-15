@@ -276,6 +276,8 @@ private:
     float  m_flightPrevBlend = 0.0f;
     // Attitude shown by the HUD in the chosen reference (degrees, roll in radians).
     void HudAttitude(double& pitchDeg, double& rollRad, double& headingDeg) const;
+    // The headset's view axes in the world (VR): the HUD is read relative to where the head looks.
+    bool VrHeadBasis(DVec3& fwd, DVec3& right, DVec3& up) const;
     void LevelShip();
     // Settings that are not part of a scenario (user/settings.json).
     // Robust to missing, old, unknown and out-of-range values (App/UserSettings.h); saved on
@@ -610,6 +612,7 @@ private:
     DMat4          m_vrMenuPose{1.0};           // tracking-from-panel, set when the menu opens
     float          m_vrPanelWidthM   = 1.6f;    // menu panel width in metres
     float          m_vrPanelDistM    = 1.7f;
+    float          m_vrHudFovDeg     = 90.0f;   // horizontal angle the head-locked HUD wraps around you
     float          m_vrTurnRate      = 70.0f;   // smooth turn, degrees per second at full stick
     bool           m_vrPrevMenuBtn   = false;
     bool           m_vrPrevRecenterBtn = false;

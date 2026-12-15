@@ -292,6 +292,18 @@ void Application::RenderVRPanel(VkCommandBuffer cmd, VkExtent2D window)
     m_vrPanelDrawn = true;
 }
 
+bool Application::VrHeadBasis(DVec3& fwd, DVec3& right, DVec3& up) const
+{
+    if (!m_vr.IsActive() || !m_vr.HasHeadPose())
+        return false;
+    const DMat4 worldFromRig  = glm::inverse(m_camera.GetViewMatrix());
+    const DMat4 worldFromHead = worldFromRig * (m_vrRecenterInv * m_vr.GetHeadPose());
+    fwd   = glm::normalize(-DVec3(worldFromHead[2]));
+    right = glm::normalize(DVec3(worldFromHead[0]));
+    up    = glm::normalize(DVec3(worldFromHead[1]));
+    return true;
+}
+
 void Application::SubmitVRPanel()
 {
     if (!m_vr.HasOverlay())
@@ -319,14 +331,20 @@ void Application::SubmitVRPanel()
             pose[3] = DVec4(pos, 1.0);
             m_vrMenuPose = pose;
         }
+        m_vr.SetOverlayCurvature(1e-4f);            // the menu stays flat: it is pointed at
         m_vr.SetOverlayInTracking(m_vrMenuPose, m_vrPanelWidthM);
     }
     else
     {
-        // Flying: the HUD rides with the head, a little below the line of sight.
+        // Flying: the HUD rides with the head and wraps around the field of view: a cylinder of
+        // radius r = the panel distance with the head on its axis, theta wide (arc = r theta),
+        // centred on the line of sight. curvature = width / (2 pi r) = theta / (2 pi).
+        const double r     = static_cast<double>(m_vrPanelDistM);
+        const double theta = glm::radians(static_cast<double>(std::clamp(m_vrHudFovDeg, 40.0f, 160.0f)));
         DMat4 pose(1.0);
-        pose[3] = DVec4(0.0, -0.10, -static_cast<double>(m_vrPanelDistM), 1.0);
-        m_vr.SetOverlayHeadLocked(pose, m_vrPanelWidthM);
+        pose[3] = DVec4(0.0, 0.0, -r, 1.0);
+        m_vr.SetOverlayCurvature(static_cast<float>(theta / (2.0 * glm::pi<double>())));
+        m_vr.SetOverlayHeadLocked(pose, static_cast<float>(r * theta));
     }
     m_vrPanelWasMenu = menu;
 
@@ -737,6 +755,8 @@ void Application::DrawVRPanel()
                           "and pull the trigger to click. Right menu / A button opens and closes it.");
     ImGui::BeginDisabled(!m_vrPanelEnabled);
     ImGui::Checkbox("HUD while flying", &m_vrHudInHeadset);
+    ImGui::SliderFloat("HUD field of view (deg)", &m_vrHudFovDeg, 40.0f, 160.0f, "%.0f");
+    ImGui::SetItemTooltip("How far around you the flying HUD wraps (a curved sheet, centred on where the head looks).");
     ImGui::SliderFloat("Panel width (m)", &m_vrPanelWidthM, 0.6f, 3.0f, "%.2f");
     ImGui::SliderFloat("Panel distance (m)", &m_vrPanelDistM, 0.8f, 4.0f, "%.2f");
     ImGui::EndDisabled();

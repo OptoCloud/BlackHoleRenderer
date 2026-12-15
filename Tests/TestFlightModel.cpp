@@ -207,3 +207,25 @@ TEST(FlightModel, AnalogStickThrustIsProportionalAndLettingGoKeepsTheSpeed)
         full.ship.Update(full.cam, full.bp, 1.0 / 60.0, full.keys, 0.0, 0.0, 0.0, false, &back);
     EXPECT_LT(glm::length(full.ship.mom), sFull);
 }
+
+// The headset's HUD reads the attitude from the head's own axes: for the same view it must give what the
+// camera version gives (both references: the disk plane and the hole's horizon).
+TEST(FlightModel, AttitudeFromExplicitAxesMatchesTheCameraVersion)
+{
+    for (int frame = 0; frame <= 1; ++frame)
+    {
+        Rig r(DVec3(60.0, -35.0, 12.0), 0.7);
+        r.cam.SetLook(DVec3(60.0, -35.0, 12.0), 0.7, 0.25, 0.4);
+        r.cam.SwitchToFreeFly();
+        r.ship.hudFrame = frame;
+        double p1, r1, h1, p2, r2, h2;
+        r.ship.Attitude(r.cam, r.bp, p1, r1, h1);
+        DVec3 f, right, u;
+        r.cam.GetBasis(f, right, u);
+        r.ship.Attitude(f, u, r.cam.GetWorldPosition() - r.bp.center, p2, r2, h2);
+        EXPECT_NEAR(p1, p2, 1e-6) << "frame " << frame;
+        EXPECT_NEAR(r1, r2, 1e-6) << "frame " << frame;
+        double dh = std::fmod(std::abs(h1 - h2), 360.0);
+        EXPECT_LT(std::min(dh, 360.0 - dh), 1e-6) << "frame " << frame;
+    }
+}

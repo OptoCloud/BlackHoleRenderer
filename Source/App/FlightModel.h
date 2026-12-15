@@ -58,6 +58,10 @@ public:
     // Attitude in the HUD reference (degrees; roll in radians).
     void Attitude(const Camera& camera, const BlackHoleParams& bp,
                   double& pitchDeg, double& rollRad, double& headingDeg) const;
+    // The same from explicit view axes (a headset: the head, not the rig): fwd and up of the viewer,
+    // relPos = viewer minus the hole.
+    void Attitude(const DVec3& fwd, const DVec3& up, const DVec3& relPos,
+                  double& pitchDeg, double& rollRad, double& headingDeg) const;
     // Level the horizon in the HUD reference and stop the spin.
     void Level(Camera& camera, const BlackHoleParams& bp);
 };

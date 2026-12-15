@@ -1002,6 +1002,12 @@ void Application::DrawCockpit()
 
     const ImVec2 c(o.x + d.x * 0.5f, o.y + d.y * 0.5f);
 
+    // In the headset the HUD is a head-locked cylinder (see SubmitVRPanel): angles map to pixels at
+    // image width / the wrapped angle, and every marker is read against the head, not the rig.
+    DVec3 hf, hr, hu;
+    const bool vrHud = m_vr.IsActive() && VrHeadBasis(hf, hr, hu);
+    const float vrPxPerRad = d.x / static_cast<float>(glm::radians(static_cast<double>(std::clamp(m_vrHudFovDeg, 40.0f, 160.0f))));
+
     // Reticle.
     const float g = 5.0f * sc, a = 16.0f * sc;
     dl->AddCircle(c, 2.5f * sc, cLine, 12, std::max(1.0f, sc));
@@ -1017,15 +1023,29 @@ void Application::DrawCockpit()
     if (m_flight.on && glm::dot(m_flight.mom, m_flight.mom) > 1e-12)
     {
         DVec3 bf, br, bu;
-        m_camera.GetBasis(bf, br, bu);
+        if (!vrHud)
+            m_camera.GetBasis(bf, br, bu);
+        else
+            VrHeadBasis(bf, br, bu);
         const DVec3 vd = glm::normalize(m_flight.mom);
         const float focal = d.y * 0.5f / static_cast<float>(std::tan(m_camera.GetFovY() * 0.5));
         const ImU32 cMark = ui::DisplayU32(0.78f, 0.96f, 0.30f, 0.95f);
         const float th = std::max(1.5f, 1.5f * sc), rad = 9.0f * sc, pad = 34.0f * sc;
         auto mark = [&](const DVec3& v, bool pro) {
             const double z = glm::dot(v, bf);
-            if (z <= 1e-3) return;                              // behind the ship
-            ImVec2 p(c.x + static_cast<float>(glm::dot(v, br) / z) * focal, c.y - static_cast<float>(glm::dot(v, bu) / z) * focal);
+            ImVec2 p;
+            if (vrHud)
+            {
+                // The HUD is a cylinder around the head: x is the azimuth, y the height on the cylinder.
+                const double hz = std::sqrt(z * z + glm::dot(v, br) * glm::dot(v, br));
+                p = ImVec2(c.x + static_cast<float>(std::atan2(glm::dot(v, br), z)) * vrPxPerRad,
+                           c.y - static_cast<float>(hz > 1e-9 ? glm::dot(v, bu) / hz : 0.0) * vrPxPerRad);
+            }
+            else
+            {
+                if (z <= 1e-3) return;                          // behind the ship
+                p = ImVec2(c.x + static_cast<float>(glm::dot(v, br) / z) * focal, c.y - static_cast<float>(glm::dot(v, bu) / z) * focal);
+            }
             const bool off = p.x < o.x + pad || p.x > o.x + d.x - pad || p.y < o.y + pad || p.y > o.y + d.y - pad;
             p.x = std::clamp(p.x, o.x + pad, o.x + d.x - pad);
             p.y = std::clamp(p.y, o.y + pad, o.y + d.y - pad);
@@ -1052,12 +1072,14 @@ void Application::DrawCockpit()
     // plane, or the local horizon of the hole. It tilts with the roll in that reference.
     {
         const double pitch = attPitch, roll = attRoll;
-        const float ppd = d.y / static_cast<float>(std::max(m_camera.GetFovY() * deg, 1.0));   // pixels per degree
+        const float ppd = vrHud ? vrPxPerRad * static_cast<float>(PI / 180.0)
+                                : d.y / static_cast<float>(std::max(m_camera.GetFovY() * deg, 1.0));   // pixels per degree
         const float cr = std::cos(static_cast<float>(-roll)), sr = std::sin(static_cast<float>(-roll));
         const float reach = d.y * 0.38f;
         for (int k = -9; k <= 9; ++k)
         {
-            const float yoff = static_cast<float>(pitch - k * 10.0) * ppd;
+            const float yoff = vrHud ? static_cast<float>(std::tan((pitch - k * 10.0) / deg)) * vrPxPerRad    // a cylinder
+                                     : static_cast<float>(pitch - k * 10.0) * ppd;
             if (std::abs(yoff) > reach) continue;
             const bool zero = k == 0;
             const float half = (zero ? 90.0f : 34.0f) * sc, gap = (zero ? 26.0f : 14.0f) * sc;
@@ -1970,6 +1992,7 @@ std::vector<settings::Row> Application::SettingsTable()
         {"vr", "maxSteps", &m_vrMaxSteps, 16, 192},
         {"vr", "weakFieldM", &m_vrWeakFieldM, 0.0, 100.0},
         {"vr", "turnRate", &m_vrTurnRate, 10.0, 360.0},
+        {"vr", "hudFov", &m_vrHudFovDeg, 40.0, 160.0},
         {"vr", "panel", &m_vrPanelEnabled}, {"vr", "hudInHeadset", &m_vrHudInHeadset},
         {"vr", "mirrorBoth", &m_vrMirrorBoth},
         {"far", "on", &m_farCull}, {"far", "pixels", &m_farPixels, 0.25, 8.0},

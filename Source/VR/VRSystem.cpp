@@ -445,6 +445,16 @@ void VRSystem::SetOverlayHeadLocked(const DMat4& headFromOverlay, float widthMet
 #endif
 }
 
+void VRSystem::SetOverlayCurvature(float curvature)
+{
+#if BHR_HAVE_OPENVR
+    if (m_overlay == 0) return;
+    vr::VROverlay()->SetOverlayCurvature(m_overlay, std::clamp(curvature, 1e-4f, 1.0f));
+#else
+    (void) curvature;
+#endif
+}
+
 void VRSystem::SetOverlayInTracking(const DMat4& trackingFromOverlay, float widthMeters)
 {
 #if BHR_HAVE_OPENVR

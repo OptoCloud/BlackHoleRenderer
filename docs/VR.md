@@ -60,8 +60,9 @@ Shown only in VR.
 | Max geodesic steps | 16..192 | 192 | Rays that run out are drawn black. |
 | World scale (M per metre) | 0.01..100 | 1 | How far one metre of head movement (and your eye separation) reaches in the scene. |
 | Show the GUI in the headset, HUD while flying | | on, on | The in-headset panel (see below). |
-| Panel width, Panel distance | 0.6..3 m, 0.8..4 m | 1.6 m, 1.7 m | Size and distance of the panel. |
-| Turn rate (deg/s) | 20..180 | 70 | Smooth turn speed of the right stick. |
+| Panel width, Panel distance | 0.6..3 m, 0.8..4 m | 1.6 m, 1.7 m | Size and distance of the menu panel. |
+| HUD field of view | 40..160 deg | 90 | How far around you the flying HUD wraps: a curved sheet at the panel distance, centred on where the head looks. Prograde/retrograde, the pitch ladder and the heading are read against the head. |
+| Turn rate (deg/s) | 20..180 | 70 | The turn rate a held right stick builds up to (reached in about a quarter of a second). |
 | Recenter | | | Make the current head position and facing the camera's (yaw only, the horizon stays level). |
 | Mirror both eyes | | on | Desktop mirror: both eyes side by side, or the left eye only. |
 | Post FX (bloom, tone map, grain) | | off | The GPU post grade per eye. The same switch and settings as the Post FX page ("Enable post FX"); the full grade applies, not only the three effects named. |
@@ -81,9 +82,9 @@ real hardware. Input uses the legacy OpenVR controller state.
 
 | Input | Effect |
 |---|---|
-| Left stick | Move forward / strafe, in the direction the head looks (levelled). |
-| Right stick | x: smooth turn; y: up / down. |
-| Right trigger / left trigger | Faster (up to 5x) / slower. |
+| Left stick | Thrust forward / sideways, in the direction the head looks (levelled). It adds speed (flight mode's thrusters): letting go keeps the speed, the other way slows you. |
+| Right stick | x: adds turn rate (stabilised RCS damps it); y: thrust up / down. |
+| Right trigger / left trigger | Sprint thrust (4x) / brake. |
 | Right menu or A button | Open or close the menu (same as Escape). |
 | Left menu or A button | Recenter. |
 | Menu open | Point the right controller at the panel; the trigger clicks. |

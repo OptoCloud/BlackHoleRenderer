@@ -1592,6 +1592,12 @@ double Application::FlightSpeed() const { return m_flight.Speed(m_camera, m_blac
 
 void Application::HudAttitude(double& pitchDeg, double& rollRad, double& headingDeg) const
 {
+    DVec3 hf, hr, hu;
+    if (VrHeadBasis(hf, hr, hu))       // the headset: the horizon and heading are where the head looks
+    {
+        m_flight.Attitude(hf, hu, m_camera.GetWorldPosition() - m_blackHole.Params().center, pitchDeg, rollRad, headingDeg);
+        return;
+    }
     m_flight.Attitude(m_camera, m_blackHole.Params(), pitchDeg, rollRad, headingDeg);
 }
 

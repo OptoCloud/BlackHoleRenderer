@@ -95,6 +95,33 @@ void FlightModel::Attitude(const Camera& camera, const BlackHoleParams& bp,
     if (headingDeg < 0.0) headingDeg += 360.0;
 }
 
+void FlightModel::Attitude(const DVec3& f, const DVec3& u, const DVec3& rel,
+                           double& pitchDeg, double& rollRad, double& headingDeg) const
+{
+    const double deg = 180.0 / PI;
+    const double rl  = glm::length(rel);
+    // The reference's zenith: the disk's spin axis (+Z) or away from the hole.
+    const DVec3 zen = (hudFrame == 0 || rl < 1e-9) ? DVec3(0.0, 0.0, 1.0) : rel / rl;
+    pitchDeg = std::asin(std::clamp(glm::dot(f, zen), -1.0, 1.0)) * deg;
+    DVec3 lr = glm::cross(f, zen);
+    const double lrl = glm::length(lr);
+    lr = lrl > 1e-9 ? lr / lrl : glm::cross(u, f);               // looking straight up or down
+    const DVec3 lu = glm::cross(lr, f);
+    rollRad = std::atan2(glm::dot(u, lr), glm::dot(u, lu));
+    if (hudFrame == 0 || rl < 1e-9)
+        headingDeg = std::atan2(f.y, f.x) * deg;                  // the camera's yaw about +Z
+    else
+    {
+        DVec3 north = DVec3(0.0, 0.0, 1.0) - zen.z * zen;
+        const double nl = glm::length(north);
+        north = nl > 1e-9 ? north / nl : DVec3(1.0, 0.0, 0.0);
+        const DVec3 east = glm::cross(north, zen);
+        headingDeg = std::atan2(glm::dot(f, east), glm::dot(f, north)) * deg;
+    }
+    headingDeg = std::fmod(headingDeg, 360.0);
+    if (headingDeg < 0.0) headingDeg += 360.0;
+}
+
 void FlightModel::Level(Camera& camera, const BlackHoleParams& bp)
 {
     if (hudFrame == 0)

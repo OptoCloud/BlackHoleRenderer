@@ -105,6 +105,9 @@ public:
     void SetOverlayVisible(bool visible);
     // Fixed to the head (HUD): pose of the panel centre in head space.
     void SetOverlayHeadLocked(const DMat4& headFromOverlay, float widthMeters);
+    // Bends the panel into a cylinder: curvature = width / (2 pi r) for a viewer at the axis (a
+    // head-locked HUD wraps the field of view); near 0 is flat. (0..1].
+    void SetOverlayCurvature(float curvature);
     // Fixed in the room (menu): pose of the panel centre in tracking space.
     void SetOverlayInTracking(const DMat4& trackingFromOverlay, float widthMeters);
     // Hand the panel image over. Same rules as Submit: TRANSFER_SRC_OPTIMAL layout,
