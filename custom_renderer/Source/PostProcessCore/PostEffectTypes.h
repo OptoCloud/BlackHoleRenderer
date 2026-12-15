@@ -134,7 +134,11 @@ inline constexpr int kPostEffectCount = static_cast<int>(PostEffect::Count);
 // link follows thermal (the old stressLink < 0 rule) and dose damage follows radiation.int.
 constexpr std::array<PostResponse, kPostEffectCount> DefaultPostResponses()
 {
-    std::array<PostResponse, kPostEffectCount> r{};
+    // Every element assigned explicitly: GCC 13 constant-evaluates `std::array<..> r{}` of
+    // this aggregate wrong (the last elements come out zero instead of taking the member
+    // initialisers), which broke the defaults on Linux only.
+    std::array<PostResponse, kPostEffectCount> r;
+    for (PostResponse& e : r) e = PostResponse{};
     r[static_cast<int>(PostEffect::TidalOptics)] = PostResponseOf(kDriverTidal);
     r[static_cast<int>(PostEffect::Radiation)]   = PostResponseOf(kDriverRadiation);
     r[static_cast<int>(PostEffect::Thermal)]     = PostResponseOf(kDriverThermal);
