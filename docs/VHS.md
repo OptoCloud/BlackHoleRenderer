@@ -83,11 +83,11 @@ they overlap the neighbouring tracks, and the record side uses more non-linear e
 ## What is simulated
 
 In order, per frame (two interlaced fields):
+
 1. **Camera to Y/C.** The picture becomes video R'G'B' at gamma 2.2 (each pixel is converted
    from the grade's gamma, so the app's linear image and the CLI's 2.2-encoded one record the
    same; the result is converted back), then luma with sync, setup and blanking, and
    baseband chroma with the colour burst on the back porch (with the PAL V switch). The
-   interlaced raster samples the image through a vertical aperture.
    interlaced raster samples the image through a vertical aperture.
 2. **Record electronics**, per line. Luma: low-pass filter, non-linear emphasis, linear
    pre-emphasis (about 14 dB), white and dark clip, then the FM modulator (phase
