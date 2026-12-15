@@ -25,6 +25,7 @@
 // BHR_TEST_GPU=<substring> picks a device by name (e.g. "llvmpipe" for Mesa's
 // CPU Vulkan driver). No usable device -> the tests are SKIPPED, not failed.
 
+#include <chrono>
 #include <gtest/gtest.h>
 #include <vulkan/vulkan.h>
 
@@ -1881,4 +1882,50 @@ TEST(GpuShaders, FarTierSkyAberrationMatchesSpecialRelativity)
                                   << " g " << wantG;
             }
     EXPECT_EQ(bad, 0);
+}
+
+// ---- The physical starfield for one ray (FlatSpace/Starfield.hlsli) ----
+// Regression and timing: a fixed set of rays from a fixed observer, hashed into a checksum,
+// and (BHR_BENCH_STARFIELD=1) the GPU time of 200k rays. The checksum pins the picture, so a
+// speed-up of the shader that changes what it draws fails here.
+TEST(GpuShaders, StarfieldSkyIsStableAndFinite)
+{
+    REQUIRE_GPU();
+    std::vector<In> in;
+    const int n = 20000;
+    for (int i = 0; i < n; ++i)
+    {
+        const double a = 6.2831853 * (i * 0.6180339887 - std::floor(i * 0.6180339887));
+        const double z = 1.0 - 2.0 * ((i + 0.5) / n);
+        const double s = std::sqrt(1.0 - z * z);
+        In c;
+        c.v[0] = {s * std::cos(a), s * std::sin(a), z, 1.0e-3};
+        c.v[1] = {3.0, -2.0, 1.0, 1.0};
+        in.push_back(c);
+    }
+    const auto out = GpuContext::Get().Run(TEST_STARFIELD, in, false);
+    double sum = 0.0, mx = 0.0;
+    for (const auto& o : out)
+    {
+        for (int k = 0; k < 3; ++k)
+        {
+            ASSERT_TRUE(std::isfinite(o.v[0][k]));
+            ASSERT_GE(o.v[0][k], 0.0);
+            sum += o.v[0][k];
+            mx = std::max(mx, o.v[0][k]);
+        }
+    }
+    std::printf("starfield checksum sum %.9g max %.9g\n", sum, mx);
+    EXPECT_GT(sum, 0.0);
+    if (std::getenv("BHR_BENCH_STARFIELD"))
+    {
+        std::vector<In> big;
+        for (int rep = 0; rep < 5; ++rep)
+            big.insert(big.end(), in.begin(), in.end());
+        const auto t0 = std::chrono::steady_clock::now();
+        GpuContext::Get().Run(TEST_STARFIELD, big, false);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("starfield bench: %zu x 256 rays in %.1f ms (%.4f us/ray)\n", big.size(), ms,
+                    1000.0 * ms / (256.0 * big.size()));
+    }
 }

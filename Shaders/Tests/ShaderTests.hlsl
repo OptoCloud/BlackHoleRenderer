@@ -13,6 +13,7 @@
 #include "../BlackHole/WeakField.hlsl"
 #include "../BlackHole/SkyDoppler.hlsli"
 #include "../FlatSpace/SkyAberration.hlsli"
+#include "../FlatSpace/Starfield.hlsli"
 
 #include "TestCodes.hlsli"
 
@@ -175,6 +176,20 @@ void main(uint3 id : SV_DispatchThreadID)
         o0 = double4((double3) SkyDopplerKS(c, (float) in0.w, (float) in1.x), (double) SkyColourTemperature(c));
     }
 
+    else if (pushConsts.test == TEST_STARFIELD)
+    {
+        // in0 = (ray direction, footprint rad), in1 = (observer pc, seed). o0 = (rgb, 0)
+        // 256 nearby directions per input, so the dispatch is GPU-bound rather than transfer-bound.
+        float3 dir0 = normalize((float3) in0.xyz);
+        float3 c = float3(0.0, 0.0, 0.0);
+        [loop] for (int k = 0; k < 256; ++k)
+        {
+            float3 dir = normalize(dir0 + float3(0.00021, -0.00013, 0.00017) * float(k));
+            c += StarfieldSky((float3) in1.xyz, dir, (float) in0.w, float4(1.0, 1.0, (float) in1.w, 1.0),
+                              float4(1.0, 1.0, 6.0, 0.0), float4(0.0, 0.0, 0.0, 0.0));
+        }
+        o0 = double4((double3) c, 0.0);
+    }
     else if (pushConsts.test == TEST_SKYABERR)
     {
         // in0 = (n' xyz, gamma), in1 = (beta-hat xyz, blend). o0 = (rest-frame direction, g)

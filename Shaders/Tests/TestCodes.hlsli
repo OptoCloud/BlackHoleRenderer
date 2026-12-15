@@ -15,6 +15,7 @@
 #define TEST_WEAKFIELD  8u   // WeakFieldDeflectionCore from a KS photon's own coordinate velocity
 #define TEST_SKYDOPPLER 9u   // SkyDopplerKS / SkyColourTemperature (the sky's frequency shift)
 #define TEST_STATICG    10u  // StaticEmitterRedshiftKS (object and companion star surfaces)
+#define TEST_STARFIELD  12u  // StarfieldSky for one ray (a regression and timing kernel)
 #define TEST_SKYABERR   11u  // SkyAberrate (the far tier's special-relativistic sky: direction and g)
 
 #endif // TESTS_TEST_CODES_HLSLI

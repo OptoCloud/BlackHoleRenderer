@@ -254,6 +254,9 @@ private:
     FlightModel m_flight;           // settings + ship state (App/FlightModel.h)
     UniverseNav m_nav;              // the camera's tiered, exact position (App/UniverseNav.h)
     double      m_navScale = 0.0;   // metres per world unit the nav was configured with
+    int         m_fpsCap = 60;                  // live frame limit, 0 = off (BHR_FPS_CAP, Options page)
+    std::chrono::steady_clock::time_point m_lastFrameEnd = std::chrono::steady_clock::now();
+    void LimitFrameRate();
     bool        m_nearStarsOn = true;   // BHR_NO_NEAR_STARS=1 turns the generated near stars off
     NearStarStream m_nearStars;     // generated stars around the camera, for the starfield shaders
     void SyncNav();                 // nav follows the camera when something else moved it

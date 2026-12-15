@@ -341,6 +341,17 @@ void Application::DrawMainMenu()
                 ImGui::TextDisabled("The render size is the window size (now %d x %d). Same as --size.", fbw, fbh);
 
                 ImGui::SeparatorText("Render");
+                {
+                    static const int caps[] = {0, 30, 60, 120, 240};
+                    static const char* const capNames[] = {"Off (vsync only)", "30 fps", "60 fps", "120 fps", "240 fps"};
+                    int ci = 2;
+                    for (int i = 0; i < IM_ARRAYSIZE(caps); ++i)
+                        if (caps[i] == m_fpsCap) ci = i;
+                    if (ImGui::Combo("Frame limit", &ci, capNames, IM_ARRAYSIZE(capNames)))
+                        m_fpsCap = caps[ci];
+                    ImGui::SetItemTooltip("Caps the live view. Vsync alone lets a fast monitor run the GPU flat out;\n"
+                                          "a limit keeps it cooler and quieter. Same as BHR_FPS_CAP.");
+                }
                 const char* presets[] = {"Ultra-fast", "Fast", "Balanced", "Quality"};
                 int pIdx = static_cast<int>(m_sparse.GetQuality());
                 if (ImGui::Combo("Preview quality", &pIdx, presets, IM_ARRAYSIZE(presets)))

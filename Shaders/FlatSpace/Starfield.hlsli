@@ -136,6 +136,7 @@ float3 StarfieldSky(float3 originPc, float3 dir, float footprint, float4 params0
     float  cells  = max(params1.z, 1.0);
     float3 o      = originPc;
     float  sigma  = max(0.5 * footprint, 1e-9);
+    float  coneTan = tan(min(5.0 * sigma + 0.01, 1.5));   // the cone a star can be drawn in
 
     // --- March the galaxy along the ray (log-spaced): dust optical depth to each sample
     // and the star column per segment, for the glow and the per-star extinction.
@@ -266,11 +267,14 @@ float3 StarfieldSky(float3 originPc, float3 dir, float footprint, float4 params0
             float3 v = q - o;
             float  t = dot(v, dir);
             float  d = length(v);
-            if (t > 0.0 && d < reach && d >= nearStars.x)
+            // The cheap test first: almost no cell is within the ray's cone, and the angle and
+            // the galaxy density (exp, pow) are only needed for those. perp / t = tan(theta).
+            float perp = length(v - t * dir);
+            if (t > 0.0 && d < reach && d >= nearStars.x && perp < t * coneTan)
             {
-                float theta = atan2(length(v - t * dir), t);
+                float theta = atan2(perp, t);
                 float acc   = 0.5 * SfGalaxy(q).x;                       // occupancy here
-                if (theta < 5.0 * sigma + 0.01 && float(h & 0xffffu) / 65536.0 < acc)
+                if (float(h & 0xffffu) / 65536.0 < acc)
                 {
                     uint  h3 = SkyHashU(h2 ^ 0x9e3779b9u);
                     float L  = Lk * exp2(2.0 * float(h3 & 255u) / 255.0 - 1.0);

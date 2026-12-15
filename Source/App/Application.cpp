@@ -113,6 +113,11 @@ void Application::Init()
     m_blackHole.Init(m_renderer.GetAllocator());
     m_nearStars.Init(m_renderer.GetAllocator(), m_renderer.GetDevice());
     m_nearStarsOn = !EnvFlag("BHR_NO_NEAR_STARS");
+    {
+        double cap = 0.0;
+        if (EnvNumber("BHR_FPS_CAP", cap, 0.0, 1000.0))
+            m_fpsCap = static_cast<int>(cap);
+    }
     m_renderer.SetSkyBlackHoleBuffer(m_blackHole.GetUBO(), BlackHoleRenderer::GetUBOSize());
 
     // The live view is blitted to an sRGB swapchain, which applies the display encode
@@ -205,6 +210,13 @@ void Application::Init()
         ApplyVREnvOverrides();   // a launch-time BHR_VR_* value beats the saved one
     else
         EnvFlag("BHR_VR_POST", m_vrPostEnabled);   // the same switch for the desktop GPU post FX
+    // Interactive desktop sessions start in flight mode (keys and mouse are thrusters). Scripted
+    // runs and VR keep the plain camera.
+    if (!Scripted() && !m_vr.IsActive())
+    {
+        SetFlightMode(true);
+        m_toast.clear();          // no "flight mode on" over the start-up screen
+    }
     // Look-dev / test hook: BHR_UI=startup|fly|menu forces the GUI state at launch.
     if (const char* ui = EnvString("BHR_UI"))
     {
@@ -1243,6 +1255,7 @@ void Application::MainLoop()
         );
 
         m_renderer.EndFrame();
+        LimitFrameRate();
 
         if (m_quickShotPending)             // after submit, like every readback
         {
@@ -1534,6 +1547,32 @@ void Application::HudAttitude(double& pitchDeg, double& rollRad, double& heading
 }
 
 void Application::LevelShip() { m_flight.Level(m_camera, m_blackHole.Params()); }
+
+// The live view's frame limit. Vsync paces a 60 Hz monitor, but a 144 Hz one would run the far
+// sky pass (about 15 ms of GPU a frame at 1080p) flat out, pegging the GPU. Not for jobs (they
+// have their own duty cycle) or VR (the compositor paces it).
+void Application::LimitFrameRate()
+{
+    if (m_fpsCap <= 0 || JobActive() || m_vr.IsActive())
+    {
+        m_lastFrameEnd = std::chrono::steady_clock::now();
+        return;
+    }
+    using clock = std::chrono::steady_clock;
+    const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(1.0 / m_fpsCap));
+    const auto target = m_lastFrameEnd + period;
+    auto now = clock::now();
+    if (now < target)
+    {
+        // Sleep most of the wait, then yield for the last millisecond (sleep granularity).
+        if (target - now > std::chrono::milliseconds(2))
+            std::this_thread::sleep_for(target - now - std::chrono::milliseconds(1));
+        while (clock::now() < target)
+            std::this_thread::yield();
+        now = target;
+    }
+    m_lastFrameEnd = now;     // not target + period: after a stall, do not run a burst to catch up
+}
 
 void Application::SyncNav()
 {
