@@ -3,6 +3,8 @@
 // samples the cubemap, and writes the result to a storage image.
 
 #include "../Common/Camera.hlsl"
+#include "../BlackHole/BlackHoleCommon.hlsl"   // GpuBlackHole: the starfield settings
+#include "Starfield.hlsli"                     // the physical starfield (also includes SkyModel.hlsli)
 
 // Set 0, binding 0: Camera uniform buffer
 [[vk::binding(0, 0)]] ConstantBuffer<CameraData> camera;
@@ -14,6 +16,8 @@
 [[vk::binding(0, 1)]] TextureCube<float4> SkyCubemap;
 // Set 1, binding 1: Sky sampler
 [[vk::binding(1, 1)]] SamplerState        SkySampler;
+// Set 1, binding 2: the black hole parameters (read for the physical starfield only)
+[[vk::binding(2, 1)]] ConstantBuffer<GpuBlackHole> bh;
 
 struct PushConstants
 {
@@ -72,6 +76,18 @@ void main(uint3 id : SV_DispatchThreadID)
         float alpha = 0.5 * (1.0 + cosT) * (4.0 * u + 11.780972 * u * u + 42.666668 * u * u * u);
         float3 n    = perp / max(sinT, 1e-6);
         rayDir      = normalize(rayDir * cos(alpha) + n * sin(alpha));
+    }
+
+    // The physical starfield is computed per ray (the cubemap only holds the procedural sky).
+    // It is the same lookup the tracers use, seen from the hole's position in the field.
+    if (bh.starfield0.w > 0.5)
+    {
+        float3 dx    = ReconstructWorldRay(id.xy + uint2(1, 0), float2(pc.width, pc.height), camera.invViewProj) - rayDir;
+        float  skyRad = 0.5 * length(dx);
+        float3 stars = StarfieldSky(bh.starfieldOrigin.xyz, rayDir, skyRad, bh.starfield0, bh.starfield1)
+                     + SkySun(rayDir, skyRad, bh.sunDirSize, bh.sunColor);
+        OutputImage[id.xy] = float4(stars + glow, 1.0);
+        return;
     }
 
     float  skyLod = SkyPixelLod(SkyCubemap, float2(id.xy) + 0.5, float2(pc.width, pc.height), camera.invViewProj);

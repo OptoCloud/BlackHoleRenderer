@@ -177,6 +177,23 @@ void Renderer::RefreshSkyDescriptor(SkyRenderer& sky)
     vkUpdateDescriptorSets(device, 2, skyWrites, 0, nullptr);
 }
 
+void Renderer::SetSkyBlackHoleBuffer(VkBuffer buffer, VkDeviceSize size)
+{
+    VkDescriptorBufferInfo info{};
+    info.buffer = buffer;
+    info.offset = 0;
+    info.range  = size;
+
+    VkWriteDescriptorSet w{};
+    w.sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    w.dstSet          = m_skyDS1;
+    w.dstBinding      = 2;
+    w.descriptorCount = 1;
+    w.descriptorType  = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    w.pBufferInfo     = &info;
+    vkUpdateDescriptorSets(m_device.GetDevice(), 1, &w, 0, nullptr);
+}
+
 void Renderer::ShutdownSkyPipeline()
 {
     auto device = m_device.GetDevice();

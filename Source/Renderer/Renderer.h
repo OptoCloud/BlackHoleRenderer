@@ -107,6 +107,8 @@ public:
     // SparseRenderer/TileRenderer's own copies of this descriptor — callers
     // refresh those separately (e.g. by re-running their Resize()).
     void RefreshSkyDescriptor(SkyRenderer& sky);
+    // The black hole parameter buffer the sky pass reads (the physical starfield settings).
+    void SetSkyBlackHoleBuffer(VkBuffer buffer, VkDeviceSize size);
 
     // Save several composited variants of the same converged frame in one go.
     // `recordComposite(cmd, i)` must record a compute pass that writes the storage

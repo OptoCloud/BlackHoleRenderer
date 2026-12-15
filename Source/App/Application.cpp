@@ -111,6 +111,7 @@ void Application::Init()
     m_prevScrollCb = glfwSetScrollCallback(m_window.GetHandle(), &Application::ScrollCallback);
 
     m_blackHole.Init(m_renderer.GetAllocator());
+    m_renderer.SetSkyBlackHoleBuffer(m_blackHole.GetUBO(), BlackHoleRenderer::GetUBOSize());
 
     // The live view is blitted to an sRGB swapchain, which applies the display encode
     // itself (Tonemap.hlsl relies on the same thing). PostProcessSettings defaults to
@@ -799,12 +800,9 @@ Application::RenderMode Application::EffectiveMode() const
     // for (key) or is due (opt-in idle refine). Not in VR.
     if (m_vr.IsActive() || m_uiState == UiState::Render)
         return RenderMode::Progressive;
-    // Too far for the hole to change the picture. Not with the physical starfield: the
-    // sky-only pass reads the baked cubemap, which only holds the procedural sky (the
-    // preview's weak-field shortcut keeps a distant view cheap anyway).
-    const BlackHoleParams& bp = m_blackHole.Params();
-    const bool starfield = bp.skyStarfield && bp.skyProcedural;
-    if (m_farCull && m_far.tier > 0 && !JobActive() && !starfield)
+    // Too far for the hole to change the picture: the sky-only pass (it computes the physical
+    // starfield per ray itself, and reads the baked cubemap otherwise).
+    if (m_farCull && m_far.tier > 0 && !JobActive())
         return RenderMode::SkyOnly;
     if (m_quickFull)
         return RenderMode::Full;
@@ -2578,7 +2576,9 @@ bool Application::PrepareTrace(RenderMode effective)
     // Every BH-capable mode uploads the (possibly edited) parameters. The draft override
     // goes into the uploaded copy only, never into the UI params (that would trip the
     // change detection above).
-    if (effective != RenderMode::SkyOnly)
+    // (The sky-only pass reads them for the physical starfield.)
+    const BlackHoleParams& cur = m_blackHole.Params();
+    if (effective != RenderMode::SkyOnly || (cur.skyStarfield && cur.skyProcedural))
     {
         if (draft)
         {
