@@ -1,8 +1,9 @@
 name: Build
 
-# Compiles the C++20 / Vulkan renderer on Linux and Windows and runs its unit tests.
-# CUDA is not installed: it is optional and only adds ParticleLab's particle backend,
-# which CI does not build.
+# Compiles the C++20 / Vulkan renderer on Linux and Windows, runs its unit tests and builds
+# the release package. CUDA is not installed: it is optional and only adds ParticleLab's
+# particle backend, which CI does not build. release.yml calls this workflow with
+# `package: true` to keep the packages.
 
 on:
   push:
@@ -33,10 +34,16 @@ on:
       - 'vcpkg-configuration.json'
       - '.github/workflows/build.yml'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      package:
+        description: Upload the cpack packages as workflow artifacts
+        type: boolean
+        default: false
 
 # Cancel superseded runs of the same ref to save CI minutes.
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -61,6 +68,12 @@ jobs:
       # vcpkg's source-download cache; a file already here (right name, right SHA512) is
       # not downloaded again. Lets the step below route around a dead mirror.
       VCPKG_DOWNLOADS: ${{ github.workspace }}/vcpkg-downloads
+      # Compiler cache for the project's own sources, saved and restored below.
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: 'true'
+      CCACHE_MAXSIZE: 2G
+      VK_VER: 1.3.296.0
 
     defaults:
       run:
@@ -68,7 +81,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Point VCPKG_ROOT at the runner's pre-installed vcpkg
         run: echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
@@ -76,7 +89,7 @@ jobs:
       # Packages are stored by ABI hash, so an older cache (restore-keys) still serves every
       # package whose inputs did not change; a new cache is saved when the key misses.
       - name: Restore vcpkg binary cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.VCPKG_BINARY_CACHE }}
           key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-overlay/**') }}
@@ -84,6 +97,14 @@ jobs:
 
       - name: Create the vcpkg binary cache folder
         run: mkdir -p "$VCPKG_BINARY_CACHE"
+
+      # Every run saves its ccache under a new key; the newest older one seeds the next run.
+      - name: Restore ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ runner.os }}-${{ github.sha }}
+          restore-keys: ccache-${{ runner.os }}-
 
       # System libraries that vcpkg's glfw3 / GL ports link against on Linux, and the
       # autotools set its make-based ports need (libxcrypt wants autoconf-archive).
@@ -93,6 +114,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
+            ninja-build ccache \
             pkg-config autoconf autoconf-archive automake libtool-bin libltdl-dev \
             libgl1-mesa-dev libglu1-mesa-dev \
             libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
@@ -110,12 +132,51 @@ jobs:
           curl -fsSL --retry 3 -o "$VCPKG_DOWNLOADS/util-linux-2.41.3.tar.xz" \
             https://cdn.kernel.org/pub/linux/utils/util-linux/v2.41/util-linux-2.41.3.tar.xz
 
-      # Vulkan SDK (headers, loader, DXC) straight from LunarG, checked against LunarG's
-      # published SHA-256 (vulkan.lunarg.com/sdk/sha/<version>/<os>/<file>.txt).
-      - name: Install Vulkan SDK (Linux)
-        if: runner.os == 'Linux'
+      # ccache from its upstream release, checked against the hash of that release.
+      - name: Install ccache (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
         env:
-          VK_VER: 1.3.296.0
+          CCACHE_VER: 4.14.4
+          CCACHE_SHA: e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = "ccache-$env:CCACHE_VER-windows-x86_64"
+          $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+          Invoke-WebRequest -Uri "https://github.com/ccache/ccache/releases/download/v$env:CCACHE_VER/$name.zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:CCACHE_SHA) { throw "checksum mismatch: $name.zip" }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          Join-Path $env:RUNNER_TEMP $name | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      # The MSVC developer environment for Ninja (ccache cannot wrap the Visual Studio
+      # generator): run vcvars64.bat and export what it sets to the later steps.
+      - name: Set up the MSVC environment (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          $vars = cmd /c "`"$vcvars`" >nul && set"
+          if ($LASTEXITCODE -ne 0) { throw "vcvars64.bat failed" }
+          foreach ($line in $vars) {
+            if ($line -match '^([^=]+)=(.*)$') { "$($Matches[1])=$($Matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          }
+          # The runner also has MinGW gcc on PATH; CMake must pick MSVC.
+          "CC=cl", "CXX=cl" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # Vulkan SDK (headers, loader, DXC) straight from LunarG, checked against LunarG's
+      # published SHA-256 (vulkan.lunarg.com/sdk/sha/<version>/<os>/<file>.txt), and cached.
+      - name: Restore Vulkan SDK
+        id: vulkan-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.os == 'Windows' && 'C:\VulkanSDK' || format('{0}/vulkan', runner.temp) }}
+          key: vulkan-sdk-${{ runner.os }}-${{ env.VK_VER }}
+
+      - name: Install Vulkan SDK (Linux)
+        if: runner.os == 'Linux' && steps.vulkan-cache.outputs.cache-hit != 'true'
+        env:
           VK_SHA: 79b0a1593dadc46180526250836f3e53688a9a5fb42a0e5859eb72316dc4d53e
         run: |
           f="vulkansdk-linux-x86_64-$VK_VER.tar.xz"
@@ -123,48 +184,78 @@ jobs:
           echo "$VK_SHA  $RUNNER_TEMP/$f" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/vulkan"
           tar -xJf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP/vulkan" "$VK_VER/x86_64"
+
+      - name: Point at the Vulkan SDK (Linux)
+        if: runner.os == 'Linux'
+        run: |
           sdk="$RUNNER_TEMP/vulkan/$VK_VER/x86_64"
           echo "VULKAN_SDK=$sdk" >> "$GITHUB_ENV"
           echo "$sdk/bin" >> "$GITHUB_PATH"
           echo "LD_LIBRARY_PATH=$sdk/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
 
-      - name: Install Vulkan SDK and runtime (Windows)
+      - name: Install Vulkan SDK (Windows)
+        if: runner.os == 'Windows' && steps.vulkan-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          VK_SDK_SHA: acb4ae0786fd3e558f8b3c36cc3eba91638984217ba8a6795ec64d2f9ffd8c4b
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = "VulkanSDK-$env:VK_VER-Installer.exe"
+          $exe = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$env:VK_VER/windows/$name" -OutFile $exe
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $env:VK_SDK_SHA) { throw "checksum mismatch: $name" }
+          $p = Start-Process $exe -ArgumentList "--root C:\VulkanSDK\$env:VK_VER --accept-licenses --default-answer --confirm-command install" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Vulkan SDK installer failed: $($p.ExitCode)" }
+
+      # The runtime puts the vulkan-1.dll loader in System32 (outside the cache), so the
+      # test executable can start. It is small; install it every run.
+      - name: Install Vulkan runtime and point at the SDK (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         env:
-          VK_VER: 1.3.296.0
-          VK_SDK_SHA: acb4ae0786fd3e558f8b3c36cc3eba91638984217ba8a6795ec64d2f9ffd8c4b
           VK_RT_SHA: 93a14d17f70bde4e5e2a4daf0af0e72b0fcb9693d84757ffd08255e5828d28ca
         run: |
           $ErrorActionPreference = 'Stop'
-          function Get-Checked($name, $sha) {
-            $path = Join-Path $env:RUNNER_TEMP $name
-            Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$env:VK_VER/windows/$name" -OutFile $path
-            if ((Get-FileHash $path -Algorithm SHA256).Hash -ne $sha) { throw "checksum mismatch: $name" }
-            return $path
-          }
-          # Runtime: the vulkan-1.dll loader, so the test executable can start.
-          $rt = Get-Checked "VulkanRT-$env:VK_VER-Installer.exe" $env:VK_RT_SHA
-          Start-Process $rt -ArgumentList '/S' -Wait
-          $sdkExe = Get-Checked "VulkanSDK-$env:VK_VER-Installer.exe" $env:VK_SDK_SHA
+          $name = "VulkanRT-$env:VK_VER-Installer.exe"
+          $exe = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$env:VK_VER/windows/$name" -OutFile $exe
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $env:VK_RT_SHA) { throw "checksum mismatch: $name" }
+          Start-Process $exe -ArgumentList '/S' -Wait
           $root = "C:\VulkanSDK\$env:VK_VER"
-          $p = Start-Process $sdkExe -ArgumentList "--root `"$root`" --accept-licenses --default-answer --confirm-command install" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "Vulkan SDK installer failed: $($p.ExitCode)" }
           "VULKAN_SDK=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "$root\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
       - name: Configure
         run: |
-          cmake -S . -B build \
+          cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        run: |
+          ccache --zero-stats
+          cmake --build build --config Release --parallel
+          ccache --show-stats
 
       - name: Test
         # Unit tests. The CPU suites (math, Kerr-Schild, geodesics, camera, ship,
         # timeline, post-process) need no GPU. The GpuShaders suite runs the shipped
         # HLSL on Vulkan and skips itself when the runner has no usable device.
         run: ctest --test-dir build -C Release --output-on-failure
+
+      # Always built, so a broken install rule fails here and not at release time.
+      - name: Package
+        run: cpack --config build/CPackConfig.cmake -C Release
+
+      - name: Upload package
+        if: inputs.package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-${{ runner.os }}
+          path: |
+            build/package/*.zip
+            build/package/*.tar.gz
+          if-no-files-found: error

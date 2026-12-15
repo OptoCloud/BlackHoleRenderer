@@ -55,7 +55,7 @@ Do not run the GPU suites while a long render is using the same GPU. They compet
 
 ## CI
 
-`.github/workflows/build.yml` ("Build") runs on pushes to `master` and pull requests that touch the code or the build files, and on manual dispatch. Matrix: `ubuntu-24.04` and `windows-latest`. Each job installs the Vulkan SDK (1.3.296.0), configures Release through vcpkg with `-DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST`, builds, and runs `ctest -C Release --output-on-failure`. CUDA is not installed, so the optional CUDA particle backend is not built. The runners have no fp64-capable GPU, so the GPU suites skip there: they are run locally.
+`.github/workflows/build.yml` ("Build") runs on pushes to `master` and pull requests that touch the code or the build files, on manual dispatch, and from the release workflow. Matrix: `ubuntu-24.04` and `windows-latest`. Each job installs the Vulkan SDK (1.3.296.0, from LunarG with a checksum check), configures Release with Ninja through vcpkg with `-DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST`, builds, runs `ctest -C Release --output-on-failure` and builds the package with `cpack`. Three caches keep reruns fast: the vcpkg binary cache (dependencies), ccache (the project's own sources) and the Vulkan SDK. Actions are pinned to commit SHAs. Releases: [Building](Building.md#packages-and-releases). CUDA is not installed, so the optional CUDA particle backend is not built. The runners have no fp64-capable GPU, so the GPU suites skip there: they are run locally.
 
 ## The GPU shader harness
 
