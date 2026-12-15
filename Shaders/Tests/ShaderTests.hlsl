@@ -150,7 +150,7 @@ void main(uint3 id : SV_DispatchThreadID)
         // WeakFieldPhotonDirKS (the photon's coordinate velocity), as the renderers call it.
         float3 dir  = WeakFieldPhotonDirKS(in0.xyz, in1, in0.w, in2.x);
         float3 bent = dir;
-        float  alpha = WeakFieldDeflectionCore((float) in0.w, (float3) in0.xyz, dir, 0.0, bent);
+        float  alpha = WeakFieldDeflectionCore((float) in0.w, (float) in2.x, (float3) in0.xyz, dir, 0.0, bent);
         o0 = double4((double3) bent, (double) alpha);
         o1 = double4((double3) dir, 0.0);
     }

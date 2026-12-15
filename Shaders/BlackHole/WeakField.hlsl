@@ -15,11 +15,12 @@
 
 // The core, independent of the UBO (the GPU test harness calls it directly).
 // Returns the deflection angle (radians, >= 0) when the ray qualifies, or -1.
+//   a      : the spin (length, signed; the axis is +Z)
 //   x0     : ray origin relative to the hole
 //   rayDir : unit ray direction at x0 (for the full render: the photon's own
 //            coordinate velocity, which already holds the observer's aberration)
 //   reach  : the ray (and its origin) must stay beyond this distance from the hole
-float WeakFieldDeflectionCore(float M, float3 x0, float3 rayDir, float reach, inout float3 bentDir)
+float WeakFieldDeflectionCore(float M, float a, float3 x0, float3 rayDir, float reach, inout float3 bentDir)
 {
     float  r0     = max(length(x0), 1e-6);
     float3 toHole = -x0 / r0;
@@ -54,18 +55,44 @@ float WeakFieldDeflectionCore(float M, float3 x0, float3 rayDir, float reach, in
         alpha = 2.0 * M * sinT / (r0 * (1.0 - cosT)) + gauge;
     }
     float3 n    = perp / max(sinT, 1e-12);
-    bentDir     = normalize(rayDir * cos(alpha) + n * sin(alpha));
-    return alpha;
+    float3 bent = rayDir * cos(alpha) + n * sin(alpha);
+
+    // The spin's first-order (frame dragging) deflection. It is the Born integral of the
+    // integrator's own force along the straight line from x0 to infinity, plus the
+    // velocity-to-momentum conversion at x0, in these Kerr-Schild coordinates, so it is right at
+    // a finite camera distance (the textbook 4 a M / b^2 assumes the camera at infinity and is
+    // off by about a / r0^2). Spin along +Z, `a` signed, rayDir the traced direction; with
+    // c = cosT, xi the part of x0 across the ray and Lam = z . (x0 x d):
+    //   2 M a [ Pp(d x z) (1 / (r0^2 (1 - c)) - 1 / (2 r0^2))
+    //           - Lam xi (2 - c) / (r0^4 (1 - c)^2) + (1 + c) Pp(z x x0) / r0^3 ]
+    // Pp projects across the ray. What it leaves is cubic: about 10 pi |a| u^3.
+    if (a != 0.0)
+    {
+        const float3 z   = float3(0.0, 0.0, 1.0);
+        float  xd        = dot(x0, rayDir);
+        float3 xi        = x0 - xd * rayDir;
+        float  Lam       = dot(z, cross(x0, rayDir));
+        float  omc       = cosT > 0.0 ? dot(perp, perp) / (1.0 + cosT) : 1.0 - cosT;   // 1 - c without cancellation
+        float  r2        = r0 * r0;
+        float3 dxz       = cross(rayDir, z);
+        float3 zxx       = cross(z, x0);
+        float3 da = (dxz - dot(dxz, rayDir) * rayDir) * (1.0 / (r2 * omc) - 0.5 / r2)
+                  - Lam * xi * ((2.0 - cosT) / (r2 * r2 * omc * omc))
+                  + (1.0 + cosT) * (zxx - dot(zxx, rayDir) * rayDir) / (r2 * r0);
+        bent += 2.0 * M * a * da;
+    }
+    bentDir = normalize(bent);
+    return atan2(length(cross(rayDir, bentDir)), dot(rayDir, bentDir));
 }
 
 // The impact parameter (in M) beyond which the series is good to `tolRad`: the
-// terms it leaves out are the spin's frame dragging (~4 |a|/M u^2) and the 4th
-// order (3465 pi/64 u^4 ~ 170 u^4), each with 1.5x headroom (measured against the
-// integrator: up to ~4.9 |a| u^2 and ~1.2x the 4th-order term). Never below minB.
+// terms it leaves out are the spin's cubic cross term (about 10 pi |a|/M u^3, measured
+// against the integrator at a finite camera distance: 10 to 32 |a| u^3) and the 4th
+// order (3465 pi/64 u^4 ~ 170 u^4), each with 1.5x headroom. Never below minB.
 float WeakFieldAutoB(float aOverM, float tolRad, float minB)
 {
     float tol = max(tolRad, 1e-9);
-    float bSpin  = sqrt(6.0 * abs(aOverM) / tol);
+    float bSpin  = pow(15.0 * 3.14159265 * abs(aOverM) / tol, 1.0 / 3.0);
     float bOrder = pow(255.0 / tol, 0.25);
     return max(minB, max(bSpin, bOrder));
 }
@@ -117,7 +144,7 @@ float WeakFieldDeflection(GpuBlackHole bh, float3 x0, float3 rayDir, float weakB
         return -1.0;
     float reach = weakB > 0.0 ? WeakFieldReach(bh, weakB, starMinRadius)
                               : WeakFieldAutoReach(bh, tolRad, -weakB, starMinRadius);
-    return WeakFieldDeflectionCore(BH_Mass(bh), x0, rayDir, reach, bentDir);
+    return WeakFieldDeflectionCore(BH_Mass(bh), BH_Spin(bh), x0, rayDir, reach, bentDir);
 }
 
 #endif // BLACKHOLE_WEAK_FIELD_HLSL

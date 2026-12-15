@@ -1209,7 +1209,9 @@ static void CheckEscapeDirection(bool f32)
 // that impact parameter come out within the tolerance it was asked for.
 static double WeakAutoB(double aOverM, double tol)   // mirrors WeakFieldAutoB (minB 0)
 {
-    return std::max(std::sqrt(6.0 * std::abs(aOverM) / tol), std::pow(255.0 / tol, 0.25));
+    // The spin's first-order term is in the shortcut; its cubic cross term (10 pi |a| u^3, with
+    // 1.5x headroom) and the 4th Schwarzschild order are what the threshold keeps under tol.
+    return std::max(std::cbrt(15.0 * 3.14159265358979 * std::abs(aOverM) / tol), std::pow(255.0 / tol, 0.25));
 }
 
 // f32: the shortcut in the single-precision build from an fp32 camera ray (what the VR /
@@ -1229,13 +1231,20 @@ static void CheckWeakFieldShortcut(bool f32)
     struct Case { double D, b, a, tilt, back; };
     std::vector<Case> cases;
     for (double D : {300.0, 2000.0, 20000.0})
-        for (double a : {0.0, 0.9})
+        for (double a : {0.0, 0.9, -0.6})
             for (double b : {30.0, 60.0, 120.0, 250.0, 600.0, 1500.0})
             {
                 if (b > 0.5 * D) continue;
                 cases.push_back({D, b, a, 0.0, 0.0});
                 cases.push_back({D, b, a, 0.7, 0.0});        // out of the equatorial plane
+                cases.push_back({D, b, a, 1.45, 0.0});       // over the pole (the spin axis)
             }
+    for (double a : {0.9, -0.9})                              // a near camera, where the textbook
+        for (double b : {40.0, 80.0})                         // infinite-distance term is off by a / r0^2
+        {
+            cases.push_back({100.0, b, a, 0.0, 0.0});
+            cases.push_back({100.0, b, a, 1.0, 0.0});
+        }
     for (double D : {300.0, 20000.0})
         cases.push_back({D, 0.0, 0.9, 0.3, 1.0});            // heading away from the hole
     std::vector<In> cam;
@@ -1269,7 +1278,7 @@ static void CheckWeakFieldShortcut(bool f32)
     const auto shortcut = GpuContext::Get().Run(TEST_WEAKFIELD, wf, f32);
     // One dispatch per distance keeps each under the GPU watchdog.
     std::vector<Out> out(integ.size());
-    for (double D : {300.0, 2000.0, 20000.0})
+    for (double D : {100.0, 300.0, 2000.0, 20000.0})
     {
         std::vector<In> part; std::vector<size_t> idx;
         for (size_t i = 0; i < integ.size(); ++i)
@@ -1286,7 +1295,7 @@ static void CheckWeakFieldShortcut(bool f32)
         const double bend = AngleBetween(shortcut[i].v[1], out[i].v[1]);
         const double u = c.b > 0.0 ? M / c.b : 0.0;
         std::printf("[ %s ] D=%6.0f b=%6.1f a=%.1f tilt=%.1f%s: bend %.3e, shortcut error %.2e (budget terms: spin %.1e, 4th %.1e)\n",
-                    f32 ? "f32 weak" : "weak    ", c.D, c.b, c.a, c.tilt, c.back > 0.0 ? " away" : "", bend, err, 4.0 * c.a * u * u, 170.0 * u * u * u * u);
+                    f32 ? "f32 weak" : "weak    ", c.D, c.b, c.a, c.tilt, c.back > 0.0 ? " away" : "", bend, err, 15.0 * 3.14159265 * std::abs(c.a) * u * u * u, 170.0 * u * u * u * u);
         // Budget: a ray at or beyond WeakAutoB(a, tol) must come out within tol, for the
         // tightest tolerance whose threshold this ray still meets (plus the finite-distance
         // gauge term, ~ M b / D^2, which the series does not model).

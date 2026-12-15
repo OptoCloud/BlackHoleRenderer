@@ -200,13 +200,24 @@ gauge = (M / r0) sinT cosT
 
 This is the post-Newtonian series for a source at infinity (`4u + 15 pi/4 u^2 + 128/3 u^3`), weighted by the share of the path a finite-distance observer still covers. The `gauge` term is the tilt of the first-order Schwarzschild track at the camera radius `r0`, the same tail the integrator adds at its escape sphere, so the two agree. The ray direction used is the photon's own coordinate velocity `g^{i nu} p_nu` (`WeakFieldPhotonDirKS`), so the moving observer's aberration is included.
 
-The threshold `b` (`WeakFieldAutoB`) is chosen so that the omitted frame-dragging term (`~4 |a|/M u^2`) and the omitted fourth-order term (`3465 pi/64 u^4 ~ 170 u^4`) each stay under the tolerance with 1.5x headroom:
+The spin's first-order (frame-dragging) deflection is added to the bent direction. It is the Born integral of the integrator's own force along the straight line from the camera to infinity, plus the velocity-to-momentum conversion at the camera, in these Kerr-Schild coordinates, so it holds at a finite camera distance (the textbook `4 a M / b^2` assumes the camera at infinity and is off by about `a / r0^2`). With `d` the traced direction, `c = cosT`, `xi` the part of the camera position across the ray, `Lam = z . (x0 x d)` and `Pp` projecting across the ray:
 
 ```
-b >= max( sqrt(6 |a/M| / tol), (255 / tol)^(1/4) )   (in M)
+delta = 2 M a [ Pp(d x z) (1 / (r0^2 (1 - c)) - 1 / (2 r0^2))
+                - Lam xi (2 - c) / (r0^4 (1 - c)^2)  +  (1 + c) Pp(z x x0) / r0^3 ]
 ```
 
-The threshold is never inside the disk, star or object reach plus 4 M (`WeakFieldReach`). `GpuShaders(F32).WeakFieldShortcutMatchesIntegrator` checks the bound against the integrator (camera distances 300 to 20000 M, b = 30 to 1500 M, a = 0 and 0.9, in-plane and tilted, and rays pointing away).
+(`a` is signed, the spin axis is +Z; `1 - c` is computed as `sinT^2 / (1 + c)` where `c` is near 1.) What it leaves out is cubic in `u`, about `10 pi |a/M| u^3` (measured 10 to 32 `|a| u^3`).
+
+The threshold `b` (`WeakFieldAutoB`) is chosen so that the omitted cubic spin term and the omitted fourth-order term (`3465 pi/64 u^4 ~ 170 u^4`) each stay under the tolerance with 1.5x headroom:
+
+```
+b >= max( (15 pi |a/M| / tol)^(1/3), (255 / tol)^(1/4) )   (in M)
+```
+
+At 4K with a 0.1 pixel tolerance and a = 0.9 this is about 96 M (it was about 334 M with the frame-dragging term left out), so many more rays skip the integrator.
+
+The threshold is never inside the disk, star or object reach plus 4 M (`WeakFieldReach`). `GpuShaders(F32).WeakFieldShortcutMatchesIntegrator` checks the bound against the integrator (camera distances 100 to 20000 M, b = 30 to 1500 M, a = 0, 0.9, -0.6 and -0.9, in-plane, tilted and over the pole, and rays pointing away).
 
 - Full render (`TileTransport.hlsl`): automatic threshold, tolerance 0.1 pixel.
 - Desktop preview (`GenerateSamples.hlsl`): automatic threshold, tolerance a quarter pixel, floor 1 M. These rays are shaded in the sample-generation pass and never enter the trace list.
@@ -426,7 +437,7 @@ What the renderer deliberately does not model, in one place:
 - **Illumination.** Sunlight on the disk and the object, and disk light on the object, travel in straight lines: they are not lensed. Disk light on the object has no shadow from the hole or the gas. Only the outgoing leg's `g^4` is applied to scattered sunlight.
 - **Bodies.** The star and the object are tested against straight chords of each step. Far from the hole, where a body can exist, a step's path is straight to well under a pixel. The star and the object are static emitters (they do not orbit).
 - **Escape tail.** The bending beyond the escape sphere is first order in `M/R` and ignores spin.
-- **Weak-field shortcut.** Omits frame dragging and the fourth-order term, within the chosen tolerance.
+- **Weak-field shortcut.** Omits the cubic spin term and the fourth-order term, within the chosen tolerance.
 - **Sky Doppler.** Treats every sky colour as a blackbody of its fitted colour temperature.
 - **Integrator.** RK4 with heuristic caps and a drift test on the GPU; adaptive Dormand-Prince exists only in the CPU reference. Crossings (disk plane, gas samples) use the Hermite dense output of each step.
 - **Precision.** fp32 (preview, VR) loses accuracy near the photon ring and the horizon; the full render is fp64.
