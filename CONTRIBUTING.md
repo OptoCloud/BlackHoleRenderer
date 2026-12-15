@@ -1,5 +1,7 @@
 # Contributing
 
+Using a coding agent? [AGENTS.md](AGENTS.md) is the short guide for it (layout, build, test, rules), and `.claude/skills/` has task recipes (build, tests, headless renders, adding a shader).
+
 ## Build and test loop
 
 ```
