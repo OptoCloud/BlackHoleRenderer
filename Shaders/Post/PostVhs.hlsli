@@ -763,7 +763,14 @@ PP_FN void VhsReadSample(PP_RWBUF(float) V, PP_BUF(VhsFrame) F, int R, int i, ui
     const float y = plerp(V[VhsLineAt(F, kVhsTrk0, R)], V[VhsLineAt(F, kVhsTrk1, R)], t);
     const float spos = float(R * N + i) + off;
     const float P = F[0].pitch, W = F[0].headW;
-    const float ovO = VhsOverlap(y - 0.5f * W, y + 0.5f * W, -0.5f * P, 0.5f * P);
+    // Own track, plus tracks n+-2: they have the head's own azimuth, so they play through the
+    // spacing loss alone, and a head wider than the pitch (LP/EP) reaches them once it
+    // mistracks by (3P - W) / 2. They hold the same-parity field of the neighbouring frame;
+    // the frame is a still, so that is the own field's signal (summed in phase: the
+    // aligned-recording limit).
+    const float ovO = VhsOverlap(y - 0.5f * W, y + 0.5f * W, -0.5f * P, 0.5f * P)
+                    + VhsOverlap(y - 0.5f * W, y + 0.5f * W, 1.5f * P, 2.5f * P)
+                    + VhsOverlap(y - 0.5f * W, y + 0.5f * W, -2.5f * P, -1.5f * P);
     float rf = ovO / F[0].wRef * VhsReadCubic(V, F, kVhsHO, f, spos) + VhsReadCubic(V, F, kVhsHN, f, spos);
     rf += F[0].headNoise * VhsGauss(StressHash(VhsDeckSeed(F, gen, 7u), fieldAbs, uint(R * N + i), 0x4EAu));
     V[VhsAt(F, kVhsRf, R * N + i)] = rf;

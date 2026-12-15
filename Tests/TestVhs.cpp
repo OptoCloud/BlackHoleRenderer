@@ -381,6 +381,41 @@ TEST(Vhs, CloggedHeadPlaysSnow)
     EXPECT_GT(kept, rows / 3);   // the good head still plays
 }
 
+// A wide EP head (26 um on a 19.3 um pitch, P = 19.3) centred on track n+1 (tracking 1.0)
+// covers 3.35 um of its own track, 3.35 um of n+2 (its own azimuth again) and all of n+1.
+// At tracking 0.826 it covers 6.7 um of its own track and all of n+1: the same RF, so about
+// the same noise (measured 1.14x: the track curvature and flutter move the head a few um
+// along the field, which changes the two overlaps differently). Without the n+2 pickup the
+// first case has half the same-azimuth signal: 1.71x.
+TEST(Vhs, MistrackedEpHeadPlaysTheSameAzimuthTrack)
+{
+    const int w = 320, h = 240;
+    const std::vector<Half4> in = Image(w, h, [&](int, int) { return Vec3(0.5f); });
+    auto noise = [&](float tracking) {
+        PostProcessSettings s;
+        s.vhsEnable = true;
+        s.vhsSpeed = PostProcessSettings::VhsSpeed::EP;
+        s.vhsWear = 0.3f;
+        s.vhsJitter = 0.0f;
+        s.vhsTension = 0.0f;
+        s.vhsTracking = tracking;
+        s.frameIndex = 5;
+        const Played r = Grade(s, in, w, h);
+        double sum = 0.0, sum2 = 0.0;
+        int n = 0;
+        for (int y = h / 8; y < h - h / 8; ++y)
+            for (int x = w / 8; x < w - w / 8; ++x)
+            {
+                const double l = Luma(Rgb(r.out[static_cast<size_t>(y) * w + x]));
+                sum += l; sum2 += l * l; ++n;
+            }
+        return std::sqrt(std::max(sum2 / n - (sum / n) * (sum / n), 0.0));
+    };
+    const double near = noise(0.826f), onN1 = noise(1.0f);
+    if (Diag()) std::printf("EP luma noise: tracking 0.826 %.4f, on n+1 %.4f\n", near, onN1);
+    EXPECT_LT(onN1, 1.3 * near);
+}
+
 // Deterministic per frame: the same frame twice (separate backends, as a frame graded alone
 // and in a sequence) is bit-identical; the next frame has new noise and new fields.
 TEST(Vhs, DeterministicPerFrame)
