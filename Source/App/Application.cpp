@@ -1551,6 +1551,46 @@ void Application::SyncNav()
         m_nav.Place(actual);
 }
 
+void Application::FlyToStar(const universe::NearStarInfo& star)
+{
+    // Stop a safe way off: 200 stellar radii, at least 5 AU, along the line to the star.
+    const double standoffPc = std::max(200.0 * star.radiusPc, 5.0 / universe::kAuPerPc);
+    const DVec3 dir = star.rel / std::max(star.distPc, 1e-30);
+    const double travelPc = std::max(star.distPc - standoffPc, 0.0);
+    const BlackHoleParams& bp = m_blackHole.Params();
+    const DVec3 pos = bp.center + m_nav.HoleRelative() + dir * (travelPc * m_nav.UnitsPerPc());
+    m_flight.Stop();
+    m_camera.SetLook(pos, std::atan2(dir.y, dir.x), std::asin(std::clamp(dir.z, -1.0, 1.0)), 0.0);
+    ShowToast(("Flying to " + universe::StarDesignation(star.id)).c_str(), 3.0);
+}
+
+void Application::DrawNearestStars()
+{
+    if (!ImGui::TreeNode("Nearest stars"))
+        return;
+    const auto stars = m_nearStars.Nearest(m_nav.GalaxyModelPositionPc(), m_nav.GalaxyToTierMatrix(), 8);
+    if (stars.empty())
+        ImGui::TextDisabled("No generated stars here (outside the galaxy, or the starfield is off).");
+    for (size_t i = 0; i < stars.size(); ++i)
+    {
+        const universe::NearStarInfo& s = stars[i];
+        char dist[48];
+        if (s.distPc < 0.01)
+            std::snprintf(dist, sizeof(dist), "%.1f AU", s.distPc * universe::kAuPerPc);
+        else
+            std::snprintf(dist, sizeof(dist), "%.2f pc (%.2f ly)", s.distPc, s.distPc * 3.26156);
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::Text("%s  %c  %.3g Lsun  %.0f K", universe::StarDesignation(s.id).c_str(), s.cls, s.lum, s.temp);
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", dist);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Fly to"))
+            FlyToStar(s);
+        ImGui::PopID();
+    }
+    ImGui::TreePop();
+}
+
 void Application::UpdateUniverseNav()
 {
     SyncNav();
@@ -1985,6 +2025,7 @@ void Application::DrawUI()
                         ui::Readout("%s tier   %.1f pc from the galactic centre", tiers[static_cast<int>(m_nav.CurrentTier())],
                                     glm::length(gp));
                     }
+                    DrawNearestStars();
                 }
                 ImGui::EndDisabled();
                 ImGui::EndDisabled();

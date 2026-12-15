@@ -81,6 +81,10 @@ public:
         return m_addr[slot % m_buf.size()];
     }
 
+    std::vector<universe::NearStarInfo> Nearest(const DVec3& cameraModelPc, const glm::dmat3& modelToTier, size_t n) const
+    {
+        return m_field.Nearest(cameraModelPc, modelToTier, n);
+    }
     uint32_t LastCount() const { return m_set.count; }
     double   NearestPc() const
     {

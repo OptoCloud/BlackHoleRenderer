@@ -24,6 +24,7 @@
 // Positions are in the tier frame (the world's axes), the frame rays are in.
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "Universe/Generator.h"
@@ -55,6 +56,23 @@ struct NearStarBuffer
     size_t   StarOffset() const;
 };
 
+// One star, for lists and for picking: where it is from the camera (tier frame, pc) and what it is.
+struct NearStarInfo
+{
+    uint64_t    id = 0;
+    DVec3       rel{0.0};       // pc from the camera, tier frame
+    double      distPc = 0.0;
+    float       lum = 1.0f;     // Lsun
+    float       temp = 5772.0f; // K
+    double      radiusPc = 0.0;
+    char        cls = 'G';      // O B A F G K M
+};
+
+// Spectral class letter from the surface temperature.
+char SpectralClass(double tempK);
+// A short stable designation from the star's id, for example "SP-3F9A0C21".
+std::string StarDesignation(uint64_t id);
+
 // The stars of a galaxy within a radius of a point. Caches the stars it generated (a larger
 // ball than asked for), so a camera that moves a little rebuilds only the binning.
 class NearStarField
@@ -65,12 +83,16 @@ public:
     void Build(const Galaxy& g, const DVec3& cameraModelPc, const glm::dmat3& modelToTier,
                double radiusPc, int bins, NearStarBuffer& out);
 
+    // The `n` stars nearest `cam` (model frame) in the cache, nearest first, with positions
+    // rotated into the tier frame. Only stars the last Build covered are certain to be found.
+    std::vector<NearStarInfo> Nearest(const DVec3& cam, const glm::dmat3& modelToTier, size_t n) const;
+
     // Stars generated into the cache so far (for tests).
     size_t CachedCount() const { return m_cache.size(); }
     uint32_t CacheRebuilds() const { return m_rebuilds; }
 
 private:
-    struct Cached { DVec3 pos; float lum; float temp; };
+    struct Cached { DVec3 pos; float lum; float temp; uint64_t id; };
     std::vector<Cached> m_cache;
     DVec3    m_cacheCentre{0.0};
     double   m_cacheRadius = -1.0;

@@ -257,6 +257,8 @@ private:
     bool        m_nearStarsOn = true;   // BHR_NO_NEAR_STARS=1 turns the generated near stars off
     NearStarStream m_nearStars;     // generated stars around the camera, for the starfield shaders
     void SyncNav();                 // nav follows the camera when something else moved it
+    void FlyToStar(const universe::NearStarInfo& star);   // stop beside a generated star, facing it
+    void DrawNearestStars();        // the TAB panel's list of the nearest stars
     void UpdateUniverseNav();       // per frame: sync, and hand the starfield its observer
     void UpdateFlight(double dt, const bool* keys, double mouseDx, double mouseDy, double rollDir, bool brake);
     void SetFlightMode(bool on);

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 namespace bhr::universe {
@@ -18,6 +19,44 @@ int NearStarBin(const DVec3& d, int bins)
     const int iu = std::clamp(static_cast<int>(std::floor((u / m * 0.5 + 0.5) * bins)), 0, bins - 1);
     const int iv = std::clamp(static_cast<int>(std::floor((v / m * 0.5 + 0.5) * bins)), 0, bins - 1);
     return face * bins * bins + iv * bins + iu;
+}
+
+char SpectralClass(double t)
+{
+    return t >= 30000.0 ? 'O' : t >= 10000.0 ? 'B' : t >= 7500.0 ? 'A' : t >= 6000.0 ? 'F'
+         : t >= 5200.0 ? 'G' : t >= 3700.0 ? 'K' : 'M';
+}
+
+std::string StarDesignation(uint64_t id)
+{
+    uint64_t x = id * 0x9e3779b97f4a7c15ull;
+    x ^= x >> 29;
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "SP-%08X", static_cast<unsigned>(x & 0xffffffffu));
+    return buf;
+}
+
+std::vector<NearStarInfo> NearStarField::Nearest(const DVec3& cam, const glm::dmat3& m, size_t n) const
+{
+    std::vector<NearStarInfo> all;
+    all.reserve(m_cache.size());
+    for (const Cached& c : m_cache)
+    {
+        NearStarInfo s;
+        s.id       = c.id;
+        s.rel      = m * (c.pos - cam);
+        s.distPc   = glm::length(s.rel);
+        s.lum      = c.lum;
+        s.temp     = c.temp;
+        s.radiusPc = NearStarRadiusPc(c.lum, c.temp);
+        s.cls      = SpectralClass(c.temp);
+        all.push_back(s);
+    }
+    n = std::min(n, all.size());
+    std::partial_sort(all.begin(), all.begin() + n, all.end(),
+                      [](const NearStarInfo& a, const NearStarInfo& b) { return a.distPc < b.distPc; });
+    all.resize(n);
+    return all;
 }
 
 double NearStarRadiusPc(double L, double T)
@@ -79,7 +118,7 @@ void NearStarField::Build(const Galaxy& g, const DVec3& cam, const glm::dmat3& m
                     {
                         const DVec3 pos = DVec3(double(s.cell.x), double(s.cell.y), double(s.cell.z)) * kStarCellPc + s.off;
                         if (glm::length(pos - cam) <= R)
-                            m_cache.push_back({pos, s.luminositySolar, s.temperatureK});
+                            m_cache.push_back({pos, s.luminositySolar, s.temperatureK, s.id});
                     }
         m_cacheCentre = cam;
         m_cacheRadius = R;

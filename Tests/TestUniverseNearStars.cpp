@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <set>
+#include <string>
 
 #include "Universe/NearStars.h"
 
@@ -187,4 +188,42 @@ TEST(UniverseNearStars, TheNearestStarIsAFewParsecsAway)
     // Poisson with 0.0698 per pc^3: the nearest is at ~1.5 pc, essentially always under 5.
     EXPECT_GT(best, 0.0);
     EXPECT_LT(best, 5.0);
+}
+
+TEST(UniverseNearStars, TheNearestListIsSortedAndMatchesTheBuffer)
+{
+    NearStarField f;
+    NearStarBuffer b;
+    const Galaxy mw = MilkyWay();
+    const glm::dmat3 m = GalaxyToTier(mw);
+    f.Build(mw, kSun, m, 30.0, kNearStarBins, b);
+    const auto list = f.Nearest(kSun, m, 8);
+    ASSERT_EQ(list.size(), 8u);
+    for (size_t i = 1; i < list.size(); ++i)
+        EXPECT_LE(list[i - 1].distPc, list[i].distPc);
+
+    double best = 1e30;                                   // the buffer's nearest star is the list's first
+    for (uint32_t i = 0; i < b.count; ++i)
+    {
+        const float* p = &b.stars[static_cast<size_t>(i) * 8];
+        best = std::min(best, glm::length(DVec3(p[0], p[1], p[2])));
+    }
+    EXPECT_NEAR(list[0].distPc, best, 1e-5);
+    EXPECT_NEAR(glm::length(list[0].rel), list[0].distPc, 1e-9);
+
+    std::set<std::string> names;
+    for (const auto& s : list) names.insert(StarDesignation(s.id));
+    EXPECT_EQ(names.size(), list.size());                 // distinct, and stable between calls
+    EXPECT_EQ(StarDesignation(list[0].id), StarDesignation(f.Nearest(kSun, m, 1)[0].id));
+}
+
+TEST(UniverseNearStars, SpectralClassesFollowTemperature)
+{
+    EXPECT_EQ(SpectralClass(35000.0), 'O');
+    EXPECT_EQ(SpectralClass(15000.0), 'B');
+    EXPECT_EQ(SpectralClass(8000.0), 'A');
+    EXPECT_EQ(SpectralClass(6500.0), 'F');
+    EXPECT_EQ(SpectralClass(5772.0), 'G');
+    EXPECT_EQ(SpectralClass(4500.0), 'K');
+    EXPECT_EQ(SpectralClass(3000.0), 'M');
 }
