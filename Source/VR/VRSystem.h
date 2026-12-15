@@ -114,11 +114,22 @@ public:
     // commands already submitted to `vk.queue`.
     void SubmitOverlay(const VulkanHandles& vk, VkImage image, uint32_t width, uint32_t height, VkFormat format);
 
+    // The part of a submitted image the compositor uses, in texture coordinates of the
+    // whole image (u right, v down from the top-left texel corner). The default is all of it.
+    struct TextureBounds
+    {
+        float uMin = 0.0f, vMin = 0.0f;
+        float uMax = 1.0f, vMax = 1.0f;
+    };
+
     // Hand one eye's finished image to the compositor. The image must be in
     // VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL and the commands that fill it must
-    // already be submitted to `vk.queue`. No-op for the simulated headset.
+    // already be submitted to `vk.queue`. `bounds`: the rectangle holding the eye's
+    // view (the compositor resamples only that, once, for its lens distortion).
+    // No-op for the simulated headset.
     void Submit(int eye, const VulkanHandles& vk, VkImage image,
-                uint32_t width, uint32_t height, VkFormat format);
+                uint32_t width, uint32_t height, VkFormat format,
+                const TextureBounds& bounds = {});
 
 private:
     Backend     m_backend   = Backend::None;

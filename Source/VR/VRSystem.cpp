@@ -366,7 +366,8 @@ static vr::VRVulkanTextureData_t MakeVkTexture(const VRSystem::VulkanHandles& vk
 #endif
 
 void VRSystem::Submit(int eye, const VulkanHandles& vk, VkImage image,
-                      uint32_t width, uint32_t height, VkFormat format)
+                      uint32_t width, uint32_t height, VkFormat format,
+                      const TextureBounds& bounds)
 {
 #if BHR_HAVE_OPENVR
     if (m_backend == Backend::OpenVR)
@@ -374,8 +375,10 @@ void VRSystem::Submit(int eye, const VulkanHandles& vk, VkImage image,
         vr::VRVulkanTextureData_t data = MakeVkTexture(vk, image, width, height, format);
 
         vr::Texture_t tex{&data, vr::TextureType_Vulkan, vr::ColorSpace_Auto};
+        // Vulkan images, like DirectX ones, have v = 0 at the top row: no flip.
+        vr::VRTextureBounds_t vb{bounds.uMin, bounds.vMin, bounds.uMax, bounds.vMax};
         const vr::EVRCompositorError err =
-            vr::VRCompositor()->Submit(eye == 0 ? vr::Eye_Left : vr::Eye_Right, &tex);
+            vr::VRCompositor()->Submit(eye == 0 ? vr::Eye_Left : vr::Eye_Right, &tex, &vb);
         // DoNotHaveFocus is routine (dashboard open, another scene app in front).
         if (err != vr::VRCompositorError_None && err != vr::VRCompositorError_DoNotHaveFocus
             && !m_submitErrorLogged)
@@ -386,7 +389,7 @@ void VRSystem::Submit(int eye, const VulkanHandles& vk, VkImage image,
         return;
     }
 #endif
-    (void) eye; (void) vk; (void) image; (void) width; (void) height; (void) format;
+    (void) eye; (void) vk; (void) image; (void) width; (void) height; (void) format; (void) bounds;
 }
 
 // --------------------------------------------------------------------------

@@ -29,6 +29,12 @@ the simulated headset. VR cannot be combined with a headless job.
   the per-ray sky back on.
 - The desktop camera (orbit or free-fly, mouse and keyboard) is the rig: the headset's
   tracking space rides on it, so the keyboard still flies you around while you look about.
+- With post FX off each eye is shown through the desktop preview's display transform:
+  the full render's exposure (Render mode, "Exposure EV") and Reinhard curve, no bloom.
+- A governor-scaled eye is not stretched to the full eye size before it is handed over:
+  it is copied 1:1 into the top-left of the eye image and SteamVR is given that rectangle
+  as the texture bounds, so the compositor resamples the picture once (for its lens
+  distortion) instead of twice.
 - The window mirrors both eyes side by side, or only the left one ("Mirror both eyes").
 - Render mode, quick render, screenshots (F12) and full screen are not available in VR.
 

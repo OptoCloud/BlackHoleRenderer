@@ -586,7 +586,13 @@ bool Application::RenderVRFrame(long frameNo)
         for (int eye = 0; eye < 2; ++eye)
             m_vrDisplay[eye].Record(cmd, active, m_tile.GetExposureEV());
 
-    // Traced sub-rectangle -> full-size submit image (linear upscale + sRGB encode).
+    // Traced sub-rectangle -> the top-left of the submit image, 1:1 (sRGB encode only). The
+    // compositor is told which rectangle that is (texture bounds, Submit below) and resamples
+    // it once for its lens distortion, instead of a linear upscale here and a second resample
+    // there. One more column and row repeat the edge, so the compositor's bilinear taps at the
+    // bounds' edge read the picture, not an old frame.
+    const auto aw = static_cast<int32_t>(active.width), ah = static_cast<int32_t>(active.height);
+    const auto ew = static_cast<int32_t>(m_vrEyeExtent.width), eh = static_cast<int32_t>(m_vrEyeExtent.height);
     for (int eye = 0; eye < 2; ++eye)
     {
         // "hdr" is whichever image holds this eye's final display-referred linear picture:
@@ -598,21 +604,30 @@ bool Application::RenderVRFrame(long frameNo)
             Barrier(cmd, hdr, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                     VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT,
                     VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-        // Fully overwritten, so the old contents (last frame, already consumed by
-        // the compositor and the mirror) can be discarded.
+        // Only the active rectangle (and its edge copy) is written; what lies outside is
+        // never shown, so the old contents can be discarded. After the compositor's and the
+        // mirror's reads of the last frame.
         Barrier(cmd, submit, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
+                VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_SHADER_READ_BIT,
                 VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
 
-        VkImageBlit2 region{};
-        region.sType = VK_STRUCTURE_TYPE_IMAGE_BLIT_2;
-        region.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        region.srcSubresource.layerCount = 1;
-        region.srcOffsets[1] = {static_cast<int32_t>(active.width), static_cast<int32_t>(active.height), 1};
-        region.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        region.dstSubresource.layerCount = 1;
-        region.dstOffsets[1] = {static_cast<int32_t>(m_vrEyeExtent.width),
-                                static_cast<int32_t>(m_vrEyeExtent.height), 1};
+        // src rectangle -> dst rectangle, same size (nearest: a copy with the sRGB encode).
+        VkImageBlit2 regions[4]{};
+        uint32_t     n = 0;
+        auto add = [&](int32_t sx0, int32_t sy0, int32_t sx1, int32_t sy1, int32_t dx, int32_t dy) {
+            VkImageBlit2& r = regions[n++];
+            r.sType = VK_STRUCTURE_TYPE_IMAGE_BLIT_2;
+            r.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            r.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            r.srcOffsets[0] = {sx0, sy0, 0};
+            r.srcOffsets[1] = {sx1, sy1, 1};
+            r.dstOffsets[0] = {dx, dy, 0};
+            r.dstOffsets[1] = {dx + (sx1 - sx0), dy + (sy1 - sy0), 1};
+        };
+        add(0, 0, aw, ah, 0, 0);
+        if (aw < ew)            add(aw - 1, 0, aw, ah, aw, 0);              // right edge column
+        if (ah < eh)            add(0, ah - 1, aw, ah, 0, ah);              // bottom edge row
+        if (aw < ew && ah < eh) add(aw - 1, ah - 1, aw, ah, aw, ah);        // corner
 
         VkBlitImageInfo2 blit{};
         blit.sType          = VK_STRUCTURE_TYPE_BLIT_IMAGE_INFO_2;
@@ -620,9 +635,9 @@ bool Application::RenderVRFrame(long frameNo)
         blit.srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
         blit.dstImage       = submit;
         blit.dstImageLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        blit.regionCount    = 1;
-        blit.pRegions       = &region;
-        blit.filter         = VK_FILTER_LINEAR;
+        blit.regionCount    = n;
+        blit.pRegions       = regions;
+        blit.filter         = VK_FILTER_NEAREST;
         vkCmdBlitImage2(cmd, &blit);
 
         // The compositor requires TRANSFER_SRC_OPTIMAL at Submit; the mirror blit
@@ -643,8 +658,7 @@ bool Application::RenderVRFrame(long frameNo)
         const int   eyes        = m_vrMirrorBoth ? 2 : 1;
         const float sliceAspect = (static_cast<float>(window.width) / static_cast<float>(eyes))
                                 / static_cast<float>(std::max(window.height, 1u));
-        const auto  W = static_cast<int32_t>(m_vrEyeExtent.width);
-        const auto  H = static_cast<int32_t>(m_vrEyeExtent.height);
+        const int32_t W = aw, H = ah;   // the eye's picture: the active rectangle at the top-left
         int32_t cw = W, ch = H;
         if (static_cast<float>(W) / static_cast<float>(H) > sliceAspect)
             cw = std::clamp(static_cast<int32_t>(static_cast<float>(H) * sliceAspect), 1, W);
@@ -675,9 +689,12 @@ bool Application::RenderVRFrame(long frameNo)
     vk.device         = m_renderer.GetDevice();
     vk.queue          = m_renderer.GetGraphicsQueue();
     vk.queueFamily    = m_renderer.GetQueueFamily();
+    const VRSystem::TextureBounds bounds{0.0f, 0.0f,
+                                         static_cast<float>(aw) / static_cast<float>(ew),
+                                         static_cast<float>(ah) / static_cast<float>(eh)};
     for (int eye = 0; eye < 2; ++eye)
         m_vr.Submit(eye, vk, m_vrEyeSubmit[eye].GetImage(),
-                    m_vrEyeExtent.width, m_vrEyeExtent.height, kEyeSubmitFormat);
+                    m_vrEyeExtent.width, m_vrEyeExtent.height, kEyeSubmitFormat, bounds);
     SubmitVRPanel();
 
     // BHR_VR_LOG=1: a line of governor stats every two seconds (headless checks).
