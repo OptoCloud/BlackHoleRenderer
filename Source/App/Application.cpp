@@ -380,9 +380,8 @@ bool Application::ReloadSky(const std::function<void()>& load, const std::string
     m_sky.Shutdown(device, m_renderer.GetAllocator());
     auto initProcedural = [&] {
         // The generated sky is the physical starfield, drawn per ray: the cubemap is a stub.
-        // VR still samples a baked texture (the per-ray stars cost too much there).
         m_sky.Init(device, m_renderer.GetAllocator(), m_renderer.GetGraphicsQueue(), m_renderer.GetQueueFamily(),
-                   m_vr.IsActive() ? SkyRenderer::kBakeFaceSize : SkyRenderer::kStubFaceSize);
+                   SkyRenderer::kStubFaceSize);
     };
 
     bool ok = true;
@@ -1717,10 +1716,11 @@ void Application::UpdateUniverseNav()
     }
 }
 
-void Application::UpdateFlight(double dt, const bool* keys, double mouseDx, double mouseDy, double rollDir, bool brake)
+void Application::UpdateFlight(double dt, const bool* keys, double mouseDx, double mouseDy, double rollDir, bool brake,
+                               const DVec3* analogDir)
 {
     SyncNav();
-    if (m_flight.Update(m_camera, m_blackHole.Params(), dt, keys, mouseDx, mouseDy, rollDir, brake))
+    if (m_flight.Update(m_camera, m_blackHole.Params(), dt, keys, mouseDx, mouseDy, rollDir, brake, analogDir))
         ShowToast("The ship reached the horizon. Gravity on the ship is now off.", 6.0);
     // Apply the displacement to the exact tiered position, and let the camera follow it.
     m_nav.Move(m_flight.lastMove);

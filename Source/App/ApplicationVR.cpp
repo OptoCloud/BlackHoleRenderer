@@ -113,11 +113,13 @@ void Application::InitVR()
     m_vrTargetFps = std::max(30.0f, m_vr.GetDisplayHz() * 0.5f);
     ApplyVREnvOverrides();
 
-    // The per-ray procedural sky costs more than everything else a typical ray
-    // does; the baked cubemap of the same sky is a single texture fetch. Default
-    // to the bake in VR (the "Procedural sky" checkbox turns it back on).
-    if (!EnvString("BHR_SKY"))
-        m_blackHole.Params().skyProcedural = false;
+    // The sky is the physical starfield in VR too (skyProcedural, the default): the cubemap is
+    // only a 16 px stub now, so forcing it here gave an extremely blurry sky.
+
+    // The headset flies with thrusters like the desktop: flight mode on, the ship's own view.
+    m_flight.SetEnabled(true);
+    if (m_camera.GetMode() != CameraMode::FreeFly)
+        m_camera.SwitchToFreeFly();
 
     m_vrStatsClock = NowSeconds();
     LOG_INFO("VR initialized: '{}', {}x{} per eye, target {:.0f} fps (floor {:.0f} fps)",
@@ -213,16 +215,18 @@ void Application::UpdateVRControls()
     io.MouseDrawCursor = m_vrLaserOnPanel;               // the pointer has to be visible in the headset
 
     // ---- Flying -----------------------------------------------------------------------
-    if (m_uiState != UiState::Fly || RenderLocked() || (!L.connected && !R.connected))
+    // The sticks are thrusters, like the keys and mouse on the desktop (the flight model): the
+    // left stick adds thrust along where the head looks (forward and sideways), the right stick
+    // pushes up and down and adds turn rate; letting go keeps the speed and the spin (stabilised
+    // RCS damps the spin, as on the desktop). Right trigger = sprint thrust, left trigger = brake.
+    if (m_uiState != UiState::Fly || RenderLocked())
         return;
     auto dead = [](float v) {
         const float a = std::abs(v);
         return a < 0.15f ? 0.0f : (v < 0.0f ? -1.0f : 1.0f) * (a - 0.15f) / 0.85f;
     };
-    const double mx = dead(L.stick.x), my = dead(L.stick.y);
-    const double tx = dead(R.stick.x), ty = dead(R.stick.y);
-    if (mx == 0.0 && my == 0.0 && tx == 0.0 && ty == 0.0)
-        return;
+    const double mx = L.connected ? dead(L.stick.x) : 0.0, my = L.connected ? dead(L.stick.y) : 0.0;
+    const double tx = R.connected ? dead(R.stick.x) : 0.0, ty = R.connected ? dead(R.stick.y) : 0.0;
 
     const double dt = std::min(static_cast<double>(m_timer.DeltaTime()), 0.1);
     // Directions come from where the head looks, levelled to the rig's up axis.
@@ -233,17 +237,20 @@ void Application::UpdateVRControls()
     DVec3 right = DVec3(worldFromHead[0]);
     fwd   = fwd - up * glm::dot(fwd, up);
     right = right - up * glm::dot(right, up);
-    if (glm::length(fwd) < 1e-6 || glm::length(right) < 1e-6)
-        return;
-    fwd = glm::normalize(fwd);
-    right = glm::normalize(right);
+    DVec3 thrustDir(0.0);
+    if (glm::length(fwd) > 1e-6 && glm::length(right) > 1e-6)
+        thrustDir = glm::normalize(fwd) * my + glm::normalize(right) * mx + up * ty;
+    if (glm::length(thrustDir) > 1.0)
+        thrustDir = glm::normalize(thrustDir);
 
-    const double speed = m_camera.GetMoveSpeed() * (1.0 + 4.0 * static_cast<double>(R.trigger))
-                       * (1.0 - 0.8 * static_cast<double>(L.trigger));
-    const DVec3 pos = m_camera.GetWorldPosition() + (fwd * my + right * mx + up * ty) * speed * dt;
-    // Yaw is counter-clockwise seen from above, so stick right turns clockwise.
-    const double yaw = m_camera.GetYaw() - tx * glm::radians(static_cast<double>(m_vrTurnRate)) * dt;
-    m_camera.SetLook(pos, yaw, m_camera.GetPitch(), m_camera.GetRoll());
+    bool keys[CameraKey_Count] = {};
+    keys[CameraKey_Sprint] = R.trigger > 0.5f;
+    // Yaw: the stick adds turn rate (the flight model's spin; positive turns right). The turn
+    // setting is the rate a held stick builds up to, reached in about a quarter of a second.
+    const double sens = std::max(m_camera.GetLookSensitivity(), 1e-9) * std::max(static_cast<double>(m_flight.mouse), 1e-9);
+    const double yawAccel = glm::radians(static_cast<double>(m_vrTurnRate)) * 4.0;
+    const double yawInput = tx * yawAccel * dt / sens;
+    UpdateFlight(dt, keys, yawInput, 0.0, 0.0, L.trigger > 0.5f, &thrustDir);
 }
 
 // --------------------------------------------------------------------------
@@ -499,7 +506,10 @@ bool Application::RenderVRFrame(long frameNo)
 
     if (!m_vrRecentered)
         RecenterVR();
+    if (!m_flight.on)                    // saved settings may have switched it off: the headset flies on thrusters
+        m_flight.SetEnabled(true);
     UpdateVRControls();
+    SyncCameraVelocity();
 
     if (!m_renderer.BeginFrame())
     {

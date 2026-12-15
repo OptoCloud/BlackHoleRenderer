@@ -109,7 +109,7 @@ void FlightModel::Level(Camera& camera, const BlackHoleParams& bp)
 }
 
 bool FlightModel::Update(Camera& camera, const BlackHoleParams& bp, double dt, const bool* keys,
-                         double mouseDx, double mouseDy, double rollDir, bool brake)
+                         double mouseDx, double mouseDy, double rollDir, bool brake, const DVec3* analogDir)
 {
     const double M = bp.mass, a = bp.spin;
     lastMove = DVec3(0.0);
@@ -135,9 +135,15 @@ bool FlightModel::Update(Camera& camera, const BlackHoleParams& bp, double dt, c
     if (keys[CameraKey_Left])    dir -= right;
     if (keys[CameraKey_Up])      dir += up;
     if (keys[CameraKey_Down])    dir -= up;
-    const bool thrusting = glm::dot(dir, dir) > 0.0;
+    double fraction = 1.0;
+    if (analogDir)
+    {
+        dir      = *analogDir;
+        fraction = std::min(1.0, glm::length(dir));
+    }
+    const bool thrusting = glm::dot(dir, dir) > 1e-12;
     if (thrusting) dir = glm::normalize(dir);
-    const double acc = static_cast<double>(thrust) * (keys[CameraKey_Sprint] ? 4.0 : 1.0);
+    const double acc = static_cast<double>(thrust) * fraction * (keys[CameraKey_Sprint] ? 4.0 : 1.0);
     const double dT  = dt * static_cast<double>(timeRate);
     const double dw  = acc * dT;                                    // rapidity gained this frame
     DVec3 rel = camera.GetWorldPosition() - bp.center;

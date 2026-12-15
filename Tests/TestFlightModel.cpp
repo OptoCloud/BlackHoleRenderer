@@ -178,3 +178,32 @@ TEST(FlightModel, SpeedDeficitStaysExactNearLightSpeed)
     }
     EXPECT_GT(r.ship.Gamma(r.cam, r.bp), 1e11);
 }
+
+// A headset stick is an analog thrust: its length is the fraction of full thrust, it adds speed
+// (it is not an absolute speed), and letting go keeps the speed.
+TEST(FlightModel, AnalogStickThrustIsProportionalAndLettingGoKeepsTheSpeed)
+{
+    Rig half(DVec3(500.0, 0.0, 0.0)), full(DVec3(500.0, 0.0, 0.0));
+    for (Rig* r : {&half, &full}) { r->ship.thrust = 0.05f; r->ship.timeRate = 5.0f; }
+    const DVec3 dirHalf(0.5, 0.0, 0.0), dirFull(1.0, 0.0, 0.0);
+    for (int i = 0; i < 60; ++i)
+    {
+        half.ship.Update(half.cam, half.bp, 1.0 / 60.0, half.keys, 0.0, 0.0, 0.0, false, &dirHalf);
+        full.ship.Update(full.cam, full.bp, 1.0 / 60.0, full.keys, 0.0, 0.0, 0.0, false, &dirFull);
+    }
+    const double sHalf = glm::length(half.ship.mom), sFull = glm::length(full.ship.mom);
+    EXPECT_GT(sHalf, 0.0);
+    EXPECT_NEAR(sHalf / sFull, 0.5, 0.03);                 // half stick = half the speed gained (non-relativistic)
+
+    // The stick released (zero vector): the speed stays, it does not fall to zero.
+    const DVec3 none(0.0);
+    for (int i = 0; i < 120; ++i)
+        full.ship.Update(full.cam, full.bp, 1.0 / 60.0, full.keys, 0.0, 0.0, 0.0, false, &none);
+    EXPECT_NEAR(glm::length(full.ship.mom), sFull, 1e-9);
+
+    // A stick pushed the other way subtracts.
+    const DVec3 back(-1.0, 0.0, 0.0);
+    for (int i = 0; i < 30; ++i)
+        full.ship.Update(full.cam, full.bp, 1.0 / 60.0, full.keys, 0.0, 0.0, 0.0, false, &back);
+    EXPECT_LT(glm::length(full.ship.mom), sFull);
+}

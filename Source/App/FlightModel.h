@@ -41,10 +41,11 @@ public:
     DVec3  lastMove{0.0};           // the displacement of the last Update, world units (the exact increment,
                                     // for the tiered position: UniverseNav::Move)
 
-    // One frame of flight. keys: CameraKey_* array. Returns true when the ship reached the
+    // One frame of flight. keys: CameraKey_* array. analogDir (a headset stick): a world-space thrust
+    // direction whose length (0..1) is the fraction of full thrust; it replaces the movement keys. Returns true when the ship reached the
     // horizon this frame (gravity is then switched off and the ship stopped).
     bool Update(Camera& camera, const BlackHoleParams& bp, double dt, const bool* keys,
-                double mouseDx, double mouseDy, double rollDir, bool brake);
+                double mouseDx, double mouseDy, double rollDir, bool brake, const DVec3* analogDir = nullptr);
     void SetEnabled(bool enable);   // resets speed, spin and ship time
     void Stop();                    // zero speed and spin
     // Speed measured by the hovering observer, in c.

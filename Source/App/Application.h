@@ -266,7 +266,8 @@ private:
     void FlyToStar(const universe::NearStarInfo& star);   // stop beside a generated star, facing it
     void DrawNearestStars();        // the TAB panel's list of the nearest stars
     void UpdateUniverseNav();       // per frame: sync, and hand the starfield its observer
-    void UpdateFlight(double dt, const bool* keys, double mouseDx, double mouseDy, double rollDir, bool brake);
+    void UpdateFlight(double dt, const bool* keys, double mouseDx, double mouseDy, double rollDir, bool brake,
+                      const DVec3* analogDir = nullptr);
     void SetFlightMode(bool on);
     void StopShip();                // zero speed and spin
     double FlightSpeed() const;     // speed seen by the local non-rotating observer, c
