@@ -54,8 +54,10 @@ jobs:
     env:
       # GitHub-hosted runners ship a pre-bootstrapped vcpkg at this path.
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg-root-placeholder
-      # Build dependencies once, then reuse via the GitHub Actions binary cache.
-      VCPKG_BINARY_SOURCES: 'clear;x-gha,readwrite'
+      # Build dependencies once, then reuse them: vcpkg's file binary cache in this folder,
+      # saved and restored by actions/cache below. (vcpkg removed its x-gha backend.)
+      VCPKG_BINARY_CACHE: ${{ github.workspace }}/vcpkg-bincache
+      VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/vcpkg-bincache,readwrite'
       # vcpkg's source-download cache; a file already here (right name, right SHA512) is
       # not downloaded again. Lets the step below route around a dead mirror.
       VCPKG_DOWNLOADS: ${{ github.workspace }}/vcpkg-downloads
@@ -66,19 +68,22 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Point VCPKG_ROOT at the runner's pre-installed vcpkg
         run: echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
 
-      # vcpkg's GitHub Actions binary cache needs these two tokens exported as
-      # real env vars (the runner only exposes them to this helper context).
-      - name: Export GitHub Actions cache tokens for vcpkg
-        uses: actions/github-script@v7
+      # Packages are stored by ABI hash, so an older cache (restore-keys) still serves every
+      # package whose inputs did not change; a new cache is saved when the key misses.
+      - name: Restore vcpkg binary cache
+        uses: actions/cache@v6
         with:
-          script: |
-            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
-            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+          path: ${{ env.VCPKG_BINARY_CACHE }}
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-overlay/**') }}
+          restore-keys: vcpkg-${{ runner.os }}-
+
+      - name: Create the vcpkg binary cache folder
+        run: mkdir -p "$VCPKG_BINARY_CACHE"
 
       # System libraries that vcpkg's glfw3 / GL ports link against on Linux, and the
       # autotools set its make-based ports need (libxcrypt wants autoconf-archive).
