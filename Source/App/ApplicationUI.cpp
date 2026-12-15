@@ -12,6 +12,7 @@
 #include "UserSettings.h"
 #include "PlaybackStrip.h"
 #include "Assets/ExrWriter.h"
+#include "ScenarioIO.h"
 #include "App/Ui/UiHelpers.h"
 
 #include <imgui.h>
@@ -40,25 +41,6 @@ namespace bhr {
 namespace {
 
 using json = nlohmann::json;
-
-// Realtime post FX settings <-> JSON. One writer and one reader, used by the user settings
-// file and by scenarios (key names are part of both file formats: do not rename).
-// The whole grade (post::PostSettingsToJson) plus the "on" switch of the realtime post.
-// Older files hold the legacy realtime-only post keys; PostSettingsFromJson reads those.
-json PostToJson(bool on, const post::PostProcessSettings& ps)
-{
-    json j = post::PostSettingsToJson(ps);
-    j["on"] = on;
-    return j;
-}
-
-// Missing or wrongly typed keys keep their current value.
-void PostFromJson(const json& j, bool& on, post::PostProcessSettings& ps)
-{
-    if (!j.is_object()) return;
-    if (auto it = j.find("on"); it != j.end() && it->is_boolean()) on = it->get<bool>();
-    post::PostSettingsFromJson(j, ps);
-}
 
 struct Preset
 {
@@ -1877,136 +1859,6 @@ void Application::DrawPauseMenu()
             glfwSetWindowShouldClose(m_window.GetHandle(), GLFW_TRUE);
             break;
     }
-}
-
-// ---------------------------------------------------------------------------
-// Settings that belong to the user, not to a scenario (user/settings.json).
-// The generic part (rows, clamping, old keys, the debounce) is App/UserSettings.
-// ---------------------------------------------------------------------------
-namespace { const char* const kSettingsFile = "user/settings.json"; }
-
-// One row per setting. A new setting is one more line here (post settings: one line in
-// PostProcessCore/PostSettingsJson's visitor). Never rename a key: add oldPath instead.
-std::vector<settings::Row> Application::SettingsTable()
-{
-    return {
-        {"flight", "on", &m_flight.on},            {"flight", "gravity", &m_flight.gravity},
-        {"flight", "stabilize", &m_flight.stabilize}, {"flight", "shipView", &m_flight.shipView},
-        {"flight", "thrust", &m_flight.thrust, 0.0005, 2.0},
-        {"flight", "turn", &m_flight.turn, 0.1, 20.0},
-        {"flight", "mouse", &m_flight.mouse, 0.5, 12.0},
-        {"flight", "spinDamping", &m_flight.spinDamping, 0.0, 8.0},
-        {"flight", "timeRate", &m_flight.timeRate, 0.1, 100.0},
-        {"flight", "hudFrame", &m_flight.hudFrame, 0, 1},
-        {"hud", "corner", &m_showHud}, {"hud", "cockpit", &m_showFlight}, {"hud", "graphs", &m_showStats},
-        {"hud", "page", &m_panelPage},
-        {"units", "distance", &m_distUnit, 0, static_cast<int>(units::Dist::Count) - 1},
-        {"units", "speed", &m_speedUnit, 0, static_cast<int>(units::Speed::Count) - 1},
-        {"vr", "minScale", &m_vrMinScale, 0.25, 1.0},
-        {"vr", "minDensity", &m_vrMinDensity, 1.0 / 12.0, 1.0},
-        // InitVR has already chosen a target from the headset's refresh rate; a saved one wins.
-        {"vr", "targetFps", &m_vrTargetFps, kVRMinFps, 240.0},
-        {"vr", "maxSteps", &m_vrMaxSteps, 16, 192},
-        {"vr", "weakFieldM", &m_vrWeakFieldM, 0.0, 100.0},
-        {"vr", "turnRate", &m_vrTurnRate, 10.0, 360.0},
-        {"vr", "hudFov", &m_vrHudFovDeg, 40.0, 160.0},
-        {"vr", "panel", &m_vrPanelEnabled}, {"vr", "hudInHeadset", &m_vrHudInHeadset},
-        {"vr", "mirrorBoth", &m_vrMirrorBoth},
-        {"far", "on", &m_farCull}, {"far", "pixels", &m_farPixels, 0.25, 8.0},
-        {"preview", "steps", &m_previewSteps, kPreviewSteps.lo, kPreviewSteps.hi},
-        {"preview", "hold", &m_previewHold}, {"preview", "idleRefine", &m_idleRefine},
-        {"preview", "idleRefineDelay", &m_idleRefineDelay, 0.2, 60.0},
-        {"preview", "quickQuality", &m_set.quickQuality, 0, 1},
-        {"preview", "quality", &m_set.previewQuality, 0, 3},
-        {"render", "fullQuality", &m_set.fullQuality, 0, 1},
-        {"render", "width", &m_jobRenderW, 0, 16384}, {"render", "height", &m_jobRenderH, 0, 16384},
-        {"gpu", "share", &m_dutyCycle, kGpuShare.lo, kGpuShare.hi},
-        {"gpu", "jobBudgetMs", &m_jobBudgetMs, kJobBudgetMs.lo, kJobBudgetMs.hi},
-        {"gpu", "liveBudgetMs", &m_liveBudgetMs, kLiveBudgetMs.lo, kLiveBudgetMs.hi},
-        {"input", "rollRate", &m_rollRate, 5.0, 360.0},
-        {"input", "lookSensitivity", &m_set.lookSensitivity, 1e-5, 0.05},
-        {"timeline", "loop", &m_loop},
-        {"timeline", "keySpacing", &m_keySpacing, 0.05, 600.0},
-        {"timeline", "recordInterval", &m_recordInterval, 0.02, 10.0},
-        {"window", "display", &m_startup.display, 0, 64},
-    };
-}
-
-// Values that are not plain variables go through m_set: copied out before a save ...
-void Application::SettingsGather()
-{
-    m_set.quickQuality    = static_cast<int>(m_quickQuality);
-    m_set.fullQuality     = static_cast<int>(m_fullQuality);
-    m_set.previewQuality  = static_cast<int>(m_sparse.GetQuality());
-    m_set.lookSensitivity = m_camera.GetLookSensitivity();
-}
-
-// ... and back after a load.
-void Application::SettingsScatter()
-{
-    m_quickQuality = static_cast<FullQuality>(std::clamp(m_set.quickQuality, 0, 1));
-    m_fullQuality  = static_cast<FullQuality>(std::clamp(m_set.fullQuality, 0, 1));
-    if (m_set.previewQuality != static_cast<int>(m_sparse.GetQuality()))
-    {
-        m_sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(std::clamp(m_set.previewQuality, 0, 3)));
-        m_sparse.Invalidate();
-    }
-    m_camera.SetLookSensitivity(m_set.lookSensitivity);
-}
-
-nlohmann::json Application::SettingsJson()
-{
-    SettingsGather();
-    nlohmann::json j = nlohmann::json::object();
-    settings::Write(j, SettingsTable());
-    j["post"] = PostToJson(m_vrPostEnabled, m_postSettings);
-    return j;
-}
-
-void Application::SaveSettings()
-{
-    if (Scripted())
-        return;
-    const nlohmann::json j = SettingsJson();
-    if (settings::SaveFile(kSettingsFile, j))
-        m_autosave.MarkWritten(j.dump());
-    else
-        LOG_WARN("Could not write {}", kSettingsFile);
-}
-
-// Save on change: polled from the main loop a few times a second; writes once the
-// settings have stopped changing for a second (Shutdown writes the rest).
-void Application::AutosaveSettings()
-{
-    if (Scripted())
-        return;
-    const double now = glfwGetTime();
-    if (now < m_autosaveNext)
-        return;
-    m_autosaveNext = now + 0.25;
-    if (m_autosave.Poll(now, SettingsJson().dump()))
-        SaveSettings();
-}
-
-void Application::LoadSettings()
-{
-    // A headless job or a BHR_SHOT capture renders what its command line and environment
-    // say, never what the last interactive session left behind.
-    if (Scripted())
-        return;
-    std::string warning;
-    const nlohmann::json j = settings::LoadFile(kSettingsFile, &warning);
-    if (!warning.empty())
-        LOG_WARN("{}", warning);
-    SettingsGather();                   // missing values keep the current ones
-    if (j.is_object())
-    {
-        settings::Read(j, SettingsTable());
-        if (const auto p = j.find("post"); p != j.end())
-            PostFromJson(*p, m_vrPostEnabled, m_postSettings);
-    }
-    SettingsScatter();
-    m_autosave.MarkWritten(SettingsJson().dump());   // what is in effect now; no write at start
 }
 
 // Bodies of the pause menu's submenus: 1 scenario files, 2 presets, 3 overlays.

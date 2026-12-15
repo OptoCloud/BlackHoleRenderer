@@ -15,6 +15,7 @@ add_executable(BlackHoleRenderer
     KeyBindings.cpp
     ApplicationVR.cpp
     ApplicationUI.cpp
+    SettingsIO.cpp
 )
 target_include_directories(BlackHoleRenderer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 # --version; Main.cpp only, so a version bump recompiles one file.
