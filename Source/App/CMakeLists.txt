@@ -15,6 +15,7 @@ add_executable(BlackHoleRenderer
     KeyBindings.cpp
     ApplicationVR.cpp
     ApplicationUI.cpp
+    Capture.cpp
     ScenarioIO.cpp
     SettingsIO.cpp
 )
