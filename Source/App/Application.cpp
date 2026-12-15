@@ -1484,8 +1484,10 @@ void Application::ProcessInput()
 
     // Cursor capture: disabled (relative, unbounded) while flying in free-fly so
     // look isn't limited by the screen edges; normal in orbit and whenever the
-    // side panel is open.
-    const int desiredCursor = (freefly && !menu) ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL;
+    // side panel is open. Never with the simulated headset: it is a development run beside
+    // other work, and nobody flies it with the mouse.
+    const bool simVR = m_vr.IsActive() && m_vr.GetBackend() == VRSystem::Backend::Simulated;
+    const int desiredCursor = (freefly && !menu && !simVR) ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL;
     if (m_cursorMode != desiredCursor)
     {
         glfwSetInputMode(win, GLFW_CURSOR, desiredCursor);
@@ -1511,8 +1513,15 @@ void Application::ProcessInput()
     m_lastMouseX = mx;
     m_lastMouseY = my;
 
-    const double scroll = uiMouse ? 0.0 : m_scrollDelta;   // consume accumulated wheel ticks
+    // The simulated headset ignores the mouse for the camera (look, drag, wheel): moving the
+    // pointer across its window on the way to other work must not steer it. Keys still fly.
+    const double scroll = (uiMouse || simVR) ? 0.0 : m_scrollDelta;   // consume accumulated wheel ticks
     m_scrollDelta = 0.0;
+    if (simVR)
+    {
+        dx = 0.0;
+        dy = 0.0;
+    }
 
     // Esc (paused): no camera input at all, the ship stands still. Tab in free-fly: the
     // pointer belongs to the panel, the keys still fly. (In orbit the view can still be
