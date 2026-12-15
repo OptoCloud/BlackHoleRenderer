@@ -16,6 +16,7 @@
 #include "PostProcessCore/PostEffects.h"
 #include "Timeline.h"
 #include "FarTier.h"
+#include "UniverseNav.h"
 #include "FlightModel.h"
 #include "KeyBindings.h"
 #include "Units.h"
@@ -250,6 +251,10 @@ private:
     // real second. With m_flight.gravity the ship is a unit-mass body on a timelike geodesic of
     // the hole (Physics/Particle.h) and thrust changes its momentum.
     FlightModel m_flight;           // settings + ship state (App/FlightModel.h)
+    UniverseNav m_nav;              // the camera's tiered, exact position (App/UniverseNav.h)
+    double      m_navScale = 0.0;   // metres per world unit the nav was configured with
+    void SyncNav();                 // nav follows the camera when something else moved it
+    void UpdateUniverseNav();       // per frame: sync, and hand the starfield its observer
     void UpdateFlight(double dt, const bool* keys, double mouseDx, double mouseDy, double rollDir, bool brake);
     void SetFlightMode(bool on);
     void StopShip();                // zero speed and spin

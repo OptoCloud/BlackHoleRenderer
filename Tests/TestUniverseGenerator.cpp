@@ -135,6 +135,40 @@ TEST(UniverseGenerator, TheMilkyWayIsFixedAtTheOrigin)
         EXPECT_FALSE(g.milkyWay);
 }
 
+TEST(UniverseGenerator, EveryGalaxyHasARightHandedOrthonormalFrame)
+{
+    std::vector<Galaxy> all{MilkyWay()};
+    for (int64_t x = 0; x < 15; ++x)
+        for (int64_t y = 0; y < 15; ++y)
+            for (const Galaxy& g : GalaxiesInCell(kSeed, Cell{x + 30, y + 30, 5}))
+                all.push_back(g);
+    ASSERT_GT(all.size(), 5u);
+    for (const Galaxy& g : all)
+    {
+        const glm::dmat3 m = GalaxyToTier(g);
+        EXPECT_NEAR(glm::length(m[0]), 1.0, 1e-12);
+        EXPECT_NEAR(glm::length(m[1]), 1.0, 1e-12);
+        EXPECT_NEAR(glm::dot(m[0], m[1]), 0.0, 1e-12);
+        EXPECT_NEAR(glm::dot(m[0], m[2]), 0.0, 1e-12);
+        EXPECT_NEAR(glm::length(glm::cross(m[0], m[1]) - m[2]), 0.0, 1e-12);   // right-handed
+        EXPECT_NEAR(glm::length(m[2] - glm::normalize(g.spinAxis)), 0.0, 1e-12);
+    }
+}
+
+TEST(UniverseGenerator, TheMilkyWayFrameMatchesTheShadersGalacticBasis)
+{
+    const glm::dmat3 m = GalaxyToTier(MilkyWay());
+    // The Sun is at +x, so the galactic centre is toward -x: the shader's SkyCentre.
+    const DVec3 centreDir = -m[0];
+    EXPECT_NEAR(centreDir.x, -0.906949, 1e-5);
+    EXPECT_NEAR(centreDir.y, -0.322237, 1e-5);
+    EXPECT_NEAR(centreDir.z, 0.271304, 1e-5);
+    // z = SkyPole, and y = -SkyEast (the shader's (pole, centre, east) is right-handed).
+    EXPECT_NEAR(m[2].x, 0.119952, 1e-5);
+    EXPECT_NEAR(m[1].x, -0.403800, 1e-5);
+    EXPECT_NEAR(m[1].y, 0.848472, 1e-5);
+}
+
 TEST(UniverseGenerator, GalaxyStarsAreUnrelatedAcrossGalaxies)
 {
     // Every generated galaxy has its own star seed.

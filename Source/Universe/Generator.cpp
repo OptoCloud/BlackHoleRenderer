@@ -126,10 +126,21 @@ Galaxy MilkyWay()
     g.type       = GalaxyType::Disk;
     g.radiusPc   = kMilkyWayRadiusPc;
     g.spinAxis   = glm::normalize(DVec3(0.119952, 0.419832, 0.899640));   // SkyPole(): the galactic pole
+    // The Sun is at +x in the model frame, so x points away from the galactic centre:
+    // -SkyCentre() of Shaders/FlatSpace/SkyModel.hlsli.
+    g.xAxis      = glm::normalize(DVec3(0.906949, 0.322237, -0.271304));
     g.flattening = 1.0;
     g.densityMul = 1.0;
     g.milkyWay   = true;
     return g;
+}
+
+glm::dmat3 GalaxyToTier(const Galaxy& g)
+{
+    const DVec3 z = glm::normalize(g.spinAxis);
+    const DVec3 x = glm::normalize(g.xAxis - glm::dot(g.xAxis, z) * z);   // exactly perpendicular
+    const DVec3 y = glm::cross(z, x);
+    return glm::dmat3(x, y, z);
 }
 
 std::vector<Galaxy> GalaxiesInCell(uint64_t worldSeed, const Cell& cell)
@@ -160,6 +171,11 @@ std::vector<Galaxy> GalaxiesInCell(uint64_t worldSeed, const Cell& cell)
         const double phi = 6.283185307179586 * r.U();
         const double s   = std::sqrt(std::max(1.0 - z * z, 0.0));
         g.spinAxis   = DVec3(s * std::cos(phi), s * std::sin(phi), z);
+        {
+            // Any axis perpendicular to the spin, picked the same way every time.
+            const DVec3 t = std::abs(z) < 0.9 ? DVec3(0.0, 0.0, 1.0) : DVec3(1.0, 0.0, 0.0);
+            g.xAxis = glm::normalize(glm::cross(t, g.spinAxis));
+        }
         g.flattening = g.type == GalaxyType::Elliptical ? 0.5 + 0.5 * r.U() : 1.0;
         g.densityMul = std::clamp(std::exp(0.5 * r.Normal()), 0.25, 3.0);
 

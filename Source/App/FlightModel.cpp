@@ -112,6 +112,7 @@ bool FlightModel::Update(Camera& camera, const BlackHoleParams& bp, double dt, c
                          double mouseDx, double mouseDy, double rollDir, bool brake)
 {
     const double M = bp.mass, a = bp.spin;
+    lastMove = DVec3(0.0);
 
     // ---- Attitude: the mouse and the roll keys add spin, which persists. Stabilised RCS
     //      damps it; with that off the ship turns until the pilot counters it. ----
@@ -151,6 +152,7 @@ bool FlightModel::Update(Camera& camera, const BlackHoleParams& bp, double dt, c
         // 5e-25) so it can never overflow. The ship still never reaches c.
         if (const double pm = glm::length(mom); pm > kMaxGamma) mom *= kMaxGamma / pm;
         rel += mom * dT;                                            // dx/dtau = proper velocity
+        lastMove = mom * dT;
         camera.SetPosition(bp.center + rel);
 
         // The 4-velocity the camera sees with: the proper velocity `mom` taken relative to the
@@ -172,7 +174,9 @@ bool FlightModel::Update(Camera& camera, const BlackHoleParams& bp, double dt, c
     }
     if (thrusting) physics::ShipThrust(p, rel, dir, dw, M, a);
     if (brake)     physics::ShipBrake(p, rel, dw, M, a);
+    const DVec3 relBefore = rel;
     const physics::ShipAdvanceResult res = physics::ShipAdvance(rel, p, dT, M, a);
+    lastMove = rel - relBefore;
     tau += res.tau;
     camera.SetPosition(bp.center + rel);
     rel = camera.GetWorldPosition() - bp.center;     // exactly what the next frame will read

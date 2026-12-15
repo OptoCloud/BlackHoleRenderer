@@ -51,6 +51,10 @@ struct BlackHoleParams
     // (t, x, y, z), contravariant Kerr-Schild, hole-relative, from the current timeline sample's
     // telemetry (Timeline::Evaluate / Application). u^t <= 0 = none.
     DVec4  cameraVel       = DVec4(0.0);
+    // RUNTIME ONLY: the camera's offset from the hole in parsecs, set by the app every frame
+    // from the tiered position (App/UniverseNav.h). The starfield is seen from the hole's field
+    // position plus this, so stars have parallax and can be flown to.
+    DVec3  starfieldObserverPc = DVec3(0.0);
                                        // blackbody gas, 1 = scattering-dominated hot plasma (bluer, milkier)
 
     // --- Procedural sky look (Shaders/FlatSpace/SkyModel.hlsli). Gains, 1 = as designed. ---
@@ -270,7 +274,9 @@ inline GpuBlackHole ToGpu(const BlackHoleParams& p)
                                 static_cast<float>(static_cast<uint32_t>(p.starfieldSeed) & 0xffffffu), 1.f);
             g.starfield1 = Vec4(std::max(p.starfieldDustGain, 0.f), std::max(p.starfieldGlowGain, 0.f),
                                 std::clamp(p.starfieldReach, 1.f, 8.f), 0.f);
-            g.starfieldOrigin = Vec4(p.starfieldPcX, p.starfieldPcY, p.starfieldPcZ, 0.f);
+            g.starfieldOrigin = Vec4(static_cast<float>(p.starfieldPcX + p.starfieldObserverPc.x),
+                                     static_cast<float>(p.starfieldPcY + p.starfieldObserverPc.y),
+                                     static_cast<float>(p.starfieldPcZ + p.starfieldObserverPc.z), 0.f);
         }
     }
     {

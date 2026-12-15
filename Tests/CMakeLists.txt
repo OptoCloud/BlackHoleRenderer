@@ -18,6 +18,7 @@ add_executable(BlackHoleTests
     TestUniverseCoords.cpp
     TestUniverseTiers.cpp
     TestUniverseGenerator.cpp
+    TestUniverseNav.cpp
     TestFlightModel.cpp
     TestUnits.cpp
     TestUserSettings.cpp

@@ -38,6 +38,8 @@ public:
     DVec3  pos{0.0};                // gravity on: last position handed to the camera (hole-relative)
     bool   seeded = false;
     double tau    = 0.0;            // ship (proper) time flown with gravity on
+    DVec3  lastMove{0.0};           // the displacement of the last Update, world units (the exact increment,
+                                    // for the tiered position: UniverseNav::Move)
 
     // One frame of flight. keys: CameraKey_* array. Returns true when the ship reached the
     // horizon this frame (gravity is then switched off and the ship stopped).

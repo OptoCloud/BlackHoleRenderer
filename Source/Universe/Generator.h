@@ -15,8 +15,10 @@
 // its density is that of the shader's starfield (SfGalaxy), so the stars drawn one by one and
 // the statistical sky agree. Other disk galaxies use the same shape scaled to their radius.
 //
-// The galaxy frame: origin at the galaxy's centre, the disk in the xy plane, spin along +z.
-// `spinAxis` is that axis in the universe frame (the orientation of the galaxy).
+// The galaxy's model frame: origin at its centre, the disk in the xy plane, spin along +z.
+// `spinAxis` and `xAxis` are that frame's z and x in the universe frame: the tiers (Coords.h)
+// work in universe-aligned axes, and everything generated here in the model frame is rotated by
+// GalaxyToTier to get there (and back by its transpose).
 // A star cell holds at most kMaxStarsPerCell: in the densest cores the density is clipped.
 
 #include "Universe/Coords.h"
@@ -37,6 +39,7 @@ struct Galaxy
     GalaxyType type       = GalaxyType::Disk;
     double     radiusPc   = 15000.0; // where the stars end
     DVec3      spinAxis{0.0, 0.0, 1.0};
+    DVec3      xAxis{1.0, 0.0, 0.0}; // the model frame's x in the universe frame (the Sun's direction, for the Milky Way)
     double     flattening = 1.0;     // elliptical only: the axis ratio z/xy in (0, 1]
     double     densityMul = 1.0;     // star density relative to the Sun's neighbourhood scale
     bool       milkyWay   = false;
@@ -64,6 +67,10 @@ constexpr double   kLocalStarDensity   = 0.0698;     // stars per pc^3 near the 
 
 // The Milky Way: a fixed disk galaxy at the universe's origin.
 Galaxy MilkyWay();
+
+// The rotation taking model-frame vectors to the universe-aligned tier frame: its columns are
+// the model x, y and z axes (y = z cross x, right-handed).
+glm::dmat3 GalaxyToTier(const Galaxy& g);
 
 // The galaxies of one universe cell, in a stable order. Cell (0,0,0) starts with the Milky Way.
 std::vector<Galaxy> GalaxiesInCell(uint64_t worldSeed, const Cell& cell);

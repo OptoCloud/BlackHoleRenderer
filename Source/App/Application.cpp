@@ -1076,6 +1076,7 @@ void Application::MainLoop()
             m_lastChangeTime = glfwGetTime();
         }
 
+        UpdateUniverseNav();
         UpdateFarTier(m_camera.GetFovY(), extent.height, aspect);
         RenderMode effective = EffectiveMode();
 
@@ -1531,10 +1532,37 @@ void Application::HudAttitude(double& pitchDeg, double& rollRad, double& heading
 
 void Application::LevelShip() { m_flight.Level(m_camera, m_blackHole.Params()); }
 
+void Application::SyncNav()
+{
+    const BlackHoleParams& bp = m_blackHole.Params();
+    const double mpu = units::MetresPerM(bp.bhLog10SolarMass) / std::max(bp.mass, 1e-30);
+    if (m_navScale != mpu)
+    {
+        m_nav.Configure(mpu);
+        m_navScale = mpu;
+    }
+    // The tiered position is the truth while the app moves the camera through it (flight).
+    // Anything else (mouse look-around, the timeline, a teleport) just sets the camera: follow it.
+    const DVec3 actual  = m_camera.GetWorldPosition() - bp.center;
+    const DVec3 derived = m_nav.HoleRelative();
+    if (glm::length(actual - derived) > 1e-9 * (1.0 + glm::length(actual)))
+        m_nav.Place(actual);
+}
+
+void Application::UpdateUniverseNav()
+{
+    SyncNav();
+    m_blackHole.Params().starfieldObserverPc = m_nav.HoleRelative() / m_nav.UnitsPerPc();
+}
+
 void Application::UpdateFlight(double dt, const bool* keys, double mouseDx, double mouseDy, double rollDir, bool brake)
 {
+    SyncNav();
     if (m_flight.Update(m_camera, m_blackHole.Params(), dt, keys, mouseDx, mouseDy, rollDir, brake))
         ShowToast("The ship reached the horizon. Gravity on the ship is now off.", 6.0);
+    // Apply the displacement to the exact tiered position, and let the camera follow it.
+    m_nav.Move(m_flight.lastMove);
+    m_camera.SetPosition(m_blackHole.Params().center + m_nav.HoleRelative());
 }
 
 void Application::DrawUI()
@@ -1919,6 +1947,12 @@ void Application::DrawUI()
                     else
                         units::FormatWithUnit(sp, sizeof(sp), vs);
                     ui::Readout("speed %s   ship time %.1f M", sp, m_flight.tau);
+                    {
+                        static const char* const tiers[] = {"universe", "galaxy", "star system", "body"};
+                        const DVec3 gp = m_nav.GalaxyPositionPc();
+                        ui::Readout("%s tier   %.1f pc from the galactic centre", tiers[static_cast<int>(m_nav.CurrentTier())],
+                                    glm::length(gp));
+                    }
                 }
                 ImGui::EndDisabled();
                 ImGui::EndDisabled();
