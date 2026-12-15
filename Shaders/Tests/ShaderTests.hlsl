@@ -223,6 +223,63 @@ void main(uint3 id : SV_DispatchThreadID)
         o0 = double4((double) sum, (double) (1.0 / K.invDet), (double) ok, (double) centre);
         o1 = double4((double) tot, 0.0, 0.0, 0.0);
     }
+    else if (pushConsts.test == TEST_STARBANDS)
+    {
+        // in0.x = band. o0 = (mean flux of a star at 1 pc, rgb; A of the brightest member),
+        // o1 = the tables (kSfJ, kSfA). The members as Starfield.hlsli draws them.
+        int    k  = (int) in0.x;
+        float  Lk = kSfL[k], T0 = kSfT[k];
+        float  gf = ceil(256.0 * kSfGiant[k]) / 256.0;
+        float3 ms = float3(0.0, 0.0, 0.0), gi = float3(0.0, 0.0, 0.0);
+        [loop] for (int j = 0; j < 256; ++j)
+        {
+            float L  = Lk * exp2(2.0 * float(j) / 255.0 - 1.0);
+            float Tm = T0 * pow(L / Lk, 0.12);
+            float Rm = SfRadiusPc(L, Tm);
+            ms += SfDiscRadiance(Tm) * (0.8 * 3.14159265 * Rm * Rm / 256.0);
+            if (gf > 0.0)
+            {
+                float Rg = SfRadiusPc(L, kSfGiantT[k]);
+                gi += SfDiscRadiance(kSfGiantT[k]) * (0.8 * 3.14159265 * Rg * Rg / 256.0);
+            }
+        }
+        float3 J  = (1.0 - gf) * ms + gf * gi;
+        float  Tb = T0 * exp2(0.12);
+        float3 Bm = SfDiscRadiance(Tb);
+        float  Rb = SfRadiusPc(2.0 * Lk, Tb);
+        float  a  = max(Bm.x, max(Bm.y, Bm.z)) * Rb * Rb;
+        if (gf > 0.0)
+        {
+            float3 Bg = SfDiscRadiance(kSfGiantT[k]);
+            float  Rg = SfRadiusPc(2.0 * Lk, kSfGiantT[k]);
+            a = max(a, max(Bg.x, max(Bg.y, Bg.z)) * Rg * Rg);
+        }
+        o0 = double4((double3) J, (double) sqrt(0.4 * a));
+        o1 = double4((double3) kSfJ[k], (double) kSfA[k]);
+    }
+    else if (pushConsts.test == TEST_STARPATCH)
+    {
+        // in0 = (centre direction, footprint rad), in1 = (observer pc, seed),
+        // in2 = (vis, reach cells, glow gain, dust gain), in3.x = grid spacing (rad).
+        // o0 = (sum of the radiance over a 16 x 16 grid around the centre, rgb; sum of luma^2).
+        float3 d0 = normalize((float3) in0.xyz);
+        float3 e1 = normalize(cross(d0, abs(d0.z) < 0.9 ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0)));
+        float3 e2 = cross(d0, e1);
+        float  h  = (float) in3.x;
+        float4 p0 = float4(1.0, 1.0, (float) in1.w, 1.0);
+        float4 p1 = float4((float) in2.w, (float) in2.z, (float) in2.y, (float) in2.x);
+        float3 s  = float3(0.0, 0.0, 0.0);
+        float  s2 = 0.0;
+        [loop] for (int j = 0; j < 256; ++j)
+        {
+            float3 dir = normalize(d0 + h * ((float(j % 16) - 7.5) * e1 + (float(j / 16) - 7.5) * e2));
+            float3 c   = StarfieldSky((float3) in1.xyz, dir, (float) in0.w, p0, p1, float4(0.0, 0.0, 0.0, 0.0));
+            float  l   = dot(c, float3(0.2126, 0.7152, 0.0722));
+            s  += c;
+            s2 += l * l;
+        }
+        o0 = double4((double3) s, (double) s2);
+    }
     else if (pushConsts.test == TEST_SKYABERR)
     {
         // in0 = (n' xyz, gamma), in1 = (beta-hat xyz, blend). o0 = (rest-frame direction, g)

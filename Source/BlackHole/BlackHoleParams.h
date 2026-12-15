@@ -82,6 +82,10 @@ struct BlackHoleParams
     //   sun - exactly like real photographs of bright objects in space. 0 = the sky model
     //   as designed ("cinematic": everything visible at once, which no camera can do).
     static constexpr float kRealisticSkyEV = -22.0f;
+    // The faintest pixel radiance a star is drawn for as a point: about 1e-3 of display white
+    // (scene radiance 1 at exposure 0; 3/255 in sRGB). Fainter stars are summed into the
+    // starfield's glow instead, with the same light (Starfield.hlsli, draw distance).
+    static constexpr float kStarVisibleRadiance = 1.0e-3f;
     float  skyExposureEV   = kRealisticSkyEV;
 
     // --- Physical starfield (Shaders/FlatSpace/Starfield.hlsli; opt-in, replaces the
@@ -231,7 +235,7 @@ struct GpuBlackHole
                             // z = camera velocity blend 0..1 (0 when there is no cameraVel), w = sky Doppler 0..1
     Vec4 camVel;            // camera 4-velocity u^mu (t, x, y, z), KS, hole-relative; x <= 0 = none
     Vec4 starfield0;        // x = parsecs per world unit, y = brightness gain, z = seed, w > 0.5 = on
-    Vec4 starfield1;        // x = dust gain, y = glow gain, z = reach (cells), w = unused
+    Vec4 starfield1;        // x = dust gain, y = glow gain, z = reach (cells), w = visibility limit sqrt(gain / eps)
     Vec4 starfieldOrigin;   // xyz = the hole's position in the field (pc), w = unused
     Vec4 starfieldNear;     // generated stars near the camera: x = radius pc (0 = off), y = bins per face side,
                             // z/w = low/high 32 bits of the buffer address (raw bits)
@@ -293,8 +297,11 @@ inline GpuBlackHole ToGpu(const BlackHoleParams& p)
             const float  gain   = std::exp2(p.skyExposureEV - BlackHoleParams::kRealisticSkyEV);
             g.starfield0 = Vec4(static_cast<float>(pcPerW), gain,
                                 static_cast<float>(static_cast<uint32_t>(p.starfieldSeed) & 0xffffffu), 1.f);
+            // Stars whose pixel would stay below kStarVisibleRadiance are not drawn one by one
+            // but summed into the glow, with the same light.
             g.starfield1 = Vec4(std::max(p.starfieldDustGain, 0.f), std::max(p.starfieldGlowGain, 0.f),
-                                std::clamp(p.starfieldReach, 1.f, 8.f), 0.f);
+                                std::clamp(p.starfieldReach, 1.f, 8.f),
+                                std::sqrt(gain / BlackHoleParams::kStarVisibleRadiance));
             g.starfieldOrigin = Vec4(static_cast<float>(p.starfieldPcX + p.starfieldObserverPc.x),
                                      static_cast<float>(p.starfieldPcY + p.starfieldObserverPc.y),
                                      static_cast<float>(p.starfieldPcZ + p.starfieldObserverPc.z), 0.f);

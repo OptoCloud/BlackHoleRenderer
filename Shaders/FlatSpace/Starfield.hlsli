@@ -9,8 +9,9 @@
 //     luminous bands); radius from L = 4 pi R^2 sigma T^4.
 //   * Band k lives in its own hashed 3D grid with cells sized for about half a star each,
 //     so the rare bright stars sit in big cells and the common faint ones in small cells.
-//     A ray walks each band's cells (3D DDA) out to `reach` cells: individually drawn
-//     stars, with parallax, at their true distance and brightness.
+//     A ray walks each band's cells (3D DDA) out to `reach` cells, or less where even the
+//     band's brightest star would be too faint to see: individually drawn stars, with
+//     parallax, at their true distance and brightness.
 //   * Beyond that reach the band's stars are summed along the ray into a smooth glow,
 //     from the same density and luminosity (radiance = integral of n J dl). Nothing is
 //     painted on: the Milky Way band is the glow of the stars of the disk we sit in.
@@ -61,6 +62,42 @@ static const float kSfT[SF_BANDS] = {2900.0, 3100.0, 3400.0, 3800.0, 4700.0, 600
 static const float kSfGiant[SF_BANDS] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.3, 0.6, 0.5, 0.3, 0.3, 0.3, 0.3};
 static const float kSfGiantT[SF_BANDS] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4800.0, 4500.0, 4200.0,
                                           4000.0, 3800.0, 3600.0, 3500.0};
+
+// Per band, from SfDiscRadiance and SfRadiusPc over the band's members exactly as the stars
+// below draw them (luminosity Lk 2^(2 i / 255 - 1), i = 0..255; a giant share kSfGiant at
+// kSfGiantT; main sequence T = kSfT (L / Lk)^0.12). GpuShaders.StarfieldBandTablesMatchTheStars
+// recomputes both on the GPU and prints the values if they drift.
+//   kSfJ: the mean flux of one star at 1 pc, 0.8 pi R^2 B(T) (pc^2 x disc radiance): the glow
+//         of n stars per pc^3 is n J times the column, so the glow carries exactly the light
+//         of the stars it stands in for.
+//   kSfA: R sqrt(0.4 max(B)) of the band's brightest member (pc): a point of it seen through a
+//         Gaussian of sigma (rad) peaks at (A / (d sigma))^2, so it falls below a radiance eps
+//         beyond d = A sqrt(gain / eps) / sigma.
+static const float3 kSfJ[SF_BANDS] = {
+    float3(3.494887e-16, 2.420139e-16, 1.487374e-16), float3(1.831765e-15, 1.315364e-15, 8.763713e-16),
+    float3(9.825317e-15, 7.404215e-15, 5.395396e-15), float3(5.310889e-14, 4.229483e-14, 3.351198e-14),
+    float3(3.050288e-13, 2.679095e-13, 2.378115e-13), float3(1.390809e-12, 1.352774e-12, 1.308658e-12),
+    float3(5.201870e-12, 5.334511e-12, 5.822591e-12), float3(1.706584e-11, 1.721288e-11, 1.860051e-11),
+    float3(6.081383e-11, 5.655179e-11, 5.575794e-11), float3(1.870572e-10, 1.733169e-10, 1.726406e-10),
+    float3(4.813715e-10, 4.609482e-10, 4.849388e-10), float3(1.453908e-09, 1.331667e-09, 1.337502e-09),
+    float3(4.472946e-09, 3.898498e-09, 3.691442e-09), float3(1.500598e-08, 1.263086e-08, 1.140281e-08)};
+static const float kSfA[SF_BANDS] = {1.151074e-08, 2.595427e-08, 5.892594e-08, 1.339974e-07, 3.094518e-07,
+                                     6.383486e-07, 1.302423e-06, 2.375334e-06, 4.558599e-06, 8.612269e-06,
+                                     1.640342e-05, 3.091306e-05, 5.752175e-05, 1.090507e-04};
+
+// Mean of smoothstep(a, b, x) over x in [x0, x1] (exact: the integral of the cubic). The glow
+// is summed over long log-spaced segments; weighting each by its mid-point value of the fade
+// would not be complementary to the per-star fade 1 - smoothstep(a, b, d).
+float SfFadeMean(float a, float b, float x0, float x1)
+{
+    if (b <= a)
+        return 1.0;
+    float w  = b - a;
+    float t0 = saturate((x0 - a) / w), t1 = saturate((x1 - a) / w);
+    float i0 = w * (t0 * t0 * t0 - 0.5 * t0 * t0 * t0 * t0) + max(x0 - b, 0.0);
+    float i1 = w * (t1 * t1 * t1 - 0.5 * t1 * t1 * t1 * t1) + max(x1 - b, 0.0);
+    return saturate((i1 - i0) / max(x1 - x0, 1e-30));
+}
 
 // Disc radiance of a photosphere at T, on the sun disc's scale (600 at 5772 K): the
 // V-band (550 nm) Planck ratio times the blackbody hue at unit luminance.
@@ -148,6 +185,8 @@ struct SfKernel
     float  cull;     // sky radius (rad) beyond which a point star adds nothing
     float  pxSky;    // sqrt |det J|: one pixel on the sky (rad, geometric mean)
     float  edgeW;    // anti-aliasing width of a resolved disc's edge (rad)
+    float  sigVis;   // sky sigma (rad) of a Gaussian with the same peak: a centred star's pixel
+                     // radiance is flux / (2 pi sigVis^2)
 };
 
 // erf (Abramowitz and Stegun 7.1.26, |error| < 1.5e-7). HLSL has none.
@@ -184,6 +223,7 @@ SfKernel SfKernelPoint(float3 dir, float sigma)
     K.cull = 5.0 * sigma;
     K.pxSky = sigma;
     K.edgeW = 2.0 * sigma;
+    K.sigVis = sigma;
     return K;
 }
 
@@ -210,6 +250,8 @@ SfKernel SfKernelPixel(float3 jx, float3 jy, float s, out float ok)
     K.cull = smax * (5.0 * s + 0.75);
     K.pxSky = sqrt(sqrt(det));
     K.edgeW = K.pxSky;
+    float w0 = SfBox1(0.0, K.s2);
+    K.sigVis = K.pxSky * rsqrt(6.2831853 * w0 * w0);
     return K;
 }
 
@@ -266,7 +308,8 @@ uint NearStarBin(float3 d, int bins)
 }
 
 // params0 = (pc per world unit, brightness gain, seed, > 0 on)
-// params1 = (dust gain, glow gain, reach in cells, unused)
+// params1 = (dust gain, glow gain, reach in cells, vis = sqrt(gain / eps): the visibility limit,
+//            eps the faintest pixel radiance worth drawing a star for; 0 = none)
 // originPc = the observer's position in the field (pc); dir = the ray's direction at infinity.
 // (Camera motion around the hole is ~1e-5 pc for a Sgr A*-sized hole: no visible parallax,
 // so the hole's own position stands in for the camera's.)
@@ -278,6 +321,7 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
     float  gain   = params0.y;
     uint   seed   = (uint) params0.z;
     float  cells  = max(params1.z, 1.0);
+    float  vis    = params1.w;
     float3 o      = originPc;
     float  coneTan = tan(min(K.cull + 0.01, 1.5));       // the cone a star can be drawn in
 
@@ -309,15 +353,24 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
     float3 sum = float3(0.0, 0.0, 0.0);
     float  logRatio = log(ratio);
 
+    float sqrtRatio = sqrt(ratio);
     [loop] for (int k = 0; k < SF_BANDS; ++k)
     {
         float n     = kSfN[k];
         float C     = pow(0.5 / n, 1.0 / 3.0);             // pc, ~half a star per cell here
+        // Draw distance: the reach setting, but no farther than the band's brightest star is
+        // visible (above eps through this kernel; vis = sqrt(gain / eps), 0 = no limit) or than
+        // the kernel (3 sigma) stays within 0.1 cell of the ray, the margin the DDA below keeps
+        // to the cell walls. Stars past it are glow (and far points); under half a cell the
+        // walk is skipped and the band is all glow.
         float reach = cells * C;
+        if (vis > 0.0) reach = min(reach, kSfA[k] * vis / K.sigVis);
+        reach = min(reach, 0.1 * C / (3.0 * K.sigVis));
+        bool  walk  = reach >= 0.5 * C;
+        if (!walk) reach = 0.0;
         float Lk    = kSfL[k];
         float T0    = kSfT[k];
-        float Rk    = SfRadiusPc(Lk, T0);
-        float3 Jk   = SfDiscRadiance(T0) * (0.8 * 3.14159265 * Rk * Rk * 1.08);   // mean over the band
+        float3 Jk   = kSfJ[k];                              // mean flux of the band's stars at 1 pc
 
         // Far stars: the band's stars beyond what is drawn one by one in 3D (complementary
         // fade). Along this ray they number N = n * integral(w rho d^2 dd) per steradian and
@@ -330,7 +383,7 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
         float  cnt[SF_MARCH];
         [loop] for (int i = 0; i < SF_MARCH; ++i)
         {
-            float w = smoothstep(0.6 * reach, reach, dmid[i]);
+            float w = SfFadeMean(0.6 * reach, reach, dmid[i] / sqrtRatio, dmid[i] * sqrtRatio);
             glow    += gdd[i] * w * ext[i];
             cnt[i]   = gdd[i] * w * dmid[i] * dmid[i];
             count   += cnt[i];
@@ -392,6 +445,7 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
         }
 
         // Individual stars: walk the band's grid.
+        if (!walk) continue;
         float3 p    = o / C;
         int3   cell = int3(floor(p));
         int3   stp  = int3(dir.x >= 0.0 ? 1 : -1, dir.y >= 0.0 ? 1 : -1, dir.z >= 0.0 ? 1 : -1);
@@ -401,8 +455,8 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
         float3 tMax = (float3(cell) + float3(stp > 0) - p) * inv * C;
         float3 tDel = abs(inv) * C;
         uint   salt = seed * 0x9e3779b9u + uint(k) * 0x85ebca6bu;
-        // Through a ball of `reach` cells a ray crosses at most ~3 x reach cells (+2 slack).
-        int steps = min(int(3.0 * cells) + 2, 26);
+        // Through a ball of `reach` a ray crosses at most ~3 x reach / C cells (+2 slack).
+        int steps = min(int(3.0 * reach / C) + 2, 26);
         [loop] for (int s = 0; s < steps; ++s)
         {
             uint h = SkyHashU(uint(cell.x) * 0x8da6b343u ^ uint(cell.y) * 0xd8163841u

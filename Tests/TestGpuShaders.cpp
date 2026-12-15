@@ -1988,6 +1988,109 @@ TEST(GpuShaders, StarKernelPointToDiscIsContinuous)
         }
 }
 
+// ---- The starfield's per-band tables (Starfield.hlsli kSfJ, kSfA) ----
+// The glow stands in for the band's stars beyond the draw distance, so its flux per star (kSfJ)
+// must be the mean over the stars as they are drawn (luminosity spread, giants), and the draw
+// distance's visibility limit (kSfA) the band's brightest member. Recomputed on the GPU from the
+// shader's own functions; tolerance 1e-4 = fp32 round-off of the 256-term means (~1e-6) and the
+// 7-digit table, far below the 1.5x to 2.5x the old single-temperature estimate was off by.
+TEST(GpuShaders, StarfieldBandTablesMatchTheStars)
+{
+    REQUIRE_GPU();
+    std::vector<In> in(14);
+    for (int k = 0; k < 14; ++k)
+        in[k].v[0] = {static_cast<double>(k), 0.0, 0.0, 0.0};
+    const auto out = GpuContext::Get().Run(TEST_STARBANDS, in, false);
+    for (int k = 0; k < 14; ++k)
+    {
+        const auto& got = out[k].v[0];
+        const auto& tab = out[k].v[1];
+        bool ok = true;
+        for (int c = 0; c < 4; ++c)
+            ok = ok && std::abs(tab[c] / got[c] - 1.0) < 1e-4;
+        EXPECT_TRUE(ok) << "band " << k << ": table (" << tab[0] << ", " << tab[1] << ", " << tab[2] << "; " << tab[3]
+                        << ") but the stars give float3(" << std::scientific << std::setprecision(6) << got[0] << ", "
+                        << got[1] << ", " << got[2] << "), A " << got[3];
+    }
+}
+
+// The draw distance moves stars between being drawn one by one and the glow (and the far
+// points), with complementary weights, so the light of a wide patch of sky must not depend on
+// it: no visibility limit, a limit that culls only the brightest bands' far stars, one that
+// culls every star, and an 8x wider footprint (which also moves the far points into glow).
+// The patch mean is integrated on a grid one sigma apart (exact for the Gaussians), so what
+// remains is which stars happen to sit where: the Poisson noise of the stars that change
+// representation, var = sum(F_i^2) / A^2 with sum(F^2) = 4 pi sigma^2 h^2 sum(L^2) from the
+// grid itself. Tolerance 4 sigma of that, plus 1e-4 for fp32 summation.
+TEST(GpuShaders, StarfieldLightIsIndependentOfTheDrawDistance)
+{
+    REQUIRE_GPU();
+    const double f = 1.0e-3;                                    // footprint (sigma) and grid step, rad
+    // 64 patches of 0.19 x 0.19 rad spread over the sky (a Fibonacci sphere): 2.4 sr in all.
+    std::vector<std::array<double, 3>> dirs;
+    for (int i = 0; i < 64; ++i)
+    {
+        const double z = 1.0 - 2.0 * (i + 0.5) / 64.0, r = std::sqrt(1.0 - z * z), a = 2.39996323 * i;
+        dirs.push_back({r * std::cos(a), r * std::sin(a), z});
+    }
+    // vis = sqrt(gain / 1e-3): cinematic (0 EV, gain 2^22) and realistic (-22 EV, gain 1) exposures.
+    struct Cfg { double vis, foot; const char* name; };
+    const Cfg cfgs[] = {{0.0, f, "no limit"}, {6.5e4, f, "cinematic exposure"}, {31.6, f, "realistic exposure"},
+                        {0.0, 8.0 * f, "8x footprint"}};
+    double mean[4] = {}, var[4] = {};
+    for (int ci = 0; ci < 4; ++ci)
+    {
+        std::vector<In> in;
+        for (const auto& d : dirs)
+        {
+            const double n = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+            // 12 x 12 tiles of 16 x 16 directions: tile centres 16 steps apart in the same basis
+            // as the kernel's (e1 = normalize(d x z), e2 = d x e1).
+            const double dz[3] = {d[0] / n, d[1] / n, d[2] / n};
+            double e1[3] = {dz[1], -dz[0], 0.0};
+            const double l1 = std::sqrt(e1[0] * e1[0] + e1[1] * e1[1]);
+            e1[0] /= l1; e1[1] /= l1;
+            const double e2[3] = {dz[1] * e1[2] - dz[2] * e1[1], dz[2] * e1[0] - dz[0] * e1[2], dz[0] * e1[1] - dz[1] * e1[0]};
+            for (int ty = 0; ty < 12; ++ty)
+                for (int tx = 0; tx < 12; ++tx)
+                {
+                    const double a = 16.0 * f * (tx - 5.5), b = 16.0 * f * (ty - 5.5);
+                    In c;
+                    c.v[0] = {dz[0] + a * e1[0] + b * e2[0], dz[1] + a * e1[1] + b * e2[1], dz[2] + a * e1[2] + b * e2[2],
+                              cfgs[ci].foot};
+                    c.v[1] = {3.0, -2.0, 1.0, 1.0};
+                    c.v[2] = {cfgs[ci].vis, 6.0, 1.0, 1.0};
+                    c.v[3] = {f, 0.0, 0.0, 0.0};
+                    in.push_back(c);
+                }
+        }
+        if (std::getenv("BHR_BENCH_STARFIELD"))    // warm-up run, so the timing below is the shader's
+            GpuContext::Get().Run(TEST_STARPATCH, in, false);
+        const auto t0 = std::chrono::steady_clock::now();
+        const auto out = GpuContext::Get().Run(TEST_STARPATCH, in, false);
+        if (std::getenv("BHR_BENCH_STARFIELD"))
+            std::printf("starfield patch bench %-18s %.1f ms for %zu rays\n", cfgs[ci].name,
+                        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(),
+                        256 * in.size());
+        double s = 0.0, s2 = 0.0;
+        for (const auto& o : out)
+        {
+            s += 0.2126 * o.v[0][0] + 0.7152 * o.v[0][1] + 0.0722 * o.v[0][2];
+            s2 += o.v[0][3];
+        }
+        const double N = 256.0 * out.size();
+        const double sig = cfgs[ci].foot;
+        mean[ci] = s / N;
+        var[ci] = 4.0 * 3.14159265358979 * sig * sig * s2 / (N * N * f * f);
+        std::printf("starfield patch %-18s mean luma %.6e +- %.2e (Poisson)\n", cfgs[ci].name, mean[ci], std::sqrt(var[ci]));
+    }
+    for (int ci = 1; ci < 4; ++ci)
+    {
+        const double tol = 4.0 * std::sqrt(var[0] + var[ci]) + 1e-4 * mean[0];
+        EXPECT_NEAR(mean[ci], mean[0], tol) << cfgs[ci].name;
+    }
+}
+
 // ---- The physical starfield for one ray (FlatSpace/Starfield.hlsli) ----
 // Regression and timing: a fixed set of rays from a fixed observer, hashed into a checksum,
 // and (BHR_BENCH_STARFIELD=1) the GPU time of 200k rays. The checksum pins the picture, so a

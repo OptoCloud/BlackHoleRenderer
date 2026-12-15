@@ -27,7 +27,8 @@ struct GpuBlackHole
     float4 camVel;            // camera 4-velocity u^mu (t, x, y, z), contravariant KS, hole-relative; x <= 0 = none
     float4 starfield0;        // physical starfield (FlatSpace/Starfield.hlsli): x = pc per world unit,
                               // y = brightness gain, z = seed, w > 0.5 = on (replaces the procedural sky)
-    float4 starfield1;        // x = dust gain, y = glow gain, z = reach (cells), w = unused
+    float4 starfield1;        // x = dust gain, y = glow gain, z = reach (cells), w = visibility limit
+                              // sqrt(gain / eps) (Starfield.hlsli), 0 = none
     float4 starfieldOrigin;   // xyz = the hole's position in the field (pc), w = unused
     float4 starfieldNear;     // generated stars near the camera (Universe/NearStars.h): x = radius pc (0 = off),
                               // y = bins per cube face side, z/w = low/high 32 bits of the buffer address
