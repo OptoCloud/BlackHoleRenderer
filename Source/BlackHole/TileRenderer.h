@@ -98,7 +98,7 @@ public:
     // Restart the render: clears the frame to black and re-traces the whole frame
     // on the next Render(). Call when the camera moves or the BH params change.
     void Restart() { m_complete = false; m_needsClear = true; m_bandCursor = 0; m_bandColumn = 0; m_bandTimed = false;
-                     m_traceStart = {}; m_traceSeconds = 0.0; }
+                     m_traceStart = {}; m_traceSeconds = 0.0; m_compositeValid = false; }
 
     // True once every pixel has been traced since the last Restart(). The trace
     // takes many frames (see the unit scheduler below).
@@ -263,6 +263,20 @@ private:
     // the next Restart(). No progressive tiling.
     bool m_complete   = false;
     bool m_needsClear = true;
+
+    // What the last composite (bloom + tonemap) was made from. Once the trace is complete the
+    // composite only needs to run again when one of these changes: re-running it every frame
+    // cost six barriers, the bloom pyramid and a full-resolution tonemap for an identical image.
+    struct CompositeKey
+    {
+        VkImage  out = VK_NULL_HANDLE;
+        uint32_t w = 0, h = 0, debugView = 0, maxSteps = 0, ssaa = 0;
+        float    exposureEV = 0.f, bloom = 0.f, influence = 0.f;
+        bool     skipNormal = false;
+        bool operator==(const CompositeKey&) const = default;
+    };
+    CompositeKey m_compositeKey{};
+    bool         m_compositeValid = false;
 
     // Banded trace. The frame is traced in horizontal bands, one band per rendered
     // frame, so that no single queue submission can outlive the OS GPU watchdog

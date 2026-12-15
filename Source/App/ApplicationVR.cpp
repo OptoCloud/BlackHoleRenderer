@@ -528,6 +528,7 @@ bool Application::RenderVRFrame(long frameNo)
         m_flight.SetEnabled(true);
     UpdateVRControls();
     SyncCameraVelocity();
+    UpdateUniverseNav();                 // star parallax and the near stars follow the headset too
 
     if (!m_renderer.BeginFrame())
     {

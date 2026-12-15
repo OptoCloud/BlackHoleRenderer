@@ -296,6 +296,7 @@ void Application::InitTileRenderer()
 
 void Application::HandleResize(bool sceneChanged)
 {
+    m_skyOnlyDrawn = false;             // the shared target was recreated
     const VkExtent2D ext     = m_renderer.GetRenderExtent();
     const VkExtent2D tileExt = m_tile.GetExtent();
     const bool sameSize = ext.width == tileExt.width && ext.height == tileExt.height;
@@ -797,7 +798,11 @@ void Application::UpdateFarPoint(double fovY, uint32_t heightPx)
                                                    Vec2(static_cast<float>(kProbe), static_cast<float>(kProbe)));
         const std::vector<uint16_t> px = m_renderer.RenderAndReadbackRGBA16F(
             m_farProbeHdr.GetImage(), kProbe, kProbe, [&](VkCommandBuffer cmd) {
-                m_blackHole.Record(cmd, bp);
+                // The probe sits 10^4 M out: the ship's 4-velocity (aberration, Doppler) belongs
+                // to the ship, not to this camera, and is cleared like in the change test above.
+                BlackHoleParams probeBp = bp;
+                probeBp.cameraVel = DVec4(0.0);
+                m_blackHole.Record(cmd, probeBp);
                 m_farProbe.Render(cmd, cam, /*cameraMoved=*/true);
             });
         if (px.size() == static_cast<size_t>(kProbe) * kProbe * 4)
@@ -1150,6 +1155,7 @@ void Application::MainLoop()
         if (effective != m_lastEffectiveMode)
         {
             m_previewFullFrames = 0;
+            m_skyOnlyDrawn = false;
             m_sparse.Invalidate();
             if (effective == RenderMode::Full)
                 m_tile.Restart();   // begin the trace from black
@@ -1207,7 +1213,13 @@ void Application::MainLoop()
                     UpdateFarPoint(m_camera.GetFovY(), m_renderer.GetRenderExtent().height);
                 else
                     m_renderer.SetSkyPoint(0.0f, 0.0f, 0.0f, 0.0f);
-                m_renderer.DispatchSky(camData);
+                // UpdateFarPoint (above) re-measures the lensed point only when its inputs moved,
+                // so it is the one thing that can change the picture with the camera still.
+                if (cameraMoved || bhChanged || !m_skyOnlyDrawn)
+                {
+                    m_renderer.DispatchSky(camData);
+                    m_skyOnlyDrawn = true;
+                }
                 break;
             }
             case RenderMode::Progressive:
@@ -1233,7 +1245,7 @@ void Application::MainLoop()
                     // The post chain only has to run again when its input or its settings
                     // changed (film grain changes every frame by design, except while paused:
                     // Esc leaves the GPU idle).
-                    const bool postChanged = !settled || (m_postResolved.grainEnable && !Paused()) || !m_livePostValid
+                    const bool postChanged = !settled || (post::PostIsTemporal(m_postResolved) && !Paused()) || !m_livePostValid
                                           || !(m_postResolved == m_livePostLast);
                     if (postChanged)
                     {
@@ -1257,7 +1269,7 @@ void Application::MainLoop()
                 {
                     shownPost = &m_fullPost;
                     // Re-grade while the trace still adds to the image, or when the grade changed.
-                    const bool postChanged = (!m_tile.IsComplete() && traceNow) || (m_postResolved.grainEnable && traceNow)
+                    const bool postChanged = (!m_tile.IsComplete() && traceNow) || (post::PostIsTemporal(m_postResolved) && traceNow)
                                           || !m_fullPostValid
                                           || !(m_postResolved == m_fullPostLast);
                     if (postChanged)
@@ -2820,6 +2832,7 @@ void Application::RenderJobFrameMinimized()
         m_tile.Restart();
         m_lastEffectiveMode = RenderMode::Full;
     }
+    UpdateUniverseNav();                // the starfield inputs, as in MainLoop
     PrepareTrace(RenderMode::Full);     // a minimised frame only exists while a job runs
     m_postDirty = true;
 

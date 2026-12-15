@@ -810,6 +810,16 @@ void TileRenderer::RecordComposite(VkCommandBuffer cmd, const CameraData& camDat
     const uint32_t w = m_extent.width;
     const uint32_t h = m_extent.height;
 
+    CompositeKey key;
+    key.out = m_outputImage; key.w = w; key.h = h; key.debugView = (uint32_t) m_debugView;
+    key.maxSteps = (uint32_t) m_bh->Params().maxSteps; key.ssaa = (uint32_t) std::max(1, m_bh->Params().ssaaSamples);
+    key.exposureEV = m_exposureEV; key.bloom = m_bloomIntensity;
+    key.influence = (float) m_bh->Params().InfluenceRadius(); key.skipNormal = m_skipNormalComposite;
+    if (m_complete && m_compositeValid && key == m_compositeKey)
+        return;                         // the image on screen is already this composite
+    m_compositeKey   = key;
+    m_compositeValid = m_complete;      // a partial trace composites every frame
+
     // The output image is fully rewritten by the tonemap, so its prior contents
     // are discarded (UNDEFINED) and it is transitioned to GENERAL for the write.
     BarrierImage(cmd, m_outputImage,

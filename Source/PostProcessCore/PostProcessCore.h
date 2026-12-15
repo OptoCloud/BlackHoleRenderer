@@ -319,6 +319,15 @@ struct PostProcessSettings
     bool operator==(const PostProcessSettings&) const = default;
 };
 
+// True when the grade changes from frame to frame with nothing else changing: effects seeded by
+// the frame index (film grain, sensor noise, particle hits, thermal and link failures, tape wear).
+// A settled picture has to be graded again every frame while any of them is on, or it freezes.
+inline bool PostIsTemporal(const PostProcessSettings& s)
+{
+    return s.grainEnable || s.sensorNoiseEnable || s.stressRadiation > 0.0f || s.stressThermal > 0.0f ||
+           s.stressLink > 0.0f || (s.vhsEnable && s.vhsWear > 0.0f);
+}
+
 
 // Bloom pyramid geometry, shared by the backend's allocation and dispatch.
 inline constexpr int kBloomLevels = 5;

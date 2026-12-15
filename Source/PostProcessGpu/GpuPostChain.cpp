@@ -409,7 +409,7 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
         const size_t cells = grid.nx * grid.ny;
         Grow(m_fft, cells * 3 * sizeof(Cplx), bu);
         const bool fresh = Grow(m_kernel, cells * 3 * sizeof(Cplx), bu);
-        const uint64_t kh = LensKernelHash(s, grid.nx, grid.ny);
+        const uint64_t kh = LensKernelHash(s, grid.nx, grid.ny, mh);
         if (fresh || kh != m_lensKernelHash)
         {
             BuildLensKernel(s, grid.nx, grid.ny, mh, m_flareModel, m_lensKernel);

@@ -144,7 +144,7 @@ void CpuPostProcessBackend::StageLensBloom(const PostProcessSettings& s, const H
         m_lensNx = nx; m_lensNy = ny;
         m_lensKernelHash = 0;
     }
-    const uint64_t kh = LensKernelHash(s, nx, ny);
+    const uint64_t kh = LensKernelHash(s, nx, ny, mh);
     if (kh != m_lensKernelHash)
     {
         BuildLensKernel(s, nx, ny, mh, m_flareModel, m_lensKernel);

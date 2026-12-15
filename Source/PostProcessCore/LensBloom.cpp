@@ -20,7 +20,7 @@ LensBloomGrid LensBloomGridSize(const PostProcessSettings& s, int mw, int mh)
     return g;
 }
 
-uint64_t LensKernelHash(const PostProcessSettings& s, size_t nx, size_t ny)
+uint64_t LensKernelHash(const PostProcessSettings& s, size_t nx, size_t ny, int mipH)
 {
     uint64_t h = LensFlareModelHash(s);
     auto mix = [&](double v) {
@@ -28,7 +28,7 @@ uint64_t LensKernelHash(const PostProcessSettings& s, size_t nx, size_t ny)
         h = (h ^ b) * 1099511628211ull;
     };
     mix(s.diffractionEnable ? 1.0 : 0.0); mix(s.diffractionScale); mix(s.diffractionStrength);
-    mix(s.bloomIntensity); mix(s.bloomHaloRadius); mix(double(nx)); mix(double(ny));
+    mix(s.bloomIntensity); mix(s.bloomHaloRadius); mix(double(nx)); mix(double(ny)); mix(double(mipH));
     return h;
 }
 

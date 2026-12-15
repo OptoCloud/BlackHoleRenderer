@@ -21,7 +21,10 @@ struct LensBloomGrid { size_t nx = 0, ny = 0; };
 LensBloomGrid LensBloomGridSize(const PostProcessSettings& s, int mw, int mh);
 
 // Hash of everything the kernel spectrum depends on (settings and grid size).
-uint64_t LensKernelHash(const PostProcessSettings& s, size_t nx, size_t ny);
+// mipH is part of the key: the kernel's texel scale (PSF, halo radius, reach) is in texels per frame
+// height, so a new frame height with the same power-of-two grid (the VR governor, a resize) needs a
+// new kernel.
+uint64_t LensKernelHash(const PostProcessSettings& s, size_t nx, size_t ny, int mipH);
 
 // The kernel spectrum per channel (nx*ny each, origin at 0,0), for a grid whose texels
 // are 1/mipH frame heights. Rebuilds `model` when the diffraction PSF is needed and the

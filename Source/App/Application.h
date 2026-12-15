@@ -366,6 +366,10 @@ private:
     post::PostProcessSettings m_livePostLast{};
     bool       m_previewHold   = true;   // stop tracing the preview once it has settled
     bool       m_previewSettled = false;
+    // The sky-only image is on the shared HDR target and nothing since has changed what it shows:
+    // the full-screen sky pass (about 15 ms at 1080p) is skipped until the camera, the parameters,
+    // the mode or the target size change.
+    bool       m_skyOnlyDrawn = false;
     uint32_t   m_previewFullFrames = 0;  // full-density preview frames since the last change
     MenuPage   m_menuPage    = MenuPage::Home;
     bool       m_skipStartup = false;
