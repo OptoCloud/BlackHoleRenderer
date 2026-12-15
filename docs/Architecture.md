@@ -113,7 +113,7 @@ When a job runs with the window minimised, `RenderJobFrameMinimized` does the sa
 - **Duty cycle.** `ThrottleGpu` keeps a job's measured GPU busy time at or below `duty x wall time` by sleeping between frames. The default is 0.8 for a job started from the GUI; `--duty` sets it for a headless run, whose default is 1.0.
 - The analytic shadow mode keeps a simpler schedule: full-width bands sized to about 80 ms each.
 
-Inside `TileTransport.hlsl` each pixel traces 4 pilot samples (sample 0 at the centre, the rest an R2 sequence rotated per pixel). If they disagree (different outcome, a relative luma spread, or any sample with `sweep > 3 pi`), it escalates to the full sample count. The sky is prefiltered by the lensed footprint (see [Physics](Physics.md#sky)).
+Inside `TileTransport.hlsl` each pixel traces 4 pilot samples (sample 0 at the centre, the rest an R2 sequence rotated per pixel). If they disagree (different outcome, a relative luma spread, or any sample with `sweep > 3 pi`), it escalates to the full sample count. The sky is prefiltered by the lensed footprint (see [Physics](Physics.md#sky)). With the physical starfield on, pixels whose pilots agree evaluate the stars once through a Jacobian fitted to the pilots instead of per sample, so the stars no longer feed the luma-spread test.
 
 The composite (`RecordComposite`) runs the bloom pyramid and `Tonemap.hlsl`, which also renders the debug views: hit mask, step count, closest approach, SSAA count and escape direction. The CMake option `BHR_NO_DEBUG_LAYERS` compiles the auxiliary channels out on the host side.
 

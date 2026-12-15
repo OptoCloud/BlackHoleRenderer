@@ -76,6 +76,12 @@ Every point of light is a star at a position in space:
   kpc in V in the plane, dimming and reddening by real distance.
 - Brightness is physical at the realistic night-sky exposure (-22); the exposure slider
   scales it.
+- In the final render the stars are evaluated once per pixel through the lens map, each
+  integrated over the pixel, so a star keeps its brightness as it moves across pixels (no
+  strobing in sequences) and lensing magnifies it by exactly the point-source factor. A star
+  one to two pixels across fades into its disc. See
+  [Physics](Physics.md#sky) ("Stars through the lens map"). The preview and VR still draw
+  each star per ray.
 - Distances in parsecs come from the hole's mass ("Hole mass log10(M/Msun)" on the
   Objects page).
 

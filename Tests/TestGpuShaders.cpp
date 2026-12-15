@@ -1893,6 +1893,101 @@ TEST(GpuShaders, FarTierSkyAberrationMatchesSpecialRelativity)
     EXPECT_EQ(bad, 0);
 }
 
+// ---- The full render's per-pixel star kernel (FlatSpace/Starfield.hlsli SfKernelPixel) ----
+// A point star seen through a linear lens map D = J uv lands in each pixel with the weight
+// W(pixel) / |det J|, W = its screen Gaussian integrated over the pixel box. The W of all pixels
+// sum to 1 wherever the image falls, so the summed pixel radiance is flux / |det J| (the
+// point-source magnification), independent of sub-pixel position: that is what keeps stars
+// from strobing under camera motion. Swept in 1/16 px steps over a whole pixel, through an
+// unlensed J, a sheared and squeezed one, its mirror image (det J < 0) and a strongly
+// magnified and demagnified scale. Tolerance 1e-4: the erf approximation is good to 1.5e-7
+// and the 5 x 5 block leaves out erfc(2 px / (sqrt 2 x 0.4 px)) ~ 6e-7 of the tail; the rest
+// is fp32 rounding of the 50 terms.
+TEST(GpuShaders, StarKernelConservesFluxUnderSubPixelMotion)
+{
+    REQUIRE_GPU();
+    struct J { double x[3], y[3]; const char* name; };
+    const J shapes[] = {
+        {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, "identity"},
+        {{1.0, 0.0, 0.0}, {0.7, 0.5, 0.0}, "sheared"},
+        {{1.0, 0.0, 0.0}, {0.7, -0.5, 0.0}, "sheared, flipped"},
+        {{0.0, 0.6, 0.8}, {-1.3, 0.0, 0.0}, "rotated, flipped"},
+    };
+    const double scales[] = {5.0e-4, 2.0e-6, 2.0e-2};   // rad per pixel
+    std::vector<In> in;
+    for (const J& s : shapes)
+        for (double p : scales)
+            for (int iv = -8; iv <= 8; ++iv)
+                for (int iu = -8; iu <= 8; ++iu)
+                {
+                    In c;
+                    c.v[0] = {s.x[0] * p, s.x[1] * p, s.x[2] * p, 0.4};
+                    c.v[1] = {s.y[0] * p, s.y[1] * p, s.y[2] * p, 0.0};
+                    c.v[2] = {iu / 16.0, iv / 16.0, 0.0, 0.0};
+                    in.push_back(c);
+                }
+    const auto out = GpuContext::Get().Run(TEST_STARKERNEL, in, false);
+    size_t i = 0;
+    int bad = 0;
+    for (const J& s : shapes)
+        for (double p : scales)
+        {
+            const double cx = s.x[1] * s.y[2] - s.x[2] * s.y[1];
+            const double cy = s.x[2] * s.y[0] - s.x[0] * s.y[2];
+            const double cz = s.x[0] * s.y[1] - s.x[1] * s.y[0];
+            const double det = std::sqrt(cx * cx + cy * cy + cz * cz) * p * p;
+            double lo = 1e30, hi = 0.0;
+            for (int k = 0; k < 17 * 17; ++k)
+            {
+                const auto& o = out[i++].v[0];
+                const double flux = o[0] * det;          // summed pixel radiance x |det J| = flux
+                lo = std::min(lo, flux);
+                hi = std::max(hi, flux);
+                const bool ok = o[2] == 1.0 && std::abs(o[1] / det - 1.0) < 1e-5 && std::abs(flux - 1.0) < 1e-4;
+                if (!ok && ++bad <= 6)
+                    ADD_FAILURE() << s.name << " scale " << p << " offset " << (k % 17 - 8) / 16.0 << ","
+                                  << (k / 17 - 8) / 16.0 << ": flux " << flux << " det " << o[1] << " vs " << det
+                                  << " ok " << o[2];
+            }
+            std::printf("star kernel %-18s %.0e rad/px: flux %.7f .. %.7f\n", s.name, p, lo, hi);
+        }
+    EXPECT_EQ(bad, 0);
+}
+
+// The point / disc switch: a star of disc radiance 1 carries the flux 0.8 pi R^2 (limb darkened)
+// whether it is drawn as a point (below a pixel), as a disc (above two) or as the blend of both
+// in between. The old switch jumped by 2.5x at the threshold. Summed over 9 x 9 pixels. The point
+// part is exact (1e-3); the disc is sampled at pixel centres with a one-pixel edge ramp, so its
+// area is off by the rim's rasterisation error, a few percent at 2 to 3 px (4% at 2.1 px): 5%.
+TEST(GpuShaders, StarKernelPointToDiscIsContinuous)
+{
+    REQUIRE_GPU();
+    const double p = 5.0e-4;
+    const double radii[] = {0.1, 0.5, 0.9, 1.1, 1.3, 1.5, 1.7, 1.9, 2.1, 2.5, 3.0};   // in pixels
+    std::vector<In> in;
+    for (double r : radii)
+        for (int k = 0; k < 4; ++k)
+        {
+            In c;
+            c.v[0] = {p, 0.0, 0.0, 0.4};
+            c.v[1] = {0.0, p, 0.0, r * p};
+            c.v[2] = {0.25 * k, 0.125 * k, 0.0, 0.0};
+            in.push_back(c);
+        }
+    const auto out = GpuContext::Get().Run(TEST_STARKERNEL, in, false);
+    size_t i = 0;
+    for (double r : radii)
+        for (int k = 0; k < 4; ++k)
+        {
+            const double want = 0.8 * 3.14159265358979 * r * r;   // flux / |det J| in pixel units
+            const double got = out[i++].v[1][0];
+            const double tol = r < 1.0 ? 1e-3 : 0.05;
+            EXPECT_NEAR(got / want, 1.0, tol) << "radius " << r << " px, offset " << 0.25 * k;
+            if (k == 0)
+                std::printf("star kernel radius %.1f px: flux ratio %.4f\n", r, got / want);
+        }
+}
+
 // ---- The physical starfield for one ray (FlatSpace/Starfield.hlsli) ----
 // Regression and timing: a fixed set of rays from a fixed observer, hashed into a checksum,
 // and (BHR_BENCH_STARFIELD=1) the GPU time of 200k rays. The checksum pins the picture, so a

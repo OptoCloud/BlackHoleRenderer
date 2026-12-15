@@ -192,6 +192,15 @@ float SsaaLuma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 // Refine around long paths even if every pilot misses the luminous subring.
 #define kRingSweep (3.0 * 3.14159265)
 
+// Does sub-sample s see the same image of the sky as the centre sample c: both escape, both
+// by the same path (closed-form weak field or the integrator), neither near the ring, about the
+// same winding? Then the lens map between them is smooth and its Jacobian can be fitted.
+bool SameSkyImage(TraceResult s, TraceResult c)
+{
+    return s.isSky != 0u && s.hitKind == c.hitKind && ((s.steps == 0u) == (c.steps == 0u))
+        && s.sweep < kRingSweep && abs(s.sweep - c.sweep) < 0.5;
+}
+
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
@@ -271,6 +280,74 @@ void main(uint3 id : SV_DispatchThreadID)
     float radBase = 0.5 * trueFootprint / sqrt(float(baseN));
     float lodBase  = clamp(lodPixel - 0.5 * log2(float(baseN)), 0.0, float(skyMips - 1u));
 
+    // --- Physical starfield: once per pixel, through the lens map ---
+    // Point stars sampled per sub-sample with a sub-pixel kernel do not conserve flux: a star's
+    // brightness depends on where it falls among this pixel's (hashed, rotated) samples, so
+    // stars strobe as the camera moves and bright ones trip the luma-spread escalation for
+    // nothing. Instead, where every pilot sample sees the same image of the sky (all escape,
+    // same path, no winding), the lens map is linear over the pixel: its Jacobian
+    // J = d(escapeDir) / d(pixel) is fitted to the pilot samples by least squares and the stars
+    // are evaluated once, at the centre sample's direction, each integrated over the pixel
+    // through J (Starfield.hlsli SfKernel): flux conserved, magnification 1 / |det J|.
+    // Elsewhere (rim, ring, mixed outcomes) the per-sample path below stays.
+    bool        starsOnce = false;
+    SfKernel    starK     = SfKernelPoint(c.escapeDir, 1.0);
+    TraceResult xs        = c;      // a fifth sample, traced when the pilots lie nearly on one line
+    bool        haveX     = false;
+    if (bh.starfield0.w > 0.5 && baseN == 4u && c.isSky != 0u && c.sweep < kRingSweep
+        && SameSkyImage(smp[1], c) && SameSkyImage(smp[2], c) && SameSkyImage(smp[3], c))
+    {
+        float2 fo[4];
+        float3 fd[4];
+        uint   nf = 3u;
+        [unroll] for (uint k3 = 1u; k3 < 4u; ++k3)
+        {
+            fo[k3 - 1u] = SubSampleOffset(globalPixel, k3);
+            fd[k3 - 1u] = smp[k3].escapeDir - c.escapeDir;
+        }
+        float a00 = 0.0, a01 = 0.0, a11 = 0.0;
+        [unroll] for (uint k4 = 0u; k4 < 3u; ++k4)
+        {
+            a00 += fo[k4].x * fo[k4].x; a01 += fo[k4].x * fo[k4].y; a11 += fo[k4].y * fo[k4].y;
+        }
+        // About 1% of pixels have their three pilot offsets nearly on a line through the
+        // centre (the per-pixel rotation wraps them): J would be blind across it. One more
+        // sample of the same sequence always fixes that (the 4-offset determinant is >= 0.057).
+        if (a00 * a11 - a01 * a01 < 2e-3)
+        {
+            xs    = TracePixel(pc + SubSampleOffset(globalPixel, 4u), res);
+            haveX = true;
+            fo[3] = SubSampleOffset(globalPixel, 4u);
+            fd[3] = xs.escapeDir - c.escapeDir;
+            if (SameSkyImage(xs, c))
+            {
+                nf = 4u;
+                a00 += fo[3].x * fo[3].x; a01 += fo[3].x * fo[3].y; a11 += fo[3].y * fo[3].y;
+            }
+        }
+        float adet = a00 * a11 - a01 * a01;
+        if (adet >= 2e-3)
+        {
+            float3 bx = float3(0, 0, 0), by = float3(0, 0, 0);
+            [loop] for (uint k5 = 0u; k5 < nf; ++k5) { bx += fd[k5] * fo[k5].x; by += fd[k5] * fo[k5].y; }
+            float3 jx = (bx * a11 - by * a01) / adet;
+            float3 jy = (by * a00 - bx * a01) / adet;
+            // Linear over the pixel? The fit's rms residual must stay below ~1.5% of a pixel step.
+            float res2 = 0.0;
+            [loop] for (uint k6 = 0u; k6 < nf; ++k6)
+            {
+                float3 e = fd[k6] - jx * fo[k6].x - jy * fo[k6].y;
+                res2 += dot(e, e);
+            }
+            float ok;
+            starK     = SfKernelPixel(jx, jy, SF_PIXEL_SIGMA, ok);
+            starsOnce = ok > 0.5 && res2 < 1.3e-4 * float(nf) * (dot(jx, jx) + dot(jy, jy));
+        }
+    }
+    float3 starsPx = float3(0, 0, 0);
+    if (starsOnce)
+        starsPx = c.volT * SampleStarfieldPixelKS(c.escapeDir, starK, bh, c.pT);
+
     float3 acc = float3(0, 0, 0);
     float  lmin = 1e30, lmax = 0.0;
     bool   hitVaries = false;
@@ -280,14 +357,40 @@ void main(uint3 id : SV_DispatchThreadID)
     {
         float3 col = smp[r].color;
         if (smp[r].isSky != 0u)
-            col = smp[r].volColor + smp[r].volT *
-                  SampleSkyShiftedKS(SkyCubemap, SkySampler, smp[r].escapeDir, radBase, lodBase, bh, smp[r].pT);
+        {
+            // A real branch: a ternary would evaluate the whole starfield in both arms.
+            float3 sky;
+            if (starsOnce) sky = SampleSunShiftedKS(smp[r].escapeDir, radBase, bh, smp[r].pT);
+            else           sky = SampleSkyShiftedKS(SkyCubemap, SkySampler, smp[r].escapeDir, radBase, lodBase, bh, smp[r].pT);
+            col = smp[r].volColor + smp[r].volT * sky;
+        }
         acc += col;
         float l = SsaaLuma(col);
         lmin = min(lmin, l); lmax = max(lmax, l);
         if (smp[r].hitKind != c.hitKind) hitVaries = true;
         if (smp[r].hitKind == HIT_MAXED) anyMaxed = true;
         if (smp[r].sweep > kRingSweep) nearCritical = true;
+    }
+
+    uint next = baseN;          // the next sub-sample index of the sequence
+    if (haveX)                  // the extra fit sample counts as a sub-sample like any other
+    {
+        float3 col = xs.color;
+        if (xs.isSky != 0u)
+        {
+            float3 sky;
+            if (starsOnce) sky = SampleSunShiftedKS(xs.escapeDir, radBase, bh, xs.pT);
+            else           sky = SampleSkyShiftedKS(SkyCubemap, SkySampler, xs.escapeDir, radBase, lodBase, bh, xs.pT);
+            col = xs.volColor + xs.volT * sky;
+        }
+        acc += col;
+        float l = SsaaLuma(col);
+        lmin = min(lmin, l); lmax = max(lmax, l);
+        if (xs.hitKind != c.hitKind) hitVaries = true;
+        if (xs.hitKind == HIT_MAXED) anyMaxed = true;
+        if (xs.sweep > kRingSweep) nearCritical = true;
+        ++total;
+        ++next;
     }
 
     // Edge = differing ray outcomes OR a large relative luma spread within the
@@ -304,23 +407,27 @@ void main(uint3 id : SV_DispatchThreadID)
     // thin bright feature fell between the samples), which is what rendered those
     // rings dotted and too dim. The band is a few pixels wide, so this is cheap.
     bool edge = hitVaries || nearCritical || (lmax - lmin) > 0.08 * (lmax + 0.5);
-    if (edge && kQuality > baseN)
+    if (edge && kQuality > next)
     {
         float lodFull = clamp(lodPixel - 0.5 * log2(float(kQuality)), 0.0, float(skyMips - 1u));
         float radFull = 0.5 * trueFootprint / sqrt(float(kQuality));
-        [loop] for (uint e = baseN; e < kQuality; ++e)
+        [loop] for (uint e = next; e < kQuality; ++e)
         {
             TraceResult t = TracePixel(pc + SubSampleOffset(globalPixel, e), res);
             if (t.hitKind == HIT_MAXED) anyMaxed = true;
             float3 tc = t.color;
             if (t.isSky != 0u)
-                tc = t.volColor + t.volT *
-                     SampleSkyShiftedKS(SkyCubemap, SkySampler, t.escapeDir, radFull, lodFull, bh, t.pT);
+            {
+                float3 sky;
+                if (starsOnce) sky = SampleSunShiftedKS(t.escapeDir, radFull, bh, t.pT);
+                else           sky = SampleSkyShiftedKS(SkyCubemap, SkySampler, t.escapeDir, radFull, lodFull, bh, t.pT);
+                tc = t.volColor + t.volT * sky;
+            }
             acc += tc;
             ++total;
         }
     }
-    float3 color = acc / float(total);
+    float3 color = acc / float(total) + starsPx;
 
     g_HdrColor[globalPixel]   = float4(color, 1.0);
     g_HitMask[globalPixel]    = c.hitKind | (anyMaxed ? HIT_FLAG_SUB_MAXED : 0u);

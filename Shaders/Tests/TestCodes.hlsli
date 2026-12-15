@@ -17,5 +17,6 @@
 #define TEST_STATICG    10u  // StaticEmitterRedshiftKS (object and companion star surfaces)
 #define TEST_STARFIELD  12u  // StarfieldSky for one ray (a regression and timing kernel)
 #define TEST_SKYABERR   11u  // SkyAberrate (the far tier's special-relativistic sky: direction and g)
+#define TEST_STARKERNEL 13u  // SfKernelPixel / SfStarWeight / SfAddStar: one star over a 5 x 5 (and 9 x 9) pixel block
 
 #endif // TESTS_TEST_CODES_HLSLI

@@ -190,6 +190,39 @@ void main(uint3 id : SV_DispatchThreadID)
         }
         o0 = double4((double3) c, 0.0);
     }
+    else if (pushConsts.test == TEST_STARKERNEL)
+    {
+        // in0 = (jx, screen sigma px), in1 = (jy, star angular radius rad), in2 = (star image
+        // offset u, v in px from the centre pixel). The lens map is the linear one D = J uv.
+        // o0 = (sum of the point weights over the 5 x 5 pixels around it, |det J|, J ok,
+        //       centre pixel's weight), o1.x = sum over the 9 x 9 pixels of SfAddStar with
+        //       B = 1 (point and disc).
+        float3 jx = (float3) in0.xyz;
+        float3 jy = (float3) in1.xyz;
+        float  angR = (float) in1.w;
+        float2 uv = (float2) in2.xy;
+        float  ok;
+        SfKernel K = SfKernelPixel(jx, jy, (float) in0.w, ok);
+        float sum = 0.0, centre = 0.0;
+        [loop] for (int j = -2; j <= 2; ++j)
+            [loop] for (int i = -2; i <= 2; ++i)
+            {
+                float w = SfStarWeight(K, jx * (uv.x - float(i)) + jy * (uv.y - float(j)), angR);
+                sum += w;
+                if (i == 0 && j == 0) centre = w;
+            }
+        float tot = 0.0;
+        [loop] for (int j2 = -4; j2 <= 4; ++j2)
+            [loop] for (int i2 = -4; i2 <= 4; ++i2)
+            {
+                float3 D  = jx * (uv.x - float(i2)) + jy * (uv.y - float(j2));
+                float3 s3 = float3(0.0, 0.0, 0.0);
+                SfAddStar(K, s3, D, length(D), angR, float3(1.0, 1.0, 1.0));
+                tot += s3.x;
+            }
+        o0 = double4((double) sum, (double) (1.0 / K.invDet), (double) ok, (double) centre);
+        o1 = double4((double) tot, 0.0, 0.0, 0.0);
+    }
     else if (pushConsts.test == TEST_SKYABERR)
     {
         // in0 = (n' xyz, gamma), in1 = (beta-hat xyz, blend). o0 = (rest-frame direction, g)

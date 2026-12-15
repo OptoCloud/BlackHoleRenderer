@@ -27,13 +27,35 @@ float3 SampleSkyKS(TextureCube<float4> cube, SamplerState smp, float3 dir, float
 
 // The sky seen along `dir` by a camera ray of conserved p_t = pT (SampleSkyKS, then
 // SkyDopplerKS). "Relativistic shading OFF" (disk debug 2) leaves the sky unshifted too.
-float3 SampleSkyShiftedKS(TextureCube<float4> cube, SamplerState smp, float3 dir, float radius, float lod,
-                          GpuBlackHole bh, float pT)
+float3 ShiftSkyKS(float3 c, GpuBlackHole bh, float pT)
 {
-    float3 c = SampleSkyKS(cube, smp, dir, radius, lod, bh);
     if (BH_DiskDebug(bh) == 2)
         return c;
     return SkyDopplerKS(c, pT > 0.0 ? 1.0 / pT : 0.0, bh.diskLook3.w);
+}
+
+float3 SampleSkyShiftedKS(TextureCube<float4> cube, SamplerState smp, float3 dir, float radius, float lod,
+                          GpuBlackHole bh, float pT)
+{
+    return ShiftSkyKS(SampleSkyKS(cube, smp, dir, radius, lod, bh), bh, pT);
+}
+
+// The physical starfield split for the full render, which evaluates its stars once per pixel
+// through the lens map's Jacobian (Starfield.hlsli SfKernel) rather than once per sub-sample:
+// SampleStarfieldPixelKS is the starfield seen through one pixel (shifted), and
+// SampleSunShiftedKS the rest of the sky (the nearby sun), still sampled per sub-sample since
+// its disc edge is resolved. Only valid while the starfield is on (bh.starfield0.w > 0.5).
+float3 SampleStarfieldPixelKS(float3 dir, SfKernel K, GpuBlackHole bh, float pT)
+{
+    // Footprint for the point / glow split of the far stars: a quarter pixel, the value the
+    // full render used with its four sub-samples (so the far stars look as they did).
+    return ShiftSkyKS(StarfieldSkyK(bh.starfieldOrigin.xyz, dir, 0.25 * K.pxSky, K, bh.starfield0, bh.starfield1,
+                                    bh.starfieldNear), bh, pT);
+}
+
+float3 SampleSunShiftedKS(float3 dir, float radius, GpuBlackHole bh, float pT)
+{
+    return ShiftSkyKS(SkySun(dir, radius, bh.sunDirSize, bh.sunColor), bh, pT);
 }
 
 #endif // BLACKHOLE_SKY_LOOKUP_HLSL
