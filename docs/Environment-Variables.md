@@ -35,7 +35,7 @@ main menu replaces the scene, so for scripted runs combine them with `--no-start
 
 | Variable | Value | Default | Effect |
 |---|---|---|---|
-| `BHR_SKY` | `texture` or `procedural` | procedural (desktop), texture (VR) | Sky source: `texture` samples the sky cubemap (the baked procedural sky, or a loaded sky texture); anything else means the per-ray procedural sky. See [Sky and starfield](Sky-and-Starfield.md). |
+| `BHR_SKY` | `texture` or `procedural` | procedural (desktop), texture (VR) | Sky source: `texture` samples the sky cubemap (a loaded sky texture; in VR the baked deprecated procedural sky); anything else means the generated sky, the per-ray physical starfield. See [Sky and starfield](Sky-and-Starfield.md). |
 | `BHR_DIST` | 0.01..1e12 (M) | 50 | Camera distance from the hole. |
 | `BHR_SSAA` | 1..256 | 16 | Maximum samples per pixel of the full render (the trace uses at most 16). |
 | `BHR_MAXSTEPS` | 1..1048576 | 1024 | Maximum geodesic steps per ray of the full render. |
@@ -51,6 +51,8 @@ main menu replaces the scene, so for scripted runs combine them with `--no-start
 | Variable | Value | Default | Effect |
 |---|---|---|---|
 | `BHR_SKYEV` | -40..10 | -22 | Night-sky exposure in EV. |
+| `BHR_NO_NEAR_STARS` | `1` | off | Turns off the generated stars within 30 pc of the camera; only the hashed starfield is drawn. |
+| `BHR_NEAR_DEBUG` | `1` | off | Logs one line about the generated near stars (camera position, count, nearest star). |
 | `BHR_DISKTEMP` | 100..1e9 K | 4700 | Disk peak temperature. |
 | `BHR_DISKSCAT` | 0..1 | 0 | Disk electron scattering (0 = purely absorbing). |
 | `BHR_DISKH` | 0..0.3 | 0.05 | Volumetric disk thickness, scale height over radius (0 = thin sheet). |

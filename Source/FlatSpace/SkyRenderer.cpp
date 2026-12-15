@@ -22,12 +22,13 @@ SkyRenderer::SkyRenderer() = default;
 SkyRenderer::~SkyRenderer() = default;
 
 void SkyRenderer::Init(VkDevice device, VmaAllocator allocator,
-                       VkQueue queue, uint32_t queueFamily)
+                       VkQueue queue, uint32_t queueFamily, uint32_t faceSize)
 {
-    LOG_INFO("SkyRenderer: generating GPU starfield ({}x{}, {} stars)...", kFaceSize, kFaceSize, kStarCount);
+    m_faceSize = faceSize;
+    LOG_INFO("SkyRenderer: generating the sky cubemap ({}x{} per face)...", m_faceSize, m_faceSize);
 
     GenerateStarBuffer(device, allocator);
-    CreateCubemapImage(device, allocator, kFaceSize);
+    CreateCubemapImage(device, allocator, m_faceSize);
     CreatePipelines(device);
     DispatchGeneration(device, queue, queueFamily);
     CreateSampler(device);
@@ -218,7 +219,7 @@ void SkyRenderer::DispatchGeneration(VkDevice device, VkQueue queue, uint32_t qu
     vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                          0, 0, nullptr, 0, nullptr, 1, &barrier);
 
-    uint32_t groups = (kFaceSize + 7) / 8;
+    uint32_t groups = (m_faceSize + 7) / 8;
 
     VkMemoryBarrier memBarrier{};
     memBarrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
@@ -228,7 +229,7 @@ void SkyRenderer::DispatchGeneration(VkDevice device, VkQueue queue, uint32_t qu
 
     for (uint32_t face = 0; face < 6; face++)
     {
-        struct { uint32_t faceSize, faceIndex; } pc = { kFaceSize, face };
+        struct { uint32_t faceSize, faceIndex; } pc = { m_faceSize, face };
         m_bgPass.Push(cmd, pc);
         vkCmdDispatch(cmd, groups, groups, 1);
     }
@@ -247,7 +248,7 @@ void SkyRenderer::DispatchGeneration(VkDevice device, VkQueue queue, uint32_t qu
         // survive 16k->1080p point-sampling without mips; dense-disk overlap then
         // reads as a galactic glow). ~6 px-equivalent at 16k.
         struct { uint32_t faceSize, starCount; float starSigma, pad; } pc = {
-            kFaceSize, kStarCount, kFaceSize * (6.0f / 16384.0f), 0.f
+            m_faceSize, kStarCount, m_faceSize * (6.0f / 16384.0f), 0.f
         };
         m_genPass.Push(cmd, pc);
         uint32_t starGroups = (kStarCount + 63) / 64;
@@ -269,9 +270,9 @@ void SkyRenderer::DispatchGeneration(VkDevice device, VkQueue queue, uint32_t qu
         // Glow radius scales with resolution but is capped: SkyPostProcess does an
         // O(radius^2) per-pixel gather per face, and an uncapped 8x bump at 16k
         // would push a single face dispatch past the GPU watchdog (TDR) timeout.
-        const float bloomRadius = std::min(kFaceSize * (3.0f / 2048.0f), 8.0f);
+        const float bloomRadius = std::min(m_faceSize * (3.0f / 2048.0f), 8.0f);
         struct { uint32_t faceSize, faceIndex; float bloomRadius, bloomIntensity; } pc = {
-            kFaceSize, face, bloomRadius, 0.4f
+            m_faceSize, face, bloomRadius, 0.4f
         };
         m_ppPass.Push(cmd, pc);
         vkCmdDispatch(cmd, groups, groups, 1);

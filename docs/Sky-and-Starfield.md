@@ -1,25 +1,25 @@
 # Sky and starfield
 
 Every ray that escapes the hole picks up the sky in the direction it leaves in. The sky
-can be a procedural galaxy computed per ray, a texture (a cubemap built from a file or
-baked from the procedural sky), or the opt-in physical starfield. A nearby sun and a
-companion star can be added on top.
+is either the generated sky, the physical starfield computed per ray, or a texture (a
+cubemap built from a file). A nearby sun and a companion star can be added on top. The
+old procedural sky is deprecated and no longer drawn (see below).
 
 ## Choosing the sky source
 
-**Procedural sky** checkbox (Adjustments, Sky page; also the main menu's OPTIONS page,
-"Procedural sky (off: cubemap texture)"; at launch `BHR_SKY=procedural` or
-`BHR_SKY=texture`):
+**Generated sky (physical starfield)** checkbox (Adjustments, Sky page; also the main
+menu's OPTIONS page, "Generated sky (off: cubemap texture)"; at launch `BHR_SKY=procedural`
+or `BHR_SKY=texture`; the names are historical):
 
-- **On** (the desktop default): the sky is evaluated per ray from the shared sky model.
+- **On** (the desktop default): the sky is the physical starfield, evaluated per ray.
   Unlimited resolution: stars stay points under any magnification by lensing.
-- **Off**: the sky is sampled from a cubemap: a loaded file, or the bake of the
-  procedural sky (8192 x 8192 per face, with mipmaps). Cheaper per ray. VR uses this by
-  default unless `BHR_SKY` is set.
+- **Off**: the sky is sampled from a cubemap loaded from a file. VR uses a baked cubemap
+  of the deprecated procedural sky by default, unless `BHR_SKY` is set, because the
+  per-ray stars cost too much there.
 
-The sun, the night-sky look sliders and the physical starfield only work with the
-procedural sky on. The switch is a scene parameter (`skyProcedural`), so scenario and
-timeline files carry it; presets keep the current one.
+The sun, the night-sky exposure and the physical starfield only work with the generated sky
+on. The switch is a scene parameter (`skyProcedural`), so scenario and timeline files carry
+it; presets keep the current one.
 
 ## Sky textures
 
@@ -27,40 +27,37 @@ Sky page, **Layout**:
 
 | Layout | Input |
 |---|---|
-| Procedural | No file. "Regenerate" rebuilds the baked cubemap and turns "Procedural sky" back on. |
+| Generated (physical stars) | No file: the starfield, generated as you go. |
 | Equirectangular | One panorama (`.hdr`, `.jpg`, `.png`, `.exr`), converted to a cubemap on the GPU (8192 per face). |
 | 6-Face Cubemap | Six images: +X (right), -X (left), +Y (up), -Y (down), +Z (front), -Z (back). Each has its own path field and "..." picker; Load needs all six. The faces must be square and all the same size; they keep their own resolution. |
 | Merged Cubemap | One image holding all six faces; the layout is detected from the aspect ratio: cross 4:3 or 3:4, strip 6:1 or 1:6, grid 3:2 or 2:3. |
 
 The single-file layouts have a Path field, Browse... (loads the picked file at once),
-Load and a Recent list. Loading a texture switches "Procedural sky" off. If loading
-fails the error is shown and the renderer falls back to the procedural sky. The chosen
+Load and a Recent list. Loading a texture switches the generated sky off. If loading
+fails the error is shown and the renderer falls back to the generated sky. The chosen
 layout and paths are saved in scenario files.
 
-## The procedural sky
+## The procedural sky (deprecated)
 
-The model lives in one file, `Shaders/FlatSpace/SkyModel.hlsli`, written in the common
-subset of HLSL and C++: the GPU shaders and the CPU tools (`Source/Sky/SkyModel.h`)
-compile the same code. It paints a galaxy: the glow of the disk and bulge, dust lanes,
-emission nebulae and other galaxies, and a procedural star field.
+`Shaders/FlatSpace/SkyModel.hlsli` (a galaxy painted from noise, with nebulae and a
+procedural star field) is no longer drawn by the renderer: the physical starfield replaced
+it. The file stays because the starfield shares its hash, noise and galactic frame, and
+the CPU tools and VR's baked cubemap still use it. Its sliders (star brightness, galaxy
+glow, dust depth, nebulae) are gone from the Sky page; old scenario files that set them
+load without effect. Without VR the cubemap is a 16 x 16 stub, so there is no start-up bake.
 
-Sky page, "Procedural sky look":
+Sky page, "Generated sky":
 
 | Setting | Range | Default | Meaning |
 |---|---|---|---|
-| Night-sky exposure (EV) | -30..4 stops | -22 | Brightness of stars, glow and nebulae relative to the sun and the disk. **Realistic (-22)**: the Sun outshines a bright star about 5e10 times, so next to a correctly exposed disk the stars vanish, as in real photographs. **Cinematic (0)**: everything visible at once. Buttons set either value. |
-| Star brightness | 0..4 | 1 | |
-| Galaxy glow | 0..4 | 1 | |
-| Dust depth | 0..3 | 1 | Dust optical depth. 0 = no dust lanes; toward 3 the galactic plane turns simply black. |
-| Nebulae + galaxies | 0..4 | 1 | |
+| Night-sky exposure (EV) | -30..4 stops | -22 | Brightness of the stars relative to the sun and the disk. **Realistic (-22)**: the Sun outshines a bright star about 5e10 times, so with the disk or sun correctly exposed the stars vanish, as in real photos from space. **Cinematic (0)**: everything visible at once. |
 
 `BHR_SKYEV` (-40..10) sets the night-sky exposure at launch.
 
-## Physical starfield (opt-in)
+## Physical starfield
 
-Sky page, "Physical starfield", checkbox **Physical starfield (replaces the procedural
-sky)**. Off by default; needs the procedural sky on. Code:
-`Shaders/FlatSpace/Starfield.hlsli`.
+Sky page, "Physical starfield". It is the generated sky: always on while the generated sky
+is. Code: `Shaders/FlatSpace/Starfield.hlsli`.
 
 Every point of light is a star at a position in space:
 
@@ -90,17 +87,29 @@ Every point of light is a star at a position in space:
 | Draw reach | 1..8 cells | 6 | How far stars are drawn individually. Higher = more individual stars, slower. |
 | Position (pc) | -20000..20000 each | 0, 0, 0 | Where the hole sits in the field. Move it to travel between the stars. |
 
-All of these are scene parameters (`skyStarfield`, `starfieldSeed`,
+Stars within 30 pc of the camera are not the hashed ones above: they are generated by
+`Source/Universe/Generator.cpp` (the same seeded generator that places galaxies), so each
+is a real object with an id, a position, a luminosity and a temperature, and parallax is
+exact as the camera moves. They are streamed to the GPU binned by direction
+(`Source/Universe/NearStars.h`); inside that radius the hashed stars are skipped, so each
+star is drawn once. The Flight panel's "Nearest stars" lists the 8 closest, with a Fly to
+button. `BHR_NO_NEAR_STARS=1` turns the generated near stars off.
+
+A fast camera sees the sky aberrated and Doppler shifted. The traced views do it through
+the camera's tetrad; the far "sky only" pass applies special-relativistic aberration, the
+frequency ratio and a footprint that grows with it (`Shaders/FlatSpace/SkyAberration.hlsli`,
+stable to a Lorentz factor of 1e12).
+
+All of these are scene parameters (`starfieldSeed`,
 `starfieldGlowGain`, `starfieldDustGain`, `starfieldReach`, `starfieldPcX/Y/Z` in
 timeline and scenario files), so they can be animated (see [Timeline](Timeline.md)).
-With the starfield on, the far "sky only" distance tier is not used, because that pass
-reads the baked cubemap, which holds only the procedural sky.
+`skyStarfield` is still read from old files but ignored.
 
 ## Nearby sun
 
 Objects page, "Nearby sun". A star close enough to show a disc, placed as a direction in
 the sky (not a body in the scene). It is lensed as an extended source: arcs and rings of
-the same surface brightness. Needs the procedural sky (the controls are disabled
+the same surface brightness. Needs the generated sky (the controls are disabled
 without it).
 
 | Setting | Range | Default |

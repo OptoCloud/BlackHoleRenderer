@@ -23,7 +23,11 @@ public:
     SkyRenderer& operator=(const SkyRenderer&) = delete;
 
     /// Generate procedural starfield cubemap.
-    void Init(VkDevice device, VmaAllocator allocator, VkQueue queue, uint32_t queueFamily);
+    // Bakes the procedural sky into the cubemap. The generated sky is the physical starfield,
+    // drawn per ray, so by default the bake is a stub (a few pixels a face); the full-size bake
+    // (kFaceSize) is only for VR, which samples a texture instead of tracing the stars.
+    void Init(VkDevice device, VmaAllocator allocator, VkQueue queue, uint32_t queueFamily,
+              uint32_t faceSize = kStubFaceSize);
 
     /// Load cubemap from an equirectangular panorama file (hdr/jpg/png/exr —
     /// see ImageLoader for per-format handling).
@@ -62,6 +66,10 @@ private:
     // ~2.1 GB with mips (16k was ~8.6 GB). 6-face / merged-cube files keep their own
     // native resolution.
     static constexpr uint32_t kFaceSize  = 8192;
+public:
+    static constexpr uint32_t kBakeFaceSize = kFaceSize;     // the full-size bake
+    static constexpr uint32_t kStubFaceSize = 16;            // the stub: the sky is per ray
+private:
     // The bake evaluates SkyColor(), which already contains the procedural star
     // field, so the legacy catalog splat pass (StarGen.hlsl) is off. It is kept for
     // A/B against the catalog look; flipping this re-enables it (and doubles the stars).

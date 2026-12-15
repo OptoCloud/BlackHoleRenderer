@@ -317,7 +317,10 @@ bool Application::ReloadSky(const std::function<void()>& load, const std::string
     vkDeviceWaitIdle(device); // GPU must be done with the old cubemap before Shutdown frees it
     m_sky.Shutdown(device, m_renderer.GetAllocator());
     auto initProcedural = [&] {
-        m_sky.Init(device, m_renderer.GetAllocator(), m_renderer.GetGraphicsQueue(), m_renderer.GetQueueFamily());
+        // The generated sky is the physical starfield, drawn per ray: the cubemap is a stub.
+        // VR still samples a baked texture (the per-ray stars cost too much there).
+        m_sky.Init(device, m_renderer.GetAllocator(), m_renderer.GetGraphicsQueue(), m_renderer.GetQueueFamily(),
+                   m_vr.IsActive() ? SkyRenderer::kBakeFaceSize : SkyRenderer::kStubFaceSize);
     };
 
     bool ok = true;
@@ -408,16 +411,14 @@ void Application::DrawSkyFileRow(char* buf, size_t bufSize, const std::vector<st
 
 void Application::DrawSkyPanel()
 {
-    const char* layouts[] = {"Procedural", "Equirectangular", "6-Face Cubemap", "Merged Cubemap"};
+    const char* layouts[] = {"Generated (physical stars)", "Equirectangular", "6-Face Cubemap", "Merged Cubemap"};
     int layoutIdx = static_cast<int>(m_skyUI.layout);
     if (ImGui::Combo("Layout", &layoutIdx, layouts, IM_ARRAYSIZE(layouts)))
         m_skyUI.layout = static_cast<SkyLayout>(layoutIdx);
 
     if (m_skyUI.layout == SkyLayout::Procedural)
     {
-        ImGui::TextWrapped("Procedurally generated starfield — no file needed.");
-        if (ImGui::Button("Regenerate"))
-            ReloadSkyProcedural();
+        ImGui::TextWrapped("The physical starfield, generated as you go: no file needed.");
     }
     else if (m_skyUI.layout == SkyLayout::Equirectangular)
     {
@@ -1601,7 +1602,7 @@ void Application::UpdateUniverseNav()
     bp.starfieldNearAddress = 0;
     bp.starfieldNearRadiusPc = 0.0f;
     bp.starfieldNearBins = 0;
-    if (bp.skyStarfield && bp.skyProcedural && m_nearStars.Ready() && m_nearStarsOn)
+    if (bp.skyProcedural && m_nearStars.Ready() && m_nearStarsOn)
     {
         double radius = 0.0;
         const universe::Galaxy mw = universe::MilkyWay();
@@ -1763,9 +1764,10 @@ void Application::DrawUI()
             ImGui::SetItemTooltip("%s", "Limit 0.998 = Thorne limit: the most an accretion disk can spin a hole up.");
             }
             if (PageIs("Sky")) {
-            ImGui::Checkbox("Procedural sky", &p.skyProcedural);
-            ImGui::SetItemTooltip("On: the sky is computed per ray (unlimited resolution, stars stay points\n"
-                                  "under lensing). Off: sample the cubemap (loaded file, or the 8k bake).");
+            ImGui::Checkbox("Generated sky (physical starfield)", &p.skyProcedural);
+            ImGui::SetItemTooltip("On: the sky is the physical starfield, computed per ray (unlimited resolution, stars\n"
+                                  "stay points under lensing). Off: sample the cubemap (a loaded sky file).\n"
+                                  "The old procedural sky is deprecated and no longer drawn.");
             }
             if (PageIs("Disk")) {
             ImGui::SeparatorText("Accretion disk");
@@ -1892,31 +1894,23 @@ void Application::DrawUI()
 
             }
             if (PageIs("Sky")) {
-            ImGui::SeparatorText("Procedural sky look");
+            ImGui::SeparatorText("Generated sky");
             ImGui::BeginDisabled(!p.skyProcedural);
             ImGui::SliderFloat("Night-sky exposure (EV)", &p.skyExposureEV, -30.0f, 4.0f, "%.1f stops");
-            ImGui::SetItemTooltip("%s", "Brightness of stars + galaxy + nebulae RELATIVE to the sun and the disk, in stops (each stop = 2x).\n"
+            ImGui::SetItemTooltip("%s", "Brightness of the stars RELATIVE to the sun and the disk, in stops (each stop = 2x).\n"
                 "-22 = realistic: the Sun outshines a bright star ~5e10 times, so with the disk or sun correctly\n"
                 "exposed the stars vanish, as in real photos from space. 0 = cinematic: everything visible at once.");
             if (ImGui::SmallButton("Realistic (-22)")) { p.skyExposureEV = BlackHoleParams::kRealisticSkyEV; }
             ImGui::SameLine();
             if (ImGui::SmallButton("Cinematic (0)"))   { p.skyExposureEV = 0.0f; }
-            ImGui::SliderFloat("Star brightness", &p.skyStarGain,   0.0f, 4.0f);
-            ImGui::SliderFloat("Galaxy glow",     &p.skyGlowGain,   0.0f, 4.0f);
-            ImGui::SliderFloat("Dust depth",      &p.skyDustGain,   0.0f, 3.0f);
-            ImGui::SetItemTooltip("%s", "Multiplies the dust optical depth. 0 = no dust lanes. Above ~3 the galactic plane is simply black.");
-            ImGui::SliderFloat("Nebulae + galaxies", &p.skyNebulaGain, 0.0f, 4.0f);
             ImGui::EndDisabled();
-            if (!p.skyProcedural) ImGui::TextDisabled("(texture sky: these apply to the procedural sky only)");
+            if (!p.skyProcedural) ImGui::TextDisabled("(texture sky: these apply to the generated sky only)");
 
             ImGui::SeparatorText("Physical starfield");
             ImGui::BeginDisabled(!p.skyProcedural);
-            ImGui::Checkbox("Physical starfield (replaces the procedural sky)", &p.skyStarfield);
-            ImGui::SetItemTooltip("%s", "Every point of light is a real star at a real distance: the local stellar population, from red\n"
-                "dwarfs to O supergiants, spread through a model galaxy with 3D dust. Stars too far to draw one by\n"
-                "one add up to the Milky Way glow. Brightness is physical at the realistic night-sky exposure (-22).\n"
-                "Distances come from the hole's mass (Companion star page). Uses the exposure slider above.");
-            ImGui::BeginDisabled(!p.skyStarfield);
+            ImGui::TextWrapped("Every point of light is a real star at a real distance: the local stellar population, "
+                               "from red dwarfs to O supergiants, in a model galaxy with 3D dust. Stars too far to draw "
+                               "one by one add up to the Milky Way glow.");
             ImGui::InputInt("Seed", &p.starfieldSeed);
             ImGui::SliderFloat("Starfield glow", &p.starfieldGlowGain, 0.0f, 4.0f);
             ImGui::SliderFloat("Starfield dust", &p.starfieldDustGain, 0.0f, 4.0f);
@@ -1931,7 +1925,6 @@ void Application::DrawUI()
                 }
             }
             ImGui::SetItemTooltip("%s", "Where the hole sits among the stars, in parsecs. Move it to travel between them.");
-            ImGui::EndDisabled();
             ImGui::EndDisabled();
             }
             if (PageIs("Disk")) {
@@ -2685,7 +2678,7 @@ bool Application::PrepareTrace(RenderMode effective)
     // change detection above).
     // (The sky-only pass reads them for the physical starfield.)
     const BlackHoleParams& cur = m_blackHole.Params();
-    if (effective != RenderMode::SkyOnly || (cur.skyStarfield && cur.skyProcedural))
+    if (effective != RenderMode::SkyOnly || cur.skyProcedural)
     {
         if (draft)
         {

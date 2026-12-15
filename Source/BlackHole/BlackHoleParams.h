@@ -90,7 +90,7 @@ struct BlackHoleParams
     // luminosity function in a galaxy model, with 3D dust. Brightness is physical: at
     // skyExposureEV == kRealisticSkyEV a star is exactly as bright as it would be.
     // Distances in parsecs come from the hole's mass (bhLog10SolarMass).
-    bool   skyStarfield         = false;
+    bool   skyStarfield         = true;     // DEPRECATED, ignored: the generated sky is always the starfield
     int    starfieldSeed        = 1;
     float  starfieldGlowGain    = 1.0f;     // the summed light of the stars too far to draw one by one
     float  starfieldDustGain    = 1.0f;     // dust optical depth multiplier
@@ -165,10 +165,11 @@ struct BlackHoleParams
                                              // (adaptive: flat areas use a small baseline,
                                              // feature edges escalate up to this — tile/final path)
 
-    // Sky source for escaped rays. true = evaluate the procedural sky per ray
-    // (Shaders/FlatSpace/SkyModel.hlsli): resolution independent, stars stay points
-    // under any lensing magnification. false = sample the cubemap (a loaded
-    // equirect/cube file, or the bake of that same procedural function).
+    // Sky source for escaped rays. true = the generated sky: the physical starfield
+    // (Shaders/FlatSpace/Starfield.hlsli), evaluated per ray, resolution independent, stars stay
+    // points under any lensing magnification. false = sample the cubemap (a loaded equirect/cube
+    // file). The old procedural sky (SkyModel.hlsli SkyColorFull) is DEPRECATED and no longer
+    // reached from here.
     bool   skyProcedural = true;
 
     // Helpers -------------------------------------------------------------
@@ -273,7 +274,7 @@ inline GpuBlackHole ToGpu(const BlackHoleParams& p)
     {
         const float skyGain = std::exp2(p.skyExposureEV);
         g.skyLook = Vec4(p.skyStarGain * skyGain, p.skyGlowGain * skyGain, p.skyDustGain, p.skyNebulaGain * skyGain);
-        if (p.skyStarfield && p.skyProcedural)
+        if (p.skyProcedural)    // the generated sky IS the physical starfield
         {
             // 1 M = 1476.6 m x 10^log; 1 pc = 3.0857e16 m. World units are M / mass.
             const double pcPerM = 1476.6 * std::pow(10.0, static_cast<double>(p.bhLog10SolarMass)) / 3.0857e16;

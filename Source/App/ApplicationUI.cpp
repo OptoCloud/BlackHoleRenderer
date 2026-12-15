@@ -345,7 +345,7 @@ void Application::DrawMainMenu()
                 int pIdx = static_cast<int>(m_sparse.GetQuality());
                 if (ImGui::Combo("Preview quality", &pIdx, presets, IM_ARRAYSIZE(presets)))
                     m_sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(pIdx));
-                ImGui::Checkbox("Procedural sky (off: cubemap texture)", &m_blackHole.Params().skyProcedural);
+                ImGui::Checkbox("Generated sky (off: cubemap texture)", &m_blackHole.Params().skyProcedural);
                 ImGui::SetItemTooltip("Same as BHR_SKY=procedural / texture.");
 
                 ImGui::SeparatorText("GPU budget");
