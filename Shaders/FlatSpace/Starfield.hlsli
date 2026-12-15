@@ -38,6 +38,11 @@
 #define SF_D0      0.5      // pc, start of the glow / dust march
 #define SF_DMAX    40000.0  // pc, end of it (past the far edge of the disk)
 #define SF_LATTICE 2.5e-3   // rad, direction-lattice cell for the far stars (<= 1.6e5 per sr per band)
+// Star width (Gaussian sigma) in units of the ray's footprint, which is half a pixel: 1 = 0.5 px.
+// A point sampled at pixel centres while the camera moves swings in brightness as it crosses the
+// grid: 55x at sigma 0.25 px (the stars strobed), 2.7x at 0.5 px. Flux is conserved, so faint
+// stars are broader and dimmer at the peak.
+#define SF_PSF     1.0
 
 static const float kSfL[SF_BANDS] = {1.6e-3, 6.4e-3, 0.025, 0.1, 0.4, 1.6, 6.4, 25.0, 100.0, 400.0,
                                      1600.0, 6400.0, 25600.0, 1.0e5};
@@ -135,7 +140,7 @@ float3 StarfieldSky(float3 originPc, float3 dir, float footprint, float4 params0
     uint   seed   = (uint) params0.z;
     float  cells  = max(params1.z, 1.0);
     float3 o      = originPc;
-    float  sigma  = max(0.5 * footprint, 1e-9);
+    float  sigma  = max(SF_PSF * footprint, 1e-9);
     float  coneTan = tan(min(5.0 * sigma + 0.01, 1.5));   // the cone a star can be drawn in
 
     // --- March the galaxy along the ray (log-spaced): dust optical depth to each sample
@@ -203,7 +208,7 @@ float3 StarfieldSky(float3 originPc, float3 dir, float footprint, float4 params0
             // Direction lattice (as SkyModel.hlsli SkyStars): cells of side latCell on a
             // 3D grid; a cell carries a star when its hashed point lands in the unit shell.
             // 3 sigma of the point spread stays inside half a cell (no clipped tails).
-            float  fsig  = clamp(0.5 * footprint, 1.0e-7, 0.16 * latCell);
+            float  fsig  = clamp(SF_PSF * footprint, 1.0e-7, 0.16 * latCell);
             float  inv2s = 1.0 / (2.0 * fsig * fsig);
             float  peak  = 1.0 / (6.2831853 * fsig * fsig);
             float3 P     = dir / latCell - 0.5;
