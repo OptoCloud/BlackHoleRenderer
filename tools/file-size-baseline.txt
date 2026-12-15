@@ -1,0 +1,20 @@
+# Files over the size limit of tools/check-file-size.sh: path<TAB>max lines.
+# Entries only ever shrink: split a file to lower or remove its entry, then run
+# tools/check-file-size.sh --update. Do not add or raise entries.
+Shaders/Post/PostShared.hlsli	1475
+Shaders/Post/PostVhs.hlsli	1105
+Source/App/Application.cpp	3367
+Source/App/Application.h	658
+Source/App/ApplicationUI.cpp	2476
+Source/App/ApplicationVR.cpp	885
+Source/App/Timeline.cpp	808
+Source/BlackHole/TileRenderer.cpp	866
+Source/FlatSpace/SkyRenderer.cpp	758
+Source/ParticleBackend/CudaParticleBackend.cu	949
+Source/PostProcessBackend/CpuPostProcessBackend.cpp	658
+Source/PostProcessCore/LensFlareModel.cpp	654
+Source/PostProcessCore/PostProcessCore.h	800
+Source/PostProcessor/main.cpp	988
+Source/Renderer/Renderer.cpp	862
+Tests/TestGpuShaders.cpp	2183
+Tests/TestPostProcess.cpp	1238

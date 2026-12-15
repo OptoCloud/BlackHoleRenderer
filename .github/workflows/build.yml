@@ -14,6 +14,7 @@ on:
       - 'Tests/**'
       - 'Assets/**'
       - 'cmake/**'
+      - 'tools/**'
       - 'vcpkg-overlay/**'
       - 'CMakeLists.txt'
       - 'CMakePresets.json'
@@ -27,6 +28,7 @@ on:
       - 'Tests/**'
       - 'Assets/**'
       - 'cmake/**'
+      - 'tools/**'
       - 'vcpkg-overlay/**'
       - 'CMakeLists.txt'
       - 'CMakePresets.json'
@@ -47,8 +49,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Fast gate before the long builds: source files stay under the size limits
+  # (tools/check-file-size.sh, baseline in tools/file-size-baseline.txt).
+  size-check:
+    name: file size limits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check file sizes
+        run: bash tools/check-file-size.sh
+
   build:
     name: ${{ matrix.os }}
+    needs: size-check
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:

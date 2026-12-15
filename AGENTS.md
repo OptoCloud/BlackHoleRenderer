@@ -25,6 +25,7 @@ Shaders/  HLSL compute shaders, one folder per area (BlackHole, Progressive, Pos
 Tests/    BlackHoleTests (GTest) and the GPU shader harness
 Assets/   runtime assets
 docs/     documentation (GitHub-wiki style page names)
+tools/    repository scripts (file size check, git hook installer)
 ```
 
 Casing: code folders and files PascalCase (`Source/PostProcessCore/Vhs.cpp`), tool and meta
@@ -81,6 +82,11 @@ folders lowercase (`cmake/`, `docs/`), docs Title-Case-With-Hyphens
 - **Portability.** CI builds with GCC on Ubuntu and MSVC on Windows. Avoid
   compiler-specific constexpr tricks; libm differs between platforms in the last bits, so
   tests must not depend on exact transcendental results.
+- **File size limits.** Source and shader files at most 600 lines, test files at most 1000.
+  `tools/check-file-size.sh` checks it (CI runs it first; `tools/install-hooks.sh` adds it
+  to the pre-commit hook). Files that were already larger are listed in
+  `tools/file-size-baseline.txt` and may only shrink: split, then run the check with
+  `--update`. Never raise or add a baseline entry; split the file instead.
 - **Docs follow code.** A user-visible change (flag, setting, env var, UI) updates the
   matching page in `docs/` in the same commit.
 

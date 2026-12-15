@@ -137,6 +137,17 @@ relative to the current working directory; started from anywhere else the app fa
 with "Failed to open file: Shaders/...". Settings, logs and output folders are also
 written relative to the working directory (see [Running](Running.md)).
 
+## File size limits
+
+`tools/check-file-size.sh` fails when a tracked file grows past its line limit: 600 for
+`Source/` (`.cpp .h .cu .cuh`) and `Shaders/` (`.hlsl .hlsli`), 1000 for `Tests/`
+(`.cpp .h`). Files that were already larger are listed in `tools/file-size-baseline.txt`
+and may not grow; after splitting one, `tools/check-file-size.sh --update` lowers or drops
+its entry. `--list` prints every file over its limit. A file can opt out with a
+`bhr-size-exempt: <reason>` comment in its first 5 lines. CI runs the check before the
+builds. `tools/install-hooks.sh` installs a pre-commit hook that runs it; a pre-commit hook
+that was already installed moves to `.git/hooks/pre-commit.d/` and keeps running after it.
+
 ## Packages and releases
 
 `cmake/Packaging.cmake` holds the install rules: `BlackHoleRenderer` and `PostProcessor` with `Shaders/`, `Assets/Menu`, `LICENSE` and `README.md` in one flat folder, plus the vcpkg DLLs on Windows. `cpack` builds the package from a configured and built tree:
