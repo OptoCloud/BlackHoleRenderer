@@ -15,6 +15,7 @@ add_executable(BlackHoleRenderer
     KeyBindings.cpp
     ApplicationVR.cpp
     ApplicationUI.cpp
+    ScenarioIO.cpp
     SettingsIO.cpp
 )
 target_include_directories(BlackHoleRenderer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
