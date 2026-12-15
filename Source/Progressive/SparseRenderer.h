@@ -119,6 +119,11 @@ public:
     /// < 0: automatic threshold per pixel (series error under a quarter pixel), with
     /// |impactM| as the floor; the integrated rays keep the progressive density (desktop).
     void SetWeakFieldImpact(float impactM) { m_weakFieldB = impactM; }
+    // The camera is so far from the hole that the float32 metric overflows (r^4 and r^3 pass
+    // 3.4e38 near 1e9 world units): trace with the float64 pipeline until it comes back.
+    // The float64 pipeline is built on first use. No effect when the renderer is float64.
+    void SetFarCamera(bool beyondFloat32) { m_farCamera = beyondFloat32; }
+    static constexpr float kFloat32MaxRadius = 1.0e8f;   // world units; r^4 = 1e32 is still safe
 
     /// With the weak-field split on: the fraction of the rays that need the
     /// geodesic integrator that is traced per frame (1 = all). It replaces the
@@ -180,6 +185,10 @@ private:
     VkDescriptorSet m_fixDS = VK_NULL_HANDLE;
 
     ComputePass     m_transport;     // set 0 (camera + list + accum), set 1 (bh), set 2 (sky)
+    ComputePass     m_transportF64;  // float64 twin of a float32 m_transport, same layout; far cameras only
+    bool            m_transportF64Ready = false;
+    bool            m_farCamera         = false;
+    PipelineCache*  m_pipelineCache     = nullptr;
     VkDescriptorSet m_trDS0 = VK_NULL_HANDLE;
     VkDescriptorSet m_trDS1 = VK_NULL_HANDLE;
     VkDescriptorSet m_trDS2 = VK_NULL_HANDLE;

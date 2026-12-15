@@ -100,6 +100,7 @@ void SparseRenderer::Init(const InitInfo& info)
     CreateTargets(info);
 
     m_singlePrecision = info.singlePrecision;
+    m_pipelineCache   = info.pipelineCache;
 
     CreatePipelines(info.device, *info.pipelineCache);
 
@@ -202,6 +203,11 @@ void SparseRenderer::DestroyPipelines(VkDevice device)
     m_generate.Destroy(device);
     m_fixup.Destroy(device);
     m_transport.Destroy(device);
+    if (m_transportF64Ready)
+    {
+        m_transportF64.Destroy(device);
+        m_transportF64Ready = false;
+    }
     m_reconstruct.Destroy(device);
 }
 
@@ -495,13 +501,21 @@ void SparseRenderer::RenderTrace(VkCommandBuffer cmd)
 
     // --- Pass 3: SparseTransport (indirect)
     const VkDescriptorSet trSets[] = {m_trDS0, m_trDS1, m_trDS2};
-    m_transport.Bind(cmd, trSets, 3);
+    const bool useF64 = m_singlePrecision && m_farCamera;
+    if (useF64 && !m_transportF64Ready)
+    {
+        m_transportF64.CreateSharingLayout(m_device, m_pipelineCache, "Shaders/Progressive/SparseTransport.spv", m_transport);
+        m_transportF64Ready = true;
+        LOG_INFO("SparseRenderer: camera beyond {:g} world units, tracing the preview in float64", kFloat32MaxRadius);
+    }
+    const ComputePass& transport = useF64 ? m_transportF64 : m_transport;
+    transport.Bind(cmd, trSets, 3);
     // 16-frame Halton(2,3) jitter in [-0.5, +0.5)
     uint32_t jitterIdx = m_frameIndex % 16u;
     float jx = Halton(jitterIdx, 2u) - 0.5f;
     float jy = Halton(jitterIdx, 3u) - 0.5f;
     PushTransport pt{ w, h, maxSamples, 0u, jx, jy, 0u, m_previewSteps, m_frameIndex, 0u };
-    m_transport.Push(cmd, pt);
+    transport.Push(cmd, pt);
     vkCmdDispatchIndirect(cmd, m_sampleCountBuf.GetBuffer(),
                           sizeof(uint32_t) /* skip count, point at indirect args */);
 }
