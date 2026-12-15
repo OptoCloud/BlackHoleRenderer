@@ -129,6 +129,9 @@ Render mode steps:
    approach, SSAA samples, Escape direction), set exposure and bloom of the display
    composite, grade with the CPU post-process panel, and **Save EXR** (default
    `renders/<YYYYMMDD_HHMMSS>.exr`). See [Post-processing](Post-Processing.md).
+   The exposure is also the live preview's (and the VR eyes') when post FX are off: the
+   preview is shown through the same exposure and Reinhard curve as the full render,
+   without the bloom, so switching between the two does not change the brightness.
 
 ### Render lock
 

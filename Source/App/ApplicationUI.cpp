@@ -1850,6 +1850,8 @@ void Application::DrawRenderStudio()
             float ev = m_tile.GetExposureEV();
             if (ImGui::SliderFloat("Exposure EV", &ev, -4.0f, 4.0f))
                 m_tile.SetExposureEV(ev);
+            ImGui::SetItemTooltip("%s", "Also the exposure of the live preview and the VR eyes when post FX are off\n"
+                                        "(same Reinhard curve, without the bloom).");
             float bloom = m_tile.GetBloomIntensity();
             if (ImGui::SliderFloat("Bloom", &bloom, 0.0f, 4.0f))
                 m_tile.SetBloomIntensity(bloom);

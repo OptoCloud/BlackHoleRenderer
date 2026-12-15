@@ -3,6 +3,7 @@
 #include "PostProcessGpu/GpuPostChain.h"
 #include "Renderer/Buffer.h"
 #include "Renderer/DescriptorAllocator.h"
+#include "Renderer/DisplayPass.h"
 #include "Renderer/Image.h"
 #include "Renderer/VkHelpers.h"
 
@@ -32,6 +33,7 @@ struct HeadlessGpuPost::Impl
     std::string      shaderDir;
     std::unique_ptr<GpuPostChain> chain;
     std::unique_ptr<Image>        input;
+    std::unique_ptr<DisplayPass>  display;   // the preview display transform, on first use
     Buffer up, down;
     void*  upMapped = nullptr;
     void*  downMapped = nullptr;
@@ -39,6 +41,7 @@ struct HeadlessGpuPost::Impl
 
     void Release()
     {
+        if (display) { display->Destroy(dev, alloc); display.reset(); }
         if (chain) { chain->Shutdown(); chain.reset(); }
         if (input) { input->Destroy(alloc, dev); input.reset(); }
         if (upMapped) { up.Unmap(alloc); up.Destroy(alloc); upMapped = nullptr; }
@@ -191,6 +194,46 @@ std::vector<Half4> HeadlessGpuPost::Run(const post::PostProcessSettings& s, int 
         *gpuMs = static_cast<double>(t[1] - t[0]) * m->tsPeriod * 1e-6;
     }
     if (approx) *approx = m->chain->LastApproximations();
+    return out;
+}
+
+std::vector<Half4> HeadlessGpuPost::RunPreviewDisplay(float exposureEV, int w, int h, const std::vector<Half4>& in,
+                                                      int activeW, int activeH)
+{
+    std::vector<Half4> out;
+    if (!m->ok || w <= 0 || h <= 0 || in.size() < static_cast<size_t>(w) * h) return out;
+    m->Prepare(w, h);
+    const VkExtent2D full{static_cast<uint32_t>(w), static_cast<uint32_t>(h)};
+    if (!m->display)
+    {
+        m->display = std::make_unique<DisplayPass>();
+        m->display->Create(m->dev, nullptr, m->shaderDir + "/Composite/PreviewDisplay.spv");
+        m->display->Bind(m->dev, m->alloc, m->descriptors, m->input->GetView(), full);
+    }
+    const VkExtent2D active{activeW > 0 ? static_cast<uint32_t>(activeW) : full.width,
+                            activeH > 0 ? static_cast<uint32_t>(activeH) : full.height};
+    const VkDeviceSize bytes = static_cast<VkDeviceSize>(w) * h * sizeof(Half4);
+    std::memcpy(m->upMapped, in.data(), bytes);
+    std::memset(m->downMapped, 0, bytes);
+
+    OneShot shot = BeginOneShot(m->dev, m->queue, m->qf);
+    VkCommandBuffer cmd = shot.cmd;
+    CmdMemoryBarrier(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
+                     VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    VkBufferImageCopy r{};
+    r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    r.imageExtent = {full.width, full.height, 1};
+    vkCmdCopyBufferToImage(cmd, m->up.GetBuffer(), m->input->GetImage(), VK_IMAGE_LAYOUT_GENERAL, 1, &r);
+    m->display->Record(cmd, active, exposureEV);   // makes the upload visible itself; ends in TRANSFER_SRC
+    r.imageExtent = {active.width, active.height, 1};
+    r.bufferRowLength = full.width;
+    vkCmdCopyImageToBuffer(cmd, m->display->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, m->down.GetBuffer(), 1, &r);
+    CmdMemoryBarrier(cmd, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                     VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
+    if (!EndOneShot(shot)) return out;
+
+    out.resize(static_cast<size_t>(w) * h);
+    std::memcpy(out.data(), m->downMapped, bytes);
     return out;
 }
 

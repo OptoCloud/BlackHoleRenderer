@@ -9,6 +9,7 @@
 #include "Image.h"
 #include "Buffer.h"
 #include "ComputePass.h"
+#include "DisplayPass.h"
 #include "GpuTimestamps.h"
 #include "Scene/Camera.h"
 
@@ -59,7 +60,13 @@ public:
     // The unresolved hole's light (disk, star) as a point at the lens: flux in
     // radiance x steradians, spread over a Gaussian of sigma radians. sigma <= 0 = none.
     void SetSkyPoint(float r, float g, float b, float sigma) { m_skyPoint[0] = r; m_skyPoint[1] = g; m_skyPoint[2] = b; m_skyPoint[3] = sigma; }
+    // The shared storage image as it is: for a picture already tone mapped there (the full
+    // render's composite, a CPU grade upload).
     void BlitToSwapchain();
+    // The live preview (linear HDR in the storage image): the display pass
+    // (Composite/PreviewDisplay.hlsl: exposure 2^EV, Reinhard, as the full render without
+    // bloom) into its own image, then that is blitted. The storage image is left linear.
+    void BlitPreviewToSwapchain(float exposureEV);
 
     // Present arbitrary images instead of the shared storage image (the VR
     // desktop mirror). Each entry copies a source rectangle into a horizontal
@@ -211,6 +218,9 @@ private:
     std::vector<T> ReadbackImage(VkImage image, uint32_t w, uint32_t h, uint32_t elems,
                                  const std::function<void(VkCommandBuffer)>& pre);
 
+    // Blit `src` (TRANSFER_SRC_OPTIMAL, w x h) over the whole swapchain image.
+    void BlitImageToSwapchain(VkImage src, uint32_t w, uint32_t h);
+
     void TransitionImage(VkCommandBuffer cmd, VkImage image,
                          VkImageLayout oldLayout, VkImageLayout newLayout,
                          VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess,
@@ -245,6 +255,7 @@ private:
     ComputePass          m_skyPass;                        // set 0: camera + output, set 1: cubemap
     VkDescriptorSet      m_skyDS0        = VK_NULL_HANDLE;
     VkDescriptorSet      m_skyDS1        = VK_NULL_HANDLE;
+    DisplayPass          m_display;                        // preview display transform (storage image -> its own image)
 };
 
 } // namespace bhr

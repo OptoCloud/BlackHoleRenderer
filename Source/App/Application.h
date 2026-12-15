@@ -602,6 +602,7 @@ private:
     Image          m_vrEyeHdr[2];               // RGBA16F, traced at the active (scaled) extent
     Image          m_vrEyeSubmit[2];            // RGBA8 sRGB, full eye size, what the compositor gets
     GpuPostChain        m_vrPost[2];            // per-frame GPU grade of each eye (m_postSettings)
+    DisplayPass         m_vrDisplay[2];         // post off: exposure + Reinhard of each eye (as the desktop preview)
     bool                m_vrPostEnabled = false;
     uint32_t            m_vrFrameCounter = 0;
     VkExtent2D     m_vrEyeExtent{};             // full per-eye size (runtime recommendation)

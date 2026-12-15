@@ -1309,8 +1309,12 @@ void Application::MainLoop()
             barrier(VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_WRITE_BIT,
                     VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
         }
+        else if (effective == RenderMode::Full)
+            m_renderer.BlitToSwapchain();   // the composite (or a CPU grade) is already tone mapped
         else
-            m_renderer.BlitToSwapchain();
+            // Preview and sky-only frames are linear HDR: the full render's exposure and
+            // Reinhard curve (no bloom), out of place, so the held image stays linear.
+            m_renderer.BlitPreviewToSwapchain(m_tile.GetExposureEV());
 
         m_imgui.NewFrame();
         if (headless)

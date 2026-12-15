@@ -408,6 +408,45 @@ TEST(GpuPost, VhsWreckedTapeSameStatistics)
     EXPECT_NEAR(d.noiseRatio, 1.0, 0.1);
 }
 
+// The preview display transform (Renderer/DisplayPass, Composite/PreviewDisplay.hlsl) against
+// the closed form of the full render's normal view without bloom (Composite/Tonemap.hlsl):
+// y = x e / (x e + 1), e = 2^EV, on the half-float input as stored. The only error is the
+// half-float store: the hardware conversion may truncate (the reason the post chain rounds
+// by hand, Post/PostGpu.hlsli RoundHalf), so up to one half ulp below 1.0, 2^-11; a float
+// exp2 a few ulp off adds ~1e-7. The pass does not round by hand: 2^-11 is an eighth of
+// an 8-bit display step. Bound: 2^-11 plus that float slack.
+TEST(GpuPost, PreviewDisplayIsExposedReinhard)
+{
+    REQUIRE_GPU_POST();
+    const int w = 320, h = 180;
+    const std::vector<Half4> in = Scene(w, h);
+    constexpr float kTol = 1.0f / 2048.0f + 1e-6f;
+    struct Case { float ev; int aw, ah; };
+    for (const Case c : {Case{0.0f, 0, 0}, Case{-1.5f, 0, 0}, Case{2.5f, 0, 0}, Case{-4.0f, 203, 97}})
+    {
+        const std::vector<Half4> gpu = GpuPostHarness::Get().RunPreviewDisplay(c.ev, w, h, in, c.aw, c.ah);
+        ASSERT_EQ(gpu.size(), in.size());
+        const int aw = c.aw > 0 ? c.aw : w, ah = c.ah > 0 ? c.ah : h;
+        const float e = std::exp2(c.ev);
+        float worst = 0.0f;
+        for (int y = 0; y < ah; ++y)
+            for (int x = 0; x < aw; ++x)
+            {
+                const size_t i = static_cast<size_t>(y) * w + x;
+                for (int ch = 0; ch < 3; ++ch)
+                {
+                    const float v   = geo::HalfBitsToFloat((&in[i].x)[ch]) * e;
+                    const float ref = v / (v + 1.0f);
+                    const float got = geo::HalfBitsToFloat((&gpu[i].x)[ch]);
+                    worst = std::max(worst, std::isfinite(got) ? std::fabs(got - ref) : 1e9f);
+                }
+                ASSERT_EQ(geo::HalfBitsToFloat(gpu[i].w), 1.0f);
+            }
+        std::printf("  [preview display EV %+.1f, %dx%d] max %.3g\n", c.ev, aw, ah, worst);
+        EXPECT_LE(worst, kTol);
+    }
+}
+
 TEST(GpuPost, PerfAt720p)
 {
     REQUIRE_GPU_POST();

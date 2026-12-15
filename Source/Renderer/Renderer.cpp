@@ -147,6 +147,9 @@ void Renderer::InitSkyPipeline(SkyRenderer& sky)
 
     RefreshSkyDescriptor(sky);
 
+    m_display.Create(device, &m_pipelineCache);
+    m_display.Bind(device, m_allocator, m_descriptorAllocator, m_storageImage.GetView(), extent);
+
     LOG_INFO("Sky compute pipeline created ({}x{})", extent.width, extent.height);
 }
 
@@ -201,6 +204,7 @@ void Renderer::ShutdownSkyPipeline()
 {
     auto device = m_device.GetDevice();
 
+    m_display.Destroy(device, m_allocator);
     m_skyPass.Destroy(device);
     m_cameraUBO.Destroy(m_allocator);
     m_storageImage.Destroy(m_allocator, device);
@@ -251,8 +255,6 @@ void Renderer::DispatchSky(const CameraData& camData)
 void Renderer::BlitToSwapchain()
 {
     auto cmd        = GetCurrentCmd();
-    auto swapExtent = m_swapchain.GetExtent();
-    auto swapImage  = m_swapchain.GetImage(m_imageIndex);
     auto storageImg = m_storageImage.GetImage();
 
     TransitionImage(cmd, storageImg,
@@ -260,19 +262,45 @@ void Renderer::BlitToSwapchain()
                     VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT,
                     VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
 
+    // Use actual storage image dimensions for srcOffsets to avoid validation
+    // errors if storage image and swapchain are momentarily different sizes.
+    BlitImageToSwapchain(storageImg, m_storageImage.GetWidth(), m_storageImage.GetHeight());
+
+    // Restore storageImage to GENERAL so the next frame's compute writes are valid.
+    TransitionImage(cmd, storageImg,
+                    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                    VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
+                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
+}
+
+void Renderer::BlitPreviewToSwapchain(float exposureEV)
+{
+    if (!m_display.Ready())
+    {
+        BlitToSwapchain();
+        return;
+    }
+    const VkExtent2D e = m_display.GetExtent();
+    m_display.Record(GetCurrentCmd(), e, exposureEV);   // leaves its image in TRANSFER_SRC_OPTIMAL
+    BlitImageToSwapchain(m_display.GetImage(), e.width, e.height);
+}
+
+void Renderer::BlitImageToSwapchain(VkImage src, uint32_t w, uint32_t h)
+{
+    auto cmd        = GetCurrentCmd();
+    auto swapExtent = m_swapchain.GetExtent();
+    auto swapImage  = m_swapchain.GetImage(m_imageIndex);
+
     TransitionImage(cmd, swapImage,
                     VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                     VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
                     VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
 
-    // Use actual storage image dimensions for srcOffsets to avoid validation
-    // errors if storage image and swapchain are momentarily different sizes.
     VkImageBlit2 region{};
     region.sType = VK_STRUCTURE_TYPE_IMAGE_BLIT_2;
     region.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     region.srcSubresource.layerCount = 1;
-    region.srcOffsets[1] = {static_cast<int32_t>(m_storageImage.GetWidth()),
-                            static_cast<int32_t>(m_storageImage.GetHeight()), 1};
+    region.srcOffsets[1] = {static_cast<int32_t>(w), static_cast<int32_t>(h), 1};
     region.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     region.dstSubresource.layerCount = 1;
     region.dstOffsets[1] = {static_cast<int32_t>(swapExtent.width),
@@ -280,23 +308,17 @@ void Renderer::BlitToSwapchain()
 
     VkBlitImageInfo2 blitInfo{};
     blitInfo.sType = VK_STRUCTURE_TYPE_BLIT_IMAGE_INFO_2;
-    blitInfo.srcImage = storageImg;
+    blitInfo.srcImage = src;
     blitInfo.srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     blitInfo.dstImage = swapImage;
     blitInfo.dstImageLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     blitInfo.regionCount = 1;
     blitInfo.pRegions = &region;
     // Same size: a 1:1 copy. Offscreen render of another size: scaled preview.
-    const bool sameSize = m_storageImage.GetWidth() == swapExtent.width && m_storageImage.GetHeight() == swapExtent.height;
+    const bool sameSize = w == swapExtent.width && h == swapExtent.height;
     blitInfo.filter = sameSize ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
 
     vkCmdBlitImage2(cmd, &blitInfo);
-
-    // Restore storageImage to GENERAL so the next frame's compute writes are valid.
-    TransitionImage(cmd, storageImg,
-                    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-                    VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
-                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
 
     TransitionImage(cmd, swapImage,
                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -682,6 +704,8 @@ void Renderer::RecreateStorageImage()
     w.descriptorType  = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
     w.pImageInfo      = &imgInfo;
     vkUpdateDescriptorSets(device, 1, &w, 0, nullptr);
+
+    m_display.Bind(device, m_allocator, m_descriptorAllocator, m_storageImage.GetView(), extent);
 
     LOG_INFO("Storage image recreated ({}x{})", extent.width, extent.height);
 }

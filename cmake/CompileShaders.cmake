@@ -86,6 +86,8 @@ set(BHR_SHADERS
     Composite/BloomDownsample.hlsl
     Composite/BloomDown.hlsl
     Composite/BloomUpsample.hlsl
+    # Preview and VR eye display transform with post FX off (exposure + Reinhard, out of place)
+    Composite/PreviewDisplay.hlsl
     # The post-process grade on the GPU (Source/PostProcessGpu), shared source Post/PostShared.hlsli
     Post/PostOptics.hlsl
     Post/PostSmear.hlsl

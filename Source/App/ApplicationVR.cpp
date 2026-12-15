@@ -102,6 +102,8 @@ void Application::InitVR()
                                   VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                                   VK_IMAGE_USAGE_SAMPLED_BIT);
         m_vrSparse[eye].Init(MakeVREyeInfo(eye));
+        m_vrDisplay[eye].Create(device, &m_renderer.GetPipelineCache());
+        m_vrDisplay[eye].Bind(device, allocator, m_renderer.GetDescriptorAllocator(), m_vrEyeHdr[eye].GetView(), m_vrEyeExtent);
     }
 
     {
@@ -136,6 +138,7 @@ void Application::ShutdownVR()
         for (int eye = 0; eye < 2; ++eye)
         {
             m_vrSparse[eye].Shutdown(device, m_renderer.GetAllocator());
+            m_vrDisplay[eye].Destroy(device, m_renderer.GetAllocator());
             m_vrEyeHdr[eye].Destroy(m_renderer.GetAllocator(), device);
             if (eye == 0) m_vrPanelImage.Destroy(m_renderer.GetAllocator(), device);
             m_vrEyeSubmit[eye].Destroy(m_renderer.GetAllocator(), device);
@@ -577,17 +580,24 @@ bool Application::RenderVRFrame(long frameNo)
         stamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, "VR post FX");
     }
 
+    // Post off: the display transform (exposure + Reinhard, as the desktop preview), out of
+    // place, into each eye's display image (left in TRANSFER_SRC_OPTIMAL).
+    if (!postOn)
+        for (int eye = 0; eye < 2; ++eye)
+            m_vrDisplay[eye].Record(cmd, active, m_tile.GetExposureEV());
+
     // Traced sub-rectangle -> full-size submit image (linear upscale + sRGB encode).
     for (int eye = 0; eye < 2; ++eye)
     {
-        // "hdr" is whichever image holds this eye's final linear picture; both
-        // candidates are in GENERAL here and are returned to GENERAL below.
-        const VkImage hdr    = postOn ? m_vrPost[eye].GetOutputImage() : m_vrEyeHdr[eye].GetImage();
+        // "hdr" is whichever image holds this eye's final display-referred linear picture:
+        // the post chain's output (GENERAL, returned to GENERAL below) or the display pass's.
+        const VkImage hdr    = postOn ? m_vrPost[eye].GetOutputImage() : m_vrDisplay[eye].GetImage();
         const VkImage submit = m_vrEyeSubmit[eye].GetImage();
 
-        Barrier(cmd, hdr, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT,
-                VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        if (postOn)
+            Barrier(cmd, hdr, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         // Fully overwritten, so the old contents (last frame, already consumed by
         // the compositor and the mirror) can be discarded.
         Barrier(cmd, submit, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
@@ -620,9 +630,10 @@ bool Application::RenderVRFrame(long frameNo)
         Barrier(cmd, submit, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
                 VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-        Barrier(cmd, hdr, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-                VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
-                VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
+        if (postOn)
+            Barrier(cmd, hdr, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                    VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
+                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
     }
 
     // Desktop mirror: each shown eye fills its slice of the window, cropped (not

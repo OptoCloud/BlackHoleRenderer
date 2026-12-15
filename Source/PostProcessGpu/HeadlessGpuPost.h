@@ -34,6 +34,12 @@ public:
                                 const std::vector<geo::Half4>& in,
                                 double* gpuMs = nullptr, uint32_t* approx = nullptr);
 
+    // The preview display transform (Renderer/DisplayPass, Composite/PreviewDisplay.hlsl) on
+    // `in`: exposure + Reinhard over the top-left activeW x activeH (0 = all). Pixels outside
+    // that rectangle come back zero (not copied).
+    std::vector<geo::Half4> RunPreviewDisplay(float exposureEV, int w, int h, const std::vector<geo::Half4>& in,
+                                              int activeW = 0, int activeH = 0);
+
 private:
     struct Impl;
     std::unique_ptr<Impl> m;

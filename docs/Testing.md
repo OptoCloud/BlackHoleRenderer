@@ -51,7 +51,7 @@ Do not run the GPU suites while a long render is using the same GPU. They compet
 | `GuiLayout` | TestGuiLayout.cpp | The app's ImGui panels laid out offscreen at real window sizes (no window, nothing drawn) | CPU |
 | `ShaderReflection` | TestShaderReflection.cpp | Reflected bindings and push-constant sizes of the sky-bake shaders | compiled shaders, no GPU; skips a shader that was not built |
 | `GpuShaders`, `GpuShadersF32` | TestGpuShaders.cpp | The shipped HLSL on the GPU, fp64 and fp32 ([below](#the-gpu-shader-harness)) | GPU |
-| `GpuPost` | TestGpuPost.cpp | The GPU post chain against the CPU grade (drift of at most two half-float steps), and its cost at 1280 x 720 | GPU |
+| `GpuPost` | TestGpuPost.cpp | The GPU post chain against the CPU grade (drift of at most two half-float steps), the preview display pass against the closed-form exposure and Reinhard (one half-float step), and its cost at 1280 x 720 | GPU |
 
 ## CI
 
