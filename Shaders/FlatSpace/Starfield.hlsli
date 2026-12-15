@@ -375,8 +375,14 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
         // to the cell walls. Stars past it are glow (and far points); under half a cell the
         // walk is skipped and the band is all glow.
         float reach = cells * C;
-        if (vis > 0.0) reach = min(reach, kSfA[k] * vis / K.sigVis);
-        reach = min(reach, 0.1 * C / (3.0 * K.sigVis));
+        float reachCap = min(reach, 0.1 * C / (3.0 * K.sigVis));
+        // Visibility-limited: past the draw distance even this band's brightest star is below eps,
+        // so its far lattice points are invisible too and are left in the glow (which carries
+        // their light): without this the whole line of sight counts as "beyond reach" and the
+        // lattice below is evaluated for every faint band.
+        float reachVis = vis > 0.0 ? kSfA[k] * vis / K.sigVis : 1e30;
+        bool  visLimited = reachVis < reachCap;
+        reach = min(reachCap, reachVis);
         bool  walk  = reach >= 0.5 * C;
         if (!walk) reach = 0.0;
         float Lk    = kSfL[k];
@@ -403,6 +409,7 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
         float  latCell = SF_LATTICE;                      // radians
         float  accept  = min(Nsr * latCell * latCell, 1.0);
         float  resolved = 1.0 - smoothstep(0.15, 0.30, footprint / latCell);
+        if (visLimited) resolved = 0.0;                   // invisible far points: all glow
         float  drawn   = Nsr > 0.0 ? accept / (Nsr * latCell * latCell) : 0.0;   // share drawn as points
         sum += Jk * n * glow * (1.0 - resolved * drawn) * params1.y;
         if (resolved > 0.0 && accept > 0.0)
