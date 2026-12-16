@@ -1677,7 +1677,7 @@ void Application::DrawPanels(const UiView& view)
         DrawMainMenu();
         return;
     }
-    DrawHud(view);
+    DrawHud(view, m_hud, m_shell, m_panel, m_timeline, m_player, m_flight, m_uiCmds);
     if (m_shell.ui == UiState::Render)
     {
         DrawRenderStudio();
@@ -2034,7 +2034,7 @@ void Application::DrawPanels(const UiView& view)
                 ImGui::SameLine();
                 {
                     char sp[96];   // a 48-char number plus " c (gamma ...)" or a unit
-                    const units::Value vs = HudSpeed(FlightSpeed());
+                    const units::Value vs = HudSpeed(m_hud.speedUnit, FlightSpeed());
                     const double eps = m_flight.SpeedDeficit(m_scene.camera, TracedBody());
                     if (std::strcmp(vs.unit, "c") == 0 && eps < 0.1)
                     {
@@ -2216,7 +2216,7 @@ void Application::DrawPanels(const UiView& view)
         // Timeline tab
         if (BeginPanelGroup("Timeline"))
         {
-            DrawTimelinePanel();
+            DrawTimelinePanel(view, m_timeline, m_player, m_timelineUi, m_post, m_mode, m_jobs, TracedBody(), m_uiCmds);
             EndPanelGroup();
         }
 

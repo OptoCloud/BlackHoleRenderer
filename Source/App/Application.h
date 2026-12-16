@@ -194,13 +194,6 @@ private:
     using UiState = shell::UiState;     // App/UiShell.h: the states, keys and visibility rules
     void SetUiState(UiState s);
     void DrawMainMenu();
-    void DrawHud(const UiView& view);
-    void DrawPlaybackOverlay();     // layout A (small): while a timeline plays
-    void DrawTimelineDock();        // layout C: transport + scrubber, menu open
-    void HudValues(double& rOverM, double& altOverM, double& latDeg) const;
-    // Display units (Units.h, chosen on the Options page).
-    units::Value HudDist(double inM) const;
-    units::Value HudSpeed(double inC) const;
     // Timeline transport (the Timeline group and the dock).
     void StopPlayback();            // stop at 0 and show it
     void SeekTimeline(double t);    // pause at t and show it
@@ -254,8 +247,6 @@ private:
     void RestartShipAt(const DVec3& rel);   // a preset or scenario moved the camera: stop the ship, re-place the nav
     double FlightSpeed() const;     // speed seen by the local non-rotating observer, c
     bool FlightActive() const { return m_flight.on && m_scene.camera.GetMode() == CameraMode::FreeFly; }
-    // Attitude shown by the HUD in the chosen reference (degrees, roll in radians).
-    void HudAttitude(double& pitchDeg, double& rollRad, double& headingDeg) const;
     // The headset's view axes in the world (VR): the HUD is read relative to where the head looks.
     bool VrHeadBasis(DVec3& fwd, DVec3& right, DVec3& up) const;
     void LevelShip();
@@ -355,7 +346,6 @@ private:
     JobRunner m_jobs;               // the running job, pacing, exit code (App/State/JobRunner.h)
 
     // ---- Timeline ------------------------------------------------------------
-    void        DrawTimelinePanel();
     void        UpdateTimelinePlayback();
     void        ApplyTimelineSample(double t);
     TimelineKey CaptureKey(double t) const;

@@ -6,6 +6,7 @@
 
 #include "Application.h"
 #include "App/Ui/Panels.h"
+#include "Physics/KerrSchild.h"
 #include "VR/VRSystem.h"
 
 #include <imgui.h>
@@ -13,6 +14,8 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <utility>
 
@@ -60,8 +63,9 @@ void Application::DrawUI(bool jobOverlayOnly)
 UiView Application::MakeUiView() const
 {
     UiView v;
-    v.now  = glfwGetTime();
-    v.dtMs = m_timer.DeltaTime() * 1000.0f;
+    v.now     = glfwGetTime();
+    v.dtMs    = m_timer.DeltaTime() * 1000.0f;
+    v.elapsed = static_cast<double>(m_timer.ElapsedTime());
 
     v.effective       = EffectiveMode(m_mode, ModeIn());
     v.quality         = EffectiveQuality(m_mode, JobActive());
@@ -87,14 +91,24 @@ UiView Application::MakeUiView() const
     v.freeFly      = m_scene.camera.GetMode() == CameraMode::FreeFly;
 
     const BlackHoleParams& bp = TracedBody();
-    HudValues(v.rOverM, v.altOverM, v.latDeg);
+    {
+        const DVec3  rel = m_scene.camera.GetWorldPosition() - bp.center;
+        const double r   = physics::KerrRadius<double>(rel, bp.spin);
+        v.rOverM   = r / bp.mass;
+        v.altOverM = (r - bp.OuterHorizon()) / bp.mass;
+        v.latDeg   = r > 0.0 ? 90.0 - std::acos(std::clamp(rel.z / r, -1.0, 1.0)) * 180.0 / PI : 0.0;
+    }
     v.spinOverM  = bp.spin / bp.mass;
     v.metresPerM = units::MetresPerM(bp.bhLog10SolarMass);
     v.yawRad   = m_scene.camera.GetYaw();
     v.pitchRad = m_scene.camera.GetPitch();
     v.rollRad  = m_scene.camera.GetRoll();
     v.fovYRad  = m_scene.camera.GetFovY();
-    HudAttitude(v.attPitchDeg, v.attRollRad, v.attHeadingDeg);
+    // Attitude in the chosen reference; in the headset the horizon and heading are where the head looks.
+    if (DVec3 hf, hr, hu; VrHeadBasis(hf, hr, hu))
+        m_flight.Attitude(hf, hu, m_scene.camera.GetWorldPosition() - bp.center, v.attPitchDeg, v.attRollRad, v.attHeadingDeg);
+    else
+        m_flight.Attitude(m_scene.camera, bp, v.attPitchDeg, v.attRollRad, v.attHeadingDeg);
     v.flightSpeed = FlightSpeed();
     if (m_flight.on)
         v.flightSpeedDeficit = m_flight.SpeedDeficit(m_scene.camera, bp);

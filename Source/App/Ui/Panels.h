@@ -13,9 +13,16 @@ namespace bhr {
 
 struct UiView;
 struct HudState;
-class FlightModel;
+struct SidePanelState;
+struct TimelineUiState;
 struct JobRunner;
-class UiCommands;
+struct PostState;
+struct TimelinePlayer;
+struct BlackHoleParams;
+class  FlightModel;
+class  Timeline;
+class  UiCommands;
+namespace shell { struct State; }
 
 // ---- HUD (App/Ui/Hud.cpp, CornerHud.cpp, Cockpit.cpp) ----
 // The HUD's render-state line ("PREVIEW", "FINAL 42 %", "JOB 12.0 %", ...). Returns whether
@@ -25,6 +32,20 @@ void DrawStatusBar(const UiView& v, const HudState& hud);           // menu open
 void DrawRenderProgressHud(const UiView& v, const HudState& hud);   // full render: progress, then a clean picture
 void DrawCornerHud(const UiView& v, const HudState& hud);           // layout B: flying in a realtime view
 void DrawCockpit(const UiView& v, const HudState& hud, const FlightModel& flight);   // layout D: optional, H
+
+// Everything drawn over the view in the current state (App/Ui/Hud.cpp).
+void DrawHud(const UiView& view, HudState& hud, const shell::State& shellState, const SidePanelState& panel,
+             const Timeline& timeline, TimelinePlayer& player, const FlightModel& flight, UiCommands& cmds);
+
+// ---- Timeline (App/Ui/TimelineUi.cpp) ----
+// The playback strip (layout A, small) while a timeline plays.
+void DrawPlaybackOverlay(const UiView& v, const HudState& hud, const Timeline& timeline, const TimelinePlayer& player);
+// The dock (layout C): transport and a scrubber along the bottom while the menu is open.
+void DrawTimelineDock(const UiView& v, const SidePanelState& panel, const Timeline& timeline, TimelinePlayer& player,
+                      UiCommands& cmds);
+// The Timeline group: keys, playback, file, sequence render.
+void DrawTimelinePanel(const UiView& v, Timeline& timeline, TimelinePlayer& player, TimelineUiState& tui, PostState& post,
+                       const ModeState& mode, JobRunner& jobs, const BlackHoleParams& body, UiCommands& cmds);
 
 // Frame counter and graphs (F3).
 void DrawStatsOverlay(const UiView& v, const HudState& hud);

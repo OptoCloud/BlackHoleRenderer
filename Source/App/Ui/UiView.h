@@ -25,6 +25,7 @@ struct UiView
 {
     double now   = 0.0;             // seconds, glfwGetTime
     float  dtMs  = 0.0f;            // this frame's duration
+    double elapsed = 0.0;           // seconds since start (the frame timer)
 
     // What draws the view and how far it is.
     RenderMode  effective = RenderMode::Progressive;

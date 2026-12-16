@@ -15,6 +15,19 @@
 
 namespace bhr {
 
+// Timeline transport, shared by the Timeline group and the dock.
+void Application::StopPlayback()
+{
+    StopAt0(m_player);
+    ApplyTimelineSample(0.0);
+}
+
+void Application::SeekTimeline(double t)
+{
+    Seek(m_player, t);
+    ApplyTimelineSample(t);
+}
+
 void Application::ExecUiCommands()
 {
     // The main menu's selection, then a job on it (Then::Still / Then::Sequence).
