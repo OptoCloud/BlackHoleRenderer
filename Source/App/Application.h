@@ -98,6 +98,8 @@ private:
     // change (minimize/restore) the traced frame is kept.
     void HandleResize(bool sceneChanged = true);
     void ProcessInput();
+    void ApplyOrbitInput(double dx, double dy, double scroll);
+    void ApplyFreeFlyInput(double dx, double dy, double scroll, bool uiKeys);
     // The GUI: this frame's view (MakeUiView), the panels, then their commands (ExecUiCommands,
     // App/UiExec.cpp). jobOverlayOnly: a headless job draws its progress overlay only.
     void DrawUI(bool jobOverlayOnly = false);

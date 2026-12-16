@@ -985,107 +985,90 @@ void Application::ProcessInput()
     const bool uiMouse = guiMouse;
     const bool uiKeys  = guiKeys;
 
-    double mx, my;
-    glfwGetCursorPos(win, &mx, &my);
-    if (m_input.firstMouse)
-    {
-        m_input.lastMouseX = mx;
-        m_input.lastMouseY = my;
-        m_input.firstMouse = false;
-    }
-    double dx = mx - m_input.lastMouseX;
-    double dy = my - m_input.lastMouseY;
-    m_input.lastMouseX = mx;
-    m_input.lastMouseY = my;
-
-    // The simulated headset ignores the mouse for the camera (look, drag, wheel): moving the
-    // pointer across its window on the way to other work must not steer it. Keys still fly.
-    const double scroll = (uiMouse || simVR) ? 0.0 : m_input.scrollDelta;   // consume accumulated wheel ticks
-    m_input.scrollDelta = 0.0;
-    if (simVR)
-    {
-        dx = 0.0;
-        dy = 0.0;
-    }
-
-    // Esc (paused): no camera input at all, the ship stands still. Tab in free-fly: the
-    // pointer belongs to the panel, the keys still fly. (In orbit the view can still be
-    // dragged in the part of the window the panel leaves free.)
-    if (!allow.keys && !allow.orbitDrag)
-    {
-        m_input.firstMouse = true;
+    MouseSample sample;
+    glfwGetCursorPos(win, &sample.x, &sample.y);
+    const MouseStep mouse = StepMouse(m_input, sample,
+                                      {.uiMouse = uiMouse, .simVR = simVR, .cameraInput = allow.keys || allow.orbitDrag,
+                                       .lookBlocked = !allow.mouseLook && freefly});
+    if (!mouse.cameraInput)
         return;
-    }
-    if (!allow.mouseLook && freefly)
-    {
-        m_input.firstMouse = true;
-        dx = 0.0;
-        dy = 0.0;
-    }
+    const double dx = mouse.dx, dy = mouse.dy, scroll = mouse.scroll;
 
     if (!freefly)
     {
         // ---- Orbit: LMB rotate, RMB pan, wheel zoom ----
         if (!uiMouse)
-        {
-            bool lmb = glfwGetMouseButton(win, GLFW_MOUSE_BUTTON_LEFT)  == GLFW_PRESS;
-            bool rmb = glfwGetMouseButton(win, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
-            if (lmb)
-                m_scene.camera.Rotate(-dx * 0.005, -dy * 0.005);
-            if (rmb)
-            {
-                double panScale = m_scene.camera.GetDistance() * 0.002;
-                m_scene.camera.Pan(-dx * panScale, dy * panScale);
-            }
-            if (scroll != 0.0)
-                m_scene.camera.Zoom(-scroll * m_scene.camera.GetDistance() * 0.1);  // exp-ish
-        }
+            ApplyOrbitInput(dx, dy, scroll);
         if (!uiKeys && tapped(Key(Action::FreeFly)))
             m_scene.camera.SwitchToFreeFly();
     }
     else
     {
         // ---- Free-fly: captured-cursor mouselook, WASD/QE move ----
-        bool keys[CameraKey_Count] = {};
-        if (!uiKeys)
-        {
-            keys[CameraKey_Forward] = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Forward));
-            keys[CameraKey_Back]    = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Back));
-            keys[CameraKey_Left]    = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Left));
-            keys[CameraKey_Right]   = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Right));
-            keys[CameraKey_Up]      = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Up));
-            keys[CameraKey_Down]    = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Down));
-            keys[CameraKey_Sprint]  = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Sprint));
-        }
-
-        const bool held = !uiKeys && !m_binds.Rebinding();
-        const double rollDir = !held ? 0.0
-            : (ImGui::IsKeyDown(Key(Action::RollRight)) ? 1.0 : 0.0) - (ImGui::IsKeyDown(Key(Action::RollLeft)) ? 1.0 : 0.0);
-        const double dt = std::min(static_cast<double>(m_timer.DeltaTime()), 0.1);
-        if (m_flight.on)
-        {
-            // Thrusters: keys and mouse push the ship; nothing moves it directly.
-            UpdateFlight(dt, keys, dx, dy, rollDir, held && ImGui::IsKeyDown(Key(Action::Brake)));
-            if (scroll != 0.0)
-                m_flight.thrust = std::clamp(m_flight.thrust * static_cast<float>(std::pow(1.1, scroll)), 0.0005f, 2.0f);
-        }
-        else
-        {
-            Vec2 mouseDelta(static_cast<float>(dx), static_cast<float>(dy));
-            m_scene.camera.Update(m_timer.DeltaTime(), keys, mouseDelta);
-            // Roll about the view axis (kept by mouse look).
-            if (rollDir != 0.0)
-                m_scene.camera.RotateLocal(0.0, 0.0, rollDir * glm::radians(static_cast<double>(m_input.rollRate)) * dt);
-        }
-
-        // Wheel adjusts fly speed.
-        if (scroll != 0.0 && !m_flight.on)
-        {
-            double s = m_scene.camera.GetMoveSpeed() * std::pow(1.1, scroll);
-            m_scene.camera.SetMoveSpeed(std::clamp(s, 0.05, 1000.0));
-        }
+        ApplyFreeFlyInput(dx, dy, scroll, uiKeys);
         if (!uiKeys && tapped(Key(Action::Orbit)))
             m_scene.camera.SwitchToOrbit();
+    }
+}
+
+// Orbit camera from the pointer: LMB rotate, RMB pan, wheel zoom.
+void Application::ApplyOrbitInput(double dx, double dy, double scroll)
+{
+    auto* win = m_window.GetHandle();
+    bool lmb = glfwGetMouseButton(win, GLFW_MOUSE_BUTTON_LEFT)  == GLFW_PRESS;
+    bool rmb = glfwGetMouseButton(win, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
+    if (lmb)
+        m_scene.camera.Rotate(-dx * 0.005, -dy * 0.005);
+    if (rmb)
+    {
+        double panScale = m_scene.camera.GetDistance() * 0.002;
+        m_scene.camera.Pan(-dx * panScale, dy * panScale);
+    }
+    if (scroll != 0.0)
+        m_scene.camera.Zoom(-scroll * m_scene.camera.GetDistance() * 0.1);  // exp-ish
+}
+
+// Free-fly from the keys and the captured pointer: thrusters in flight mode, otherwise the
+// camera moves directly; the wheel sets thrust or fly speed.
+void Application::ApplyFreeFlyInput(double dx, double dy, double scroll, bool uiKeys)
+{
+    bool keys[CameraKey_Count] = {};
+    if (!uiKeys)
+    {
+        keys[CameraKey_Forward] = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Forward));
+        keys[CameraKey_Back]    = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Back));
+        keys[CameraKey_Left]    = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Left));
+        keys[CameraKey_Right]   = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Right));
+        keys[CameraKey_Up]      = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Up));
+        keys[CameraKey_Down]    = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Down));
+        keys[CameraKey_Sprint]  = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Sprint));
+    }
+
+    const bool held = !uiKeys && !m_binds.Rebinding();
+    const double rollDir = !held ? 0.0
+        : (ImGui::IsKeyDown(Key(Action::RollRight)) ? 1.0 : 0.0) - (ImGui::IsKeyDown(Key(Action::RollLeft)) ? 1.0 : 0.0);
+    const double dt = std::min(static_cast<double>(m_timer.DeltaTime()), 0.1);
+    if (m_flight.on)
+    {
+        // Thrusters: keys and mouse push the ship; nothing moves it directly.
+        UpdateFlight(dt, keys, dx, dy, rollDir, held && ImGui::IsKeyDown(Key(Action::Brake)));
+        if (scroll != 0.0)
+            m_flight.thrust = std::clamp(m_flight.thrust * static_cast<float>(std::pow(1.1, scroll)), 0.0005f, 2.0f);
+    }
+    else
+    {
+        Vec2 mouseDelta(static_cast<float>(dx), static_cast<float>(dy));
+        m_scene.camera.Update(m_timer.DeltaTime(), keys, mouseDelta);
+        // Roll about the view axis (kept by mouse look).
+        if (rollDir != 0.0)
+            m_scene.camera.RotateLocal(0.0, 0.0, rollDir * glm::radians(static_cast<double>(m_input.rollRate)) * dt);
+    }
+
+    // Wheel adjusts fly speed.
+    if (scroll != 0.0 && !m_flight.on)
+    {
+        double s = m_scene.camera.GetMoveSpeed() * std::pow(1.1, scroll);
+        m_scene.camera.SetMoveSpeed(std::clamp(s, 0.05, 1000.0));
     }
 }
 
