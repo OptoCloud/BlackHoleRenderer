@@ -1614,33 +1614,6 @@ void Application::FlyToStar(const universe::NearStarInfo& star)
     ShowToast(("Flying to " + universe::StarDesignation(star.id)).c_str(), 3.0);
 }
 
-void Application::DrawNearestStars()
-{
-    if (!ImGui::TreeNode("Nearest stars"))
-        return;
-    const auto stars = m_nearStars.Nearest(m_scene.nav.GalaxyModelPositionPc(), m_scene.nav.GalaxyToTierMatrix(), 8);
-    if (stars.empty())
-        ImGui::TextDisabled("No generated stars here (outside the galaxy, or the starfield is off).");
-    for (size_t i = 0; i < stars.size(); ++i)
-    {
-        const universe::NearStarInfo& s = stars[i];
-        char dist[48];
-        if (s.distPc < 0.01)
-            std::snprintf(dist, sizeof(dist), "%.1f AU", s.distPc * universe::kAuPerPc);
-        else
-            std::snprintf(dist, sizeof(dist), "%.2f pc (%.2f ly)", s.distPc, s.distPc * 3.26156);
-        ImGui::PushID(static_cast<int>(i));
-        ImGui::Text("%s  %c  %.3g Lsun  %.0f K", universe::StarDesignation(s.id).c_str(), s.cls, s.lum, s.temp);
-        ImGui::SameLine();
-        ImGui::TextDisabled("%s", dist);
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Fly to"))
-            FlyToStar(s);
-        ImGui::PopID();
-    }
-    ImGui::TreePop();
-}
-
 void Application::UpdateUniverseNav()
 {
     SyncNav();
