@@ -3,7 +3,7 @@
 # tools/check-file-size.sh --update. Do not add or raise entries.
 Shaders/Post/PostShared.hlsli	1475
 Shaders/Post/PostVhs.hlsli	1105
-Source/App/Application.cpp	2999
+Source/App/Application.cpp	2923
 Source/App/ApplicationVR.cpp	884
 Source/App/Timeline.cpp	808
 Source/BlackHole/TileRenderer.cpp	865
