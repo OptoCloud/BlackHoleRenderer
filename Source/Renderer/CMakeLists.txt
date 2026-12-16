@@ -12,6 +12,7 @@ add_library(Renderer STATIC
     SpirvReflect.cpp
     FrameResources.cpp
     Renderer.cpp
+    Present.cpp
     GpuTimestamps.cpp
     VkHelpers.cpp
     BloomPyramid.cpp
