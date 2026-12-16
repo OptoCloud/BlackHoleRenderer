@@ -98,17 +98,17 @@ std::optional<VrEyeSize> StepGovernor(VrGovernor& g, const VrFrameCost& cost, Vr
             g.budget = std::min(g.budget * 1.01f, g.ceiling);   // on target: probe
     }
 
-    const float kMinResScale = std::clamp(g.minScale, kFloorResScale, 1.0f);
-    const float kMinDensity  = std::clamp(g.minDensity, kFloorDensity, 1.0f);
-    const float kMinBudget   = kMinResScale * kMinResScale * kMinDensity;
-    g.budget = std::clamp(g.budget, kMinBudget, 1.0f);
-    // A pinned budget (BHR_VR_BUDGET) holds, clamped to the floors.
+    g.resScale = std::clamp(g.scale, kFloorResScale, 1.0f);
+    const float area        = g.resScale * g.resScale;
+    const float kMinDensity = std::clamp(g.minDensity, kFloorDensity, 1.0f);
+    // The density is all there is to spend: the budget runs from its floor to every ray of
+    // the eye at this size, so it never grows past what it can use.
+    g.budget = std::clamp(g.budget, area * kMinDensity, area);
+    // A pinned budget (BHR_VR_BUDGET) holds, clamped to the same range.
     if (cost.pinnedBudget)
-        g.budget = static_cast<float>(std::clamp(*cost.pinnedBudget, static_cast<double>(kMinBudget), 1.0));
-
-    // Spend the budget on resolution and density together (scale^2 * density).
-    g.resScale = std::clamp(std::pow(g.budget, 0.25f), kMinResScale, 1.0f);
-    g.density  = std::clamp(g.budget / (g.resScale * g.resScale), kMinDensity, 1.0f);
+        g.budget = static_cast<float>(std::clamp(*cost.pinnedBudget, static_cast<double>(area * kMinDensity),
+                                                 static_cast<double>(area)));
+    g.density = std::clamp(g.budget / area, kMinDensity, 1.0f);
 
     // Even dimensions, never below a usable minimum.
     auto scaled = [&](uint32_t full) {

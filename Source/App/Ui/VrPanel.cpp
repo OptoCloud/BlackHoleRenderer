@@ -33,14 +33,23 @@ void DrawVrPanel(const UiView& view, VrSettings& vr, VrGovernor& gov, PostState&
     ui::Readout("Density   : %.0f%% of near-hole rays per frame", gov.density * 100.0f);
     ImGui::SliderFloat("Target FPS", &gov.targetFps, kVrMinFps, std::max(view.vrDisplayHz, 60.0f), "%.0f");
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("The governor trades resolution (then sample density) for speed to hold this rate.\n"
+        ImGui::SetTooltip("The governor trades ray density for speed to hold this rate; the resolution stays put.\n"
                           "It never lets the headset fall below %.0f fps: a slower frame halves the budget at once.\n"
-                          "Lower target = sharper picture; the compositor reprojects between frames.", kVrMinFps);
+                          "Lower target = denser rays; the compositor reprojects between frames.", kVrMinFps);
 
-    ImGui::SliderFloat("Lowest resolution", &gov.minScale, kFloorResScale, 1.0f, "%.2f x");
+    // Applied on release: a new eye size rebuilds the post FX kernel, which takes seconds.
+    static float pendingScale = -1.0f;
+    float scale = pendingScale >= 0.0f ? pendingScale : gov.scale;
+    if (ImGui::SliderFloat("Resolution", &scale, kFloorResScale, 1.0f, "%.2f x"))
+        pendingScale = scale;
+    if (ImGui::IsItemDeactivatedAfterEdit() && pendingScale >= 0.0f)
+    {
+        gov.scale = pendingScale;
+        pendingScale = -1.0f;
+    }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("The governor never renders the eyes below this fraction of their full size. Higher = the\n"
-                          "picture stays sharp near the hole and the frame rate drops instead (the headset reprojects).");
+        ImGui::SetTooltip("Eye resolution as a fraction of the headset's full size. It never changes on its own:\n"
+                          "under load the ray density and then the frame rate give way.");
     ImGui::SliderFloat("Lowest ray density", &gov.minDensity, kFloorDensity, 1.0f, "%.2f");
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Smallest share of the near-hole rays traced each frame; the rest are filled in from\n"

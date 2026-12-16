@@ -31,7 +31,7 @@ the simulated headset. VR cannot be combined with a headless job.
   tracking space rides on it, so the keyboard still flies you around while you look about.
 - With post FX off each eye is shown through the desktop preview's display transform:
   the full render's exposure (Render mode, "Exposure EV") and Reinhard curve, no bloom.
-- A governor-scaled eye is not stretched to the full eye size before it is handed over:
+- An eye rendered below full size is not stretched to the full eye size before it is handed over:
   it is copied 1:1 into the top-left of the eye image and SteamVR is given that rectangle
   as the texture bounds, so the compositor resamples the picture once (for its lens
   distortion) instead of twice.
@@ -49,8 +49,8 @@ the simulated headset. VR cannot be combined with a headless job.
 ## Frame-rate governor
 
 The governor holds a target frame rate by spending a budget on the expensive near-hole
-rays: render scale and ray density drop together, so the picture softens rather than
-turning sparse. Far rays are always drawn at every pixel.
+rays: it thins the ray density only. The eye resolution is the "Resolution" setting and
+never follows the load. Far rays are always drawn at every pixel.
 
 - It steers by what a frame costs, not by how far apart frames are: the GPU time of the
   previous frame's command buffer (timestamps) plus the CPU time spent recording it, aimed
@@ -61,7 +61,7 @@ turning sparse. Far rays are always drawn at every pixel.
 - Target: half the headset's display rate (at least 30 fps) by default.
 - Hard floor: 24 fps. A frame slower than that cuts the budget at once (to 70 %, to 50 %
   when it repeats).
-- More than 8 % slower than target twice in a row: the budget shrinks in proportion.
+- More than 8 % slower than target twice in a row: the ray density shrinks in proportion.
   Clearly faster (12 % headroom): it grows 3 % a frame. On target: it probes upward
   slowly below a ceiling set at the last overrun (SteamVR locks a late app to a fraction
   of the display rate, which would otherwise hide spare headroom).
@@ -74,7 +74,7 @@ Shown only in VR.
 | Setting | Range | Default | Meaning |
 |---|---|---|---|
 | Target FPS | 24..display rate (at least 60) | half the display rate, at least 30 | Governor aim. Lower = sharper. |
-| Lowest resolution | 0.25..1 | 0.6 | The eyes are never rendered below this fraction of full size; past it the frame rate drops instead (the compositor reprojects). |
+| Resolution | 0.25..1 | 0.6 | Eye resolution as a fraction of full size (saved as `vr.minScale`). It never changes on its own: a changing size makes the picture swim and rebuilds the post FX kernel. |
 | Lowest ray density | 1/12..1 | 0.4 | Smallest share of near-hole rays traced per frame; the rest is filled in from neighbours and earlier frames. |
 | Analytic far field (M) | 0..100 | 12 | Rays farther than this from the hole (and clear of the disk and objects) use the closed-form formula. 0 = integrate every ray. |
 | Max geodesic steps | 16..192 | 192 | Rays that run out are drawn black. |
@@ -139,7 +139,6 @@ size, after post FX if on) and exits. To look at a shot:
 PostProcessor vr_left.exr vr_left_out.exr --png left.png --tonemap none --no-bloom
 ```
 
-The governor floors ("Lowest resolution", "Lowest ray density") decide what gives way
-near the hole on a high-resolution headset: raise them to keep the picture sharp and let
-the frame rate drop instead (the compositor reprojects). This trade-off has not been
-checked on real hardware yet.
+"Resolution" and "Lowest ray density" decide the picture near the hole on a high-resolution
+headset: raise them to keep it sharp and let the frame rate drop instead (the compositor
+reprojects). This trade-off has not been checked on real hardware yet.

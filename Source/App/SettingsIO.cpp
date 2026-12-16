@@ -54,7 +54,7 @@ std::vector<settings::Row> SettingsTable(const SettingsRefs& r, SettingProxies& 
         {"hud", "page", &r.panel.page},
         {"units", "distance", &r.hud.distUnit, 0, static_cast<int>(units::Dist::Count) - 1},
         {"units", "speed", &r.hud.speedUnit, 0, static_cast<int>(units::Speed::Count) - 1},
-        {"vr", "minScale", &r.vrGov.minScale, 0.25, 1.0},
+        {"vr", "minScale", &r.vrGov.scale, 0.25, 1.0},
         {"vr", "minDensity", &r.vrGov.minDensity, 1.0 / 12.0, 1.0},
         // InitVR has already chosen a target from the headset's refresh rate; a saved one wins.
         {"vr", "targetFps", &r.vrGov.targetFps, kVrMinFps, 240.0},

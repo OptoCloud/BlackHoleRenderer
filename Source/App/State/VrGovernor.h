@@ -15,11 +15,9 @@ inline constexpr float kVrMinFps      = 24.0f;          // hard floor the govern
 // (the ones that need the geodesic integrator) traced each frame. Rays that pass
 // far from the hole are closed-form and effectively free, so the far sky is
 // always drawn at every pixel; the budget only decides how the expensive region
-// is paid for: render scale and sample density drop together, so the picture
-// softens rather than turning sparse and flickery at full resolution.
-// The floors are the user's (VR page: the "Lowest resolution" and "Lowest ray density"
-// sliders): the governor may not go below them, so near the hole the frame rate gives way before the picture does (the
-// headset's compositor reprojects between frames).
+// is paid for, through the sample density. The density floor is the user's (VR page,
+// "Lowest ray density"): below it the frame rate gives way before the picture does
+// (the headset's compositor reprojects between frames).
 // Absolute limits of the sliders:
 inline constexpr float kFloorResScale = 0.25f;
 inline constexpr float kFloorDensity  = 1.0f / 12.0f;   // below this the fill-in leaves holes
@@ -27,10 +25,10 @@ inline constexpr float kFloorDensity  = 1.0f / 12.0f;   // below this the fill-i
 struct VrGovernor
 {
     float    targetFps = 45.0f;                  // governor aim (>= kVrMinFps)
-    float    minScale = 0.6f;                    // governor floor: eye resolution scale
+    float    scale = 0.6f;                       // eye resolution scale, fixed by the user
     float    minDensity = 0.4f;                  // governor floor: near-hole ray density
     float    budget = 0.25f;                     // fraction of the full eye's pixels traced per frame
-    float    resScale = 0.5f;                    // per-axis render scale derived from the budget
+    float    resScale = 0.6f;                    // the scale in use (scale, clamped)
     float    density = 1.0f;                     // sample density derived from the budget
     float    frameMs = 0.0f;                     // smoothed frame cost the governor steers by (GPU + CPU, or wall time)
     float    wallMs = 0.0f;                      // smoothed wall time between frames (the frame rate shown)
@@ -59,6 +57,8 @@ struct VrFrameCost
 struct VrEyeSize { uint32_t width = 0, height = 0; };
 
 // One governor step. Returns the eye size to trace next (even, at least 64, at most `eye`),
+// The eye resolution never follows the load (g.scale, the user's setting): a changing size
+// makes the picture swim and rebuilds size-dependent work such as the lens bloom kernel.
 // or nothing when this frame says nothing about the cost (no time passed, or a lone stall):
 // the caller then keeps the size it had.
 [[nodiscard]] std::optional<VrEyeSize> StepGovernor(VrGovernor& g, const VrFrameCost& cost, VrEyeSize eye);

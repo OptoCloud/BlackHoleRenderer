@@ -25,7 +25,7 @@ VrFrameCost Wall(float ms)
 
 float MinBudget(const VrGovernor& g)
 {
-    const float s = std::clamp(g.minScale, kFloorResScale, 1.0f);
+    const float s = std::clamp(g.scale, kFloorResScale, 1.0f);
     const float d = std::clamp(g.minDensity, kFloorDensity, 1.0f);
     return s * s * d;
 }
@@ -41,25 +41,39 @@ TEST(VrGovernor, NoElapsedTimeChangesNothing)
     EXPECT_EQ(g.wallMs, before.wallMs);
 }
 
-TEST(VrGovernor, HeadroomGrowsTheBudgetToTheFullEye)
+// The eye size is the user's scale and never follows the load: headroom fills in the density,
+// overload thins it, and the budget does not wind up past what the size can use.
+TEST(VrGovernor, TheEyeSizeStaysAndTheDensityFollowsTheLoad)
 {
     VrGovernor g;                                   // 45 fps target: 22.2 ms
-    const float b0 = g.budget;
-    auto size = StepGovernor(g, Wall(10.0f), kEye);
-    ASSERT_TRUE(size.has_value());
-    EXPECT_FLOAT_EQ(g.budget, b0 * 1.03f);
+    g.budget = 0.2f;
+    const auto first = StepGovernor(g, Wall(10.0f), kEye);
+    ASSERT_TRUE(first.has_value());
+    EXPECT_FLOAT_EQ(g.budget, 0.2f * 1.03f);
     for (int i = 0; i < 200; ++i)
-        size = StepGovernor(g, Wall(10.0f), kEye);
-    EXPECT_FLOAT_EQ(g.budget, 1.0f);
-    EXPECT_FLOAT_EQ(g.resScale, 1.0f);
+    {
+        const auto size = StepGovernor(g, Wall(10.0f), kEye);
+        ASSERT_TRUE(size.has_value());
+        EXPECT_EQ(size->width, first->width);
+        EXPECT_EQ(size->height, first->height);
+    }
+    EXPECT_FLOAT_EQ(g.resScale, g.scale);
     EXPECT_FLOAT_EQ(g.density, 1.0f);
-    EXPECT_EQ(size->width, kEye.width);
-    EXPECT_EQ(size->height, kEye.height);
+    EXPECT_FLOAT_EQ(g.budget, g.scale * g.scale);
+    for (int i = 0; i < 20; ++i)
+    {
+        const auto size = StepGovernor(g, Wall(100.0f), kEye);
+        ASSERT_TRUE(size.has_value());
+        EXPECT_EQ(size->width, first->width);
+    }
+    EXPECT_FLOAT_EQ(g.density, g.minDensity);
 }
 
 TEST(VrGovernor, BelowTheFloorCutsAtOnceThenHarder)
 {
     VrGovernor g;
+    g.scale = 1.0f;
+    g.minDensity = kFloorDensity;                   // room for both cuts
     g.budget = 0.8f;
     const float floorMs = 1000.0f / kVrMinFps;      // wall time: aim 1
     (void)StepGovernor(g, Wall(floorMs * 1.2f), kEye);
@@ -74,6 +88,7 @@ TEST(VrGovernor, BelowTheFloorCutsAtOnceThenHarder)
 TEST(VrGovernor, OneLateFrameIsNoiseTwoAreLoad)
 {
     VrGovernor g;
+    g.scale = 1.0f;
     g.budget = 0.8f;
     const float targetMs = 1000.0f / g.targetFps;
     const float late = targetMs * 1.3f;             // above target, below the floor
@@ -88,6 +103,7 @@ TEST(VrGovernor, OneLateFrameIsNoiseTwoAreLoad)
 TEST(VrGovernor, ALoneStallIsIgnoredAPersistentOneIsNot)
 {
     VrGovernor g;
+    g.scale = 1.0f;
     g.budget = 0.8f;
     EXPECT_FALSE(StepGovernor(g, Wall(400.0f), kEye).has_value());
     EXPECT_FALSE(StepGovernor(g, Wall(400.0f), kEye).has_value());
@@ -101,6 +117,7 @@ TEST(VrGovernor, ALoneStallIsIgnoredAPersistentOneIsNot)
 TEST(VrGovernor, TimedCostIsGpuPlusCpuAgainstATenthLowerAim)
 {
     VrGovernor g;
+    g.scale = 1.0f;
     g.budget = 0.5f;
     g.cpuMs = 2.0f;
     const float targetMs = 0.9f * 1000.0f / g.targetFps;
@@ -125,7 +142,7 @@ TEST(VrGovernor, FloorsHoldAndTheEyeSizeIsEvenAndBounded)
     EXPECT_EQ(size->height % 2, 0u);
     EXPECT_GE(size->width, 64u);
     EXPECT_LE(size->width, kEye.width);
-    EXPECT_GE(g.resScale, std::clamp(g.minScale, kFloorResScale, 1.0f));
+    EXPECT_FLOAT_EQ(g.resScale, std::clamp(g.scale, kFloorResScale, 1.0f));
     EXPECT_GE(g.density, std::clamp(g.minDensity, kFloorDensity, 1.0f));
 
 }
@@ -133,6 +150,7 @@ TEST(VrGovernor, FloorsHoldAndTheEyeSizeIsEvenAndBounded)
 TEST(VrGovernor, APinnedBudgetHoldsWithinTheFloors)
 {
     VrGovernor g;
+    g.scale = 1.0f;
     VrFrameCost c = Wall(200.0f);
     c.pinnedBudget = 0.9;
     (void)StepGovernor(g, c, kEye);
