@@ -5,7 +5,7 @@
 #include "Renderer/BloomPyramid.h"
 #include "Renderer/Image.h"
 #include "Renderer/ComputePass.h"
-#include "Scene/CameraData.h"
+#include "View/CameraData.h"
 #include "Utils/Math.h"
 
 

@@ -8,7 +8,7 @@
 #include "App/FarTier.h"
 #include "App/State/RenderJob.h"
 #include "App/State/ModeState.h"
-#include "Scene/CameraData.h"
+#include "View/CameraData.h"
 #include "Utils/Math.h"
 
 #include <cstdint>

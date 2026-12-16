@@ -50,7 +50,7 @@ Renderer	2	gpu
 Physics	3	cpu
 Sky	3	cpu
 Universe	3	cpu
-Scene	3	cpu
+View	3	cpu
 BlackHole	3	cpu
 PostProcessCore	3	cpu
 Assets	4	cpu

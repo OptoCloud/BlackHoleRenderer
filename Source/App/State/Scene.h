@@ -13,7 +13,7 @@
 
 #include "Universe/UniverseNav.h"
 #include "BlackHole/BlackHoleParams.h"
-#include "Scene/Camera.h"
+#include "View/Camera.h"
 #include "Universe/ActiveSet.h"
 
 #include <array>

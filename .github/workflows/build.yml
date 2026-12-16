@@ -309,7 +309,7 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends clang-tidy
           git ls-files -- 'Source/Utils/*.cpp' 'Source/Physics/*.cpp' 'Source/Universe/*.cpp' \
-                          'Source/Scene/*.cpp' 'Source/Renderer/*.cpp' 'Source/Trace/*.cpp' \
+                          'Source/View/*.cpp' 'Source/Renderer/*.cpp' 'Source/Trace/*.cpp' \
             | xargs -r -P "$(nproc)" -n 4 clang-tidy -p build --quiet
 
       # Always built, so a broken install rule fails here and not at release time.

@@ -3,7 +3,7 @@
 // the rig's own axes; the frustum is the headset's off-axis one.
 
 #include "App/State/VrEye.h"
-#include "Scene/Camera.h"
+#include "View/Camera.h"
 
 #include <gtest/gtest.h>
 

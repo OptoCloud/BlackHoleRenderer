@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "Scene/Camera.h"
+#include "View/Camera.h"
 
 #include <cmath>
 

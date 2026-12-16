@@ -4,7 +4,7 @@
 // in it (tracking space, recentred and scaled to scene units), the eye sits on the head, and
 // the frustum is the headset's off-axis one. Pure, so it is unit-tested (Tests/TestVrEye.cpp).
 
-#include "Scene/CameraData.h"
+#include "View/CameraData.h"
 #include "Utils/Math.h"
 
 #include <cstdint>

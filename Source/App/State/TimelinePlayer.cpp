@@ -1,6 +1,6 @@
 #include "App/State/TimelinePlayer.h"
 
-#include "Scene/Camera.h"
+#include "View/Camera.h"
 
 #include <algorithm>
 #include <cmath>

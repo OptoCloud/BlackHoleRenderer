@@ -16,7 +16,7 @@
 #include "App/Ui/UiState.h"
 #include "Universe/Units.h"
 #include "Progressive/SparseRenderer.h"
-#include "Scene/Camera.h"
+#include "View/Camera.h"
 #include "Utils/Env.h"
 #include "Utils/Log.h"
 

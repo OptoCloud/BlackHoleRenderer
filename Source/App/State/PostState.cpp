@@ -2,7 +2,7 @@
 
 #include "App/Timeline.h"
 #include "BlackHole/BlackHoleParams.h"
-#include "Scene/Camera.h"
+#include "View/Camera.h"
 
 #include <algorithm>
 #include <cmath>

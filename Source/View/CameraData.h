@@ -1,6 +1,6 @@
 #pragma once
 
-// Scene/CameraData.h - the camera block the GPU passes read, without the Camera class.
+// View/CameraData.h - the camera block the GPU passes read, without the Camera class.
 
 #include "Utils/Math.h"
 

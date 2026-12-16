@@ -1,7 +1,7 @@
 // One headset eye's camera (App/State/VrEye.h).
 
 #include "App/State/VrEye.h"
-#include "Scene/Camera.h"
+#include "View/Camera.h"
 
 namespace bhr {
 

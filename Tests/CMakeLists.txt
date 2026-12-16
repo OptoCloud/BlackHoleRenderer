@@ -72,7 +72,7 @@ add_executable(BlackHoleTests
 )
 # AppCore: Timeline and FlightModel (pure CPU). Vulkan for the GPU harness: the same
 # loader the renderer links (BHR_VULKAN_LIB, cmake/BhrTargets.cmake).
-target_link_libraries(BlackHoleTests PRIVATE GTest::gtest_main AppCore UI Utils Physics Universe Scene Sky PostProcessBackend PostProcessGpu PostProcessorCli Assets Platform
+target_link_libraries(BlackHoleTests PRIVATE GTest::gtest_main AppCore UI Utils Physics Universe View Sky PostProcessBackend PostProcessGpu PostProcessorCli Assets Platform
     nlohmann_json::nlohmann_json ${BHR_VULKAN_LIB} Vulkan::Headers unofficial::spirv-reflect)
 target_compile_definitions(BlackHoleTests PRIVATE
     BHR_SHADER_TEST_SPV="${CMAKE_BINARY_DIR}/Shaders/Tests/ShaderTests.spv"

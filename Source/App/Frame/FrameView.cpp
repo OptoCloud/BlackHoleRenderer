@@ -3,7 +3,7 @@
 
 #include "App/FrameView.h"
 #include "App/State/CameraMotion.h"
-#include "Scene/Camera.h"
+#include "View/Camera.h"
 
 namespace bhr {
 

@@ -10,7 +10,7 @@
 #include "App/Timeline.h"
 #include "BlackHole/BlackHoleParams.h"
 #include "Trace/TileRenderer.h"
-#include "Scene/Camera.h"
+#include "View/Camera.h"
 
 #include <nlohmann/json.hpp>
 #include "Assets/ExrWriter.h"

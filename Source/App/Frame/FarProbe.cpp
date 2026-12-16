@@ -6,7 +6,7 @@
 #include "App/State/LiveView.h"
 #include "Trace/TracedBodyGpu.h"
 #include "Renderer/Renderer.h"
-#include "Scene/Camera.h"
+#include "View/Camera.h"
 #include "Utils/Env.h"
 #include "Utils/Log.h"
 

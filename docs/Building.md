@@ -186,7 +186,7 @@ hook run it after the layer check.
 
 `.clang-tidy` holds a narrow advisory set (`modernize-use-nullptr`, `modernize-use-override`,
 `modernize-use-using`, `google-readability-casting`, `readability-container-size-empty`).
-The Linux CI job runs it after the tests on `Utils`, `Physics`, `Universe`, `Scene`,
+The Linux CI job runs it after the tests on `Utils`, `Physics`, `Universe`, `View`,
 `Renderer` and `Trace` with the Ninja build's `compile_commands.json`; it never fails the
 job. Locally it needs a compile database, which the Visual Studio generator does not write:
 configure a second tree with `-G Ninja` from a developer prompt, then

@@ -2,7 +2,7 @@
 
 #include "Platform/Timer.h"
 #include "Platform/Window.h"
-#include "Scene/Camera.h"
+#include "View/Camera.h"
 #include "App/FarTier.h"
 #include "App/FrameView.h"
 #include "App/FlightModel.h"

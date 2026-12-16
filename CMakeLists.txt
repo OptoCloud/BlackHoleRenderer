@@ -96,7 +96,7 @@ add_subdirectory(Source/Universe)
 add_subdirectory(Source/Sky)
 add_subdirectory(Source/Platform)
 add_subdirectory(Source/Renderer)
-add_subdirectory(Source/Scene)
+add_subdirectory(Source/View)
 add_subdirectory(Source/Assets)
 add_subdirectory(Source/FlatSpace)
 # PostProcessBackend: the shared PostProcessCore grade on a CPU thread pool (the

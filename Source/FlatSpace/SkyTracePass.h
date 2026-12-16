@@ -7,7 +7,7 @@
 
 #include "Renderer/Buffer.h"
 #include "Renderer/ComputePass.h"
-#include "Scene/CameraData.h"
+#include "View/CameraData.h"
 
 #include <vk_mem_alloc.h>
 #include <vulkan/vulkan.h>

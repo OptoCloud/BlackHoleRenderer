@@ -2,7 +2,7 @@
 // applying a sample to an explicit camera and parameter set.
 
 #include "App/State/TimelinePlayer.h"
-#include "Scene/Camera.h"
+#include "View/Camera.h"
 
 #include <gtest/gtest.h>
 

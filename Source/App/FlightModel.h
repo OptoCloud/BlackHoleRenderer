@@ -10,7 +10,7 @@
 // momentum; without, it obeys special relativity in the scene's coordinates.
 
 #include "BlackHole/BlackHoleParams.h"
-#include "Scene/Camera.h"
+#include "View/Camera.h"
 #include "Utils/Math.h"
 
 namespace bhr {

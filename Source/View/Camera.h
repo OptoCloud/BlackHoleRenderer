@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Scene/CameraData.h"
+#include "View/CameraData.h"
 #include "Utils/Math.h"
 
 #include <array>

@@ -8,7 +8,7 @@ target_include_directories(Progressive PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(Progressive PUBLIC
     Utils
     Renderer
-    Scene
+    View
     Trace
     FlatSpace
 )
