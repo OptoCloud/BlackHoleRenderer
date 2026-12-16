@@ -350,7 +350,7 @@ bool Application::EnterRender()
     }
     ApplyDisplayChoice();
     if (m_flight.on)                       // restored from settings: flight is flown in free-fly
-        m_camera.SwitchToFreeFly();
+        m_scene.camera.SwitchToFreeFly();
     m_live.sparse.Invalidate();
     m_tile.Restart();
     m_camMotion.havePrev = false;

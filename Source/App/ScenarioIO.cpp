@@ -62,7 +62,7 @@ const char* Application::PresetNote(int i) const { return kPresets[i].note; }
 void Application::RestartShipAt(const DVec3& rel)
 {
     m_flight.Stop();
-    m_nav.Place(rel);
+    m_scene.nav.Place(rel);
 }
 
 void Application::ApplyPreset(int i)
@@ -76,12 +76,12 @@ void Application::ApplyPreset(int i)
     Timeline::ApplyInvariants(p);
     TracedBody() = p;
 
-    m_camera.SwitchToOrbit();
-    m_camera.SetTarget(DVec3(0.0));
-    m_camera.SetDistance(pr.distance);
-    m_camera.SetElevation(pr.elevation);
-    m_camera.SetAzimuth(0.0);
-    RestartShipAt(m_camera.GetWorldPosition() - p.center);
+    m_scene.camera.SwitchToOrbit();
+    m_scene.camera.SetTarget(DVec3(0.0));
+    m_scene.camera.SetDistance(pr.distance);
+    m_scene.camera.SetElevation(pr.elevation);
+    m_scene.camera.SetAzimuth(0.0);
+    RestartShipAt(m_scene.camera.GetWorldPosition() - p.center);
     m_player.sampleHasTelemetry = false;
     m_live.sparse.Invalidate();
     m_tile.Restart();
@@ -96,15 +96,15 @@ bool Application::SaveScenario(const std::string& path, std::string& err) const
         root["scenario"] = 1;
         root["name"] = FileStem(path);
 
-        const DVec3 pos = m_camera.GetWorldPosition();
+        const DVec3 pos = m_scene.camera.GetWorldPosition();
         json cam = json::object();
         cam["pos"]   = json::array({pos.x, pos.y, pos.z});
-        cam["yaw"]   = m_camera.GetYaw();
-        cam["pitch"] = m_camera.GetPitch();
-        cam["roll"]  = m_camera.GetRoll();
-        cam["fovY"]  = m_camera.GetFovY();
-        cam["mode"]  = m_camera.GetMode() == CameraMode::FreeFly ? "freefly" : "orbit";
-        cam["moveSpeed"] = m_camera.GetMoveSpeed();
+        cam["yaw"]   = m_scene.camera.GetYaw();
+        cam["pitch"] = m_scene.camera.GetPitch();
+        cam["roll"]  = m_scene.camera.GetRoll();
+        cam["fovY"]  = m_scene.camera.GetFovY();
+        cam["mode"]  = m_scene.camera.GetMode() == CameraMode::FreeFly ? "freefly" : "orbit";
+        cam["moveSpeed"] = m_scene.camera.GetMoveSpeed();
         root["camera"] = cam;
 
         {
@@ -187,17 +187,17 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
         if (auto it = root.find("camera"); it != root.end() && it->is_object())
         {
             const json& c = *it;
-            DVec3 pos = m_camera.GetWorldPosition();
+            DVec3 pos = m_scene.camera.GetWorldPosition();
             if (c.contains("pos") && c["pos"].is_array() && c["pos"].size() == 3)
                 pos = DVec3(c["pos"][0].get<double>(), c["pos"][1].get<double>(), c["pos"][2].get<double>());
-            m_camera.SetLook(pos, c.value("yaw", m_camera.GetYaw()), c.value("pitch", m_camera.GetPitch()),
+            m_scene.camera.SetLook(pos, c.value("yaw", m_scene.camera.GetYaw()), c.value("pitch", m_scene.camera.GetPitch()),
                              c.value("roll", 0.0));
-            m_camera.SetFovY(c.value("fovY", m_camera.GetFovY()));
-            m_camera.SetMoveSpeed(c.value("moveSpeed", m_camera.GetMoveSpeed()));
+            m_scene.camera.SetFovY(c.value("fovY", m_scene.camera.GetFovY()));
+            m_scene.camera.SetMoveSpeed(c.value("moveSpeed", m_scene.camera.GetMoveSpeed()));
             if (c.value("mode", std::string("orbit")) != "freefly")
-                m_camera.SwitchToOrbit();
+                m_scene.camera.SwitchToOrbit();
         }
-        RestartShipAt(m_camera.GetWorldPosition() - p.center);
+        RestartShipAt(m_scene.camera.GetWorldPosition() - p.center);
 
         if (auto it = root.find("livePost"); it != root.end() && it->is_object())
         {

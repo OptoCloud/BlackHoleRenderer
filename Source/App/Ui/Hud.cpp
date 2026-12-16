@@ -25,7 +25,7 @@ namespace bhr {
 void Application::HudValues(double& rOverM, double& altOverM, double& latDeg) const
 {
     const BlackHoleParams& bp = TracedBody();
-    const DVec3  rel = m_camera.GetWorldPosition() - bp.center;
+    const DVec3  rel = m_scene.camera.GetWorldPosition() - bp.center;
     const double r   = physics::KerrRadius<double>(rel, bp.spin);
     rOverM   = r / bp.mass;
     altOverM = (r - bp.OuterHorizon()) / bp.mass;

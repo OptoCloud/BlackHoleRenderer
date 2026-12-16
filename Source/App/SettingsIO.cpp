@@ -77,7 +77,7 @@ void Application::SettingsGather()
     m_set.quickQuality    = static_cast<int>(m_mode.quickQuality);
     m_set.fullQuality     = static_cast<int>(m_mode.fullQuality);
     m_set.previewQuality  = static_cast<int>(m_live.sparse.GetQuality());
-    m_set.lookSensitivity = m_camera.GetLookSensitivity();
+    m_set.lookSensitivity = m_scene.camera.GetLookSensitivity();
 }
 
 // ... and back after a load.
@@ -90,7 +90,7 @@ void Application::SettingsScatter()
         m_live.sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(std::clamp(m_set.previewQuality, 0, 3)));
         m_live.sparse.Invalidate();
     }
-    m_camera.SetLookSensitivity(m_set.lookSensitivity);
+    m_scene.camera.SetLookSensitivity(m_set.lookSensitivity);
 }
 
 nlohmann::json Application::SettingsJson()

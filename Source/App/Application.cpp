@@ -170,13 +170,13 @@ void Application::Init()
     if (const char* skyEnv = EnvString("BHR_SKY"))
         TracedBody().skyProcedural = (std::strcmp(skyEnv, "texture") != 0);
 
-    m_camera.SetDistance(50.0);
-    m_camera.SetElevation(0.3);
+    m_scene.camera.SetDistance(50.0);
+    m_scene.camera.SetElevation(0.3);
     // Headless stress/A-B overrides: BHR_DIST=<camera distance in M>, BHR_SSAA=<max samples>.
     {
         auto& bp = TracedBody();
         double dist = 0.0;
-        if (EnvNumber("BHR_DIST", dist, 0.01, 1e12)) m_camera.SetDistance(dist);
+        if (EnvNumber("BHR_DIST", dist, 0.01, 1e12)) m_scene.camera.SetDistance(dist);
         EnvNumber("BHR_SSAA", bp.ssaaSamples, 1, 256);
         EnvNumber("BHR_DISKVIEW", bp.diskDebug, 0, 2);
         EnvNumber("BHR_MAXSTEPS", bp.maxSteps, 1, 1 << 20);
@@ -661,7 +661,7 @@ bool Application::DrawPostSettingsControls()
                                       &m_post.frameIn, s.driverMapping);
     }
     // The cos^4 falloff follows this camera's lens.
-    const float fovDeg = static_cast<float>(m_camera.GetFovY() * 180.0 / PI);
+    const float fovDeg = static_cast<float>(m_scene.camera.GetFovY() * 180.0 / PI);
     if (s.vignette > 0.0f && std::fabs(s.vignetteFovYDeg - fovDeg) > 1e-3f)
     {
         s.vignetteFovYDeg = fovDeg;
@@ -721,7 +721,7 @@ void Application::SetTracerUnloaded(bool unloaded)
 void Application::UpdateFarPoint(double fovY, uint32_t heightPx)
 {
     const BlackHoleParams& bp = TracedBody();
-    const DVec3  rel    = m_camera.GetWorldPosition() - bp.center;      // hole -> camera
+    const DVec3  rel    = m_scene.camera.GetWorldPosition() - bp.center;      // hole -> camera
     const double d      = glm::length(rel);
     const double reach  = FarFeatureRadius(bp) + 4.0 * bp.mass;
     const double sigma  = 0.5 * fovY / std::max(heightPx, 1u);         // half a pixel
@@ -764,7 +764,7 @@ void Application::UpdateFarPoint(double fovY, uint32_t heightPx)
         const DVec3      eye    = bp.center + dir * dProbe;
         const double     fov    = 2.0 * std::atan(1.4 * reach / dProbe);
         const CameraData cam    = LookAtCameraData(eye, bp.center, fov, 1.0,
-                                                   m_camera.GetNearPlane(), std::max(2.0 * dProbe, 1.0),
+                                                   m_scene.camera.GetNearPlane(), std::max(2.0 * dProbe, 1.0),
                                                    Vec2(static_cast<float>(kProbe), static_cast<float>(kProbe)));
         const std::vector<uint16_t> px = m_renderer.RenderAndReadbackRGBA16F(
             m_farProbeHdr.GetImage(), kProbe, kProbe, [&](VkCommandBuffer cmd) {
@@ -851,9 +851,9 @@ std::string Application::BuildScreenshotMetadata() const
 nlohmann::json Application::MetadataJson() const
 {
     const auto& p   = TracedBody();
-    const DVec3 pos = m_camera.GetWorldPosition();
-    const DVec3 fwd = m_camera.GetForward();
-    const DQuat q   = m_camera.GetOrientation();
+    const DVec3 pos = m_scene.camera.GetWorldPosition();
+    const DVec3 fwd = m_scene.camera.GetForward();
+    const DQuat q   = m_scene.camera.GetOrientation();
 
     nlohmann::json j = {
         {"renderer",   "BlackHole Renderer"},
@@ -891,14 +891,14 @@ nlohmann::json Application::MetadataJson() const
         // World-space camera basis (view-matrix rows) + vertical FOV: enough for a post step to
         // project a world direction d to the screen: x_ndc = (d.right / d.forward) / (tan(fovY/2) * aspect),
         // y_ndc = (d.up / d.forward) / tan(fovY/2), aspect = width / height of the image.
-        const DMat4 invV = glm::inverse(m_camera.GetViewMatrix());
+        const DMat4 invV = glm::inverse(m_scene.camera.GetViewMatrix());
         const DVec3 right = DVec3(invV[0]), up = DVec3(invV[1]), viewFwd = -DVec3(invV[2]);
         auto& c = j["camera"];
         c["basisForward"] = {viewFwd.x, viewFwd.y, viewFwd.z};
         c["basisRight"]   = {right.x, right.y, right.z};
         c["basisUp"]      = {up.x, up.y, up.z};
-        c["fovY"]         = m_camera.GetFovY();   // radians, vertical
-        c["fovYDeg"]      = m_camera.GetFovY() * 180.0 / PI;
+        c["fovY"]         = m_scene.camera.GetFovY();   // radians, vertical
+        c["fovYDeg"]      = m_scene.camera.GetFovY() * 180.0 / PI;
     }
     if (const TimelineTelemetry* tm = CurrentTelemetry())
     {
@@ -1085,9 +1085,9 @@ void Application::MainLoop()
         auto extent = m_renderer.GetRenderExtent();
         double aspect = static_cast<double>(extent.width) / static_cast<double>(extent.height);
 
-        m_camera.SetTime(m_timer.ElapsedTime());
-        m_camera.SetResolution(Vec2(static_cast<float>(extent.width), static_cast<float>(extent.height)));
-        CameraData camData = m_camera.GetCameraData(aspect);
+        m_scene.camera.SetTime(m_timer.ElapsedTime());
+        m_scene.camera.SetResolution(Vec2(static_cast<float>(extent.width), static_cast<float>(extent.height)));
+        CameraData camData = m_scene.camera.GetCameraData(aspect);
 
         bool cameraMoved = CameraMoved(m_camMotion, camData.viewProj);
         if (cameraMoved)
@@ -1098,8 +1098,8 @@ void Application::MainLoop()
 
         UpdateUniverseNav();
         m_far = UpdateFarTier(m_far, TracedBody(),
-                              {.camPos = m_camera.GetWorldPosition(), .forward = m_camera.GetForward(),
-                               .fovY = m_camera.GetFovY(), .heightPx = extent.height, .aspect = aspect,
+                              {.camPos = m_scene.camera.GetWorldPosition(), .forward = m_scene.camera.GetForward(),
+                               .fovY = m_scene.camera.GetFovY(), .heightPx = extent.height, .aspect = aspect,
                                .tolerancePx = m_mode.farPixels});
         RenderMode effective = EffectiveMode(m_mode, ModeIn());
 
@@ -1167,12 +1167,12 @@ void Application::MainLoop()
                 // Far tier: the hole is unresolved but still lenses the stars beside it.
                 // The explicit "sky only" render mode stays a plain flat-space sky.
                 const BlackHoleParams& bp = TracedBody();
-                const DVec3 rel = bp.center - m_camera.GetWorldPosition();
+                const DVec3 rel = bp.center - m_scene.camera.GetWorldPosition();
                 const bool  lens = m_mode.renderMode == RenderMode::Progressive;
                 m_renderer.SetSkyLens(static_cast<float>(rel.x), static_cast<float>(rel.y), static_cast<float>(rel.z),
                                       lens ? static_cast<float>(bp.mass) : 0.0f);
                 if (lens)
-                    UpdateFarPoint(m_camera.GetFovY(), m_renderer.GetRenderExtent().height);
+                    UpdateFarPoint(m_scene.camera.GetFovY(), m_renderer.GetRenderExtent().height);
                 else
                     m_renderer.SetSkyPoint(0.0f, 0.0f, 0.0f, 0.0f);
                 // UpdateFarPoint (above) re-measures the lensed point only when its inputs moved,
@@ -1188,7 +1188,7 @@ void Application::MainLoop()
             {
                 m_live.sparse.SetPreviewSteps(static_cast<uint32_t>(std::clamp(m_live.previewSteps, 16, 4096)));
                 m_live.sparse.SetWeakFieldImpact(-1.0f);   // closed-form far field, quarter-pixel accurate
-                m_live.sparse.SetFarCamera(glm::length(m_camera.GetWorldPosition() - TracedBody().center)
+                m_live.sparse.SetFarCamera(glm::length(m_scene.camera.GetWorldPosition() - TracedBody().center)
                                       > static_cast<double>(SparseRenderer::kFloat32MaxRadius));
                 // The preview refines to one ray per pixel and then repeats itself: nothing
                 // accumulates over time. Once two full-density frames are on screen and
@@ -1364,7 +1364,7 @@ void Application::ProcessInput()
         if (tapped(Key(Action::Flight)) && m_shell.ui == UiState::Fly && !RenderLocked())
             SetFlightMode(!m_flight.on);
         if (tapped(Key(Action::Level)) && m_shell.ui == UiState::Fly && !RenderLocked()
-            && m_camera.GetMode() == CameraMode::FreeFly)
+            && m_scene.camera.GetMode() == CameraMode::FreeFly)
             LevelShip();
         if (tapped(Key(Action::Stabilize)) && m_flight.on)
         {
@@ -1413,7 +1413,7 @@ void Application::ProcessInput()
         return;
     }
 
-    const bool freefly = (m_camera.GetMode() == CameraMode::FreeFly);
+    const bool freefly = (m_scene.camera.GetMode() == CameraMode::FreeFly);
     const bool menu    = (m_shell.ui == UiState::Menu);
     const shell::CameraInput allow = shell::CameraInputFor(ShellState(), freefly, RenderLocked());
 
@@ -1481,17 +1481,17 @@ void Application::ProcessInput()
             bool lmb = glfwGetMouseButton(win, GLFW_MOUSE_BUTTON_LEFT)  == GLFW_PRESS;
             bool rmb = glfwGetMouseButton(win, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
             if (lmb)
-                m_camera.Rotate(-dx * 0.005, -dy * 0.005);
+                m_scene.camera.Rotate(-dx * 0.005, -dy * 0.005);
             if (rmb)
             {
-                double panScale = m_camera.GetDistance() * 0.002;
-                m_camera.Pan(-dx * panScale, dy * panScale);
+                double panScale = m_scene.camera.GetDistance() * 0.002;
+                m_scene.camera.Pan(-dx * panScale, dy * panScale);
             }
             if (scroll != 0.0)
-                m_camera.Zoom(-scroll * m_camera.GetDistance() * 0.1);  // exp-ish
+                m_scene.camera.Zoom(-scroll * m_scene.camera.GetDistance() * 0.1);  // exp-ish
         }
         if (!uiKeys && tapped(Key(Action::FreeFly)))
-            m_camera.SwitchToFreeFly();
+            m_scene.camera.SwitchToFreeFly();
     }
     else
     {
@@ -1522,20 +1522,20 @@ void Application::ProcessInput()
         else
         {
             Vec2 mouseDelta(static_cast<float>(dx), static_cast<float>(dy));
-            m_camera.Update(m_timer.DeltaTime(), keys, mouseDelta);
+            m_scene.camera.Update(m_timer.DeltaTime(), keys, mouseDelta);
             // Roll about the view axis (kept by mouse look).
             if (rollDir != 0.0)
-                m_camera.RotateLocal(0.0, 0.0, rollDir * glm::radians(static_cast<double>(m_input.rollRate)) * dt);
+                m_scene.camera.RotateLocal(0.0, 0.0, rollDir * glm::radians(static_cast<double>(m_input.rollRate)) * dt);
         }
 
         // Wheel adjusts fly speed.
         if (scroll != 0.0 && !m_flight.on)
         {
-            double s = m_camera.GetMoveSpeed() * std::pow(1.1, scroll);
-            m_camera.SetMoveSpeed(std::clamp(s, 0.05, 1000.0));
+            double s = m_scene.camera.GetMoveSpeed() * std::pow(1.1, scroll);
+            m_scene.camera.SetMoveSpeed(std::clamp(s, 0.05, 1000.0));
         }
         if (!uiKeys && tapped(Key(Action::Orbit)))
-            m_camera.SwitchToOrbit();
+            m_scene.camera.SwitchToOrbit();
     }
 }
 
@@ -1549,27 +1549,27 @@ void Application::SetFlightMode(bool on)
     if (on == m_flight.on)
         return;
     m_flight.SetEnabled(on);
-    if (on && m_camera.GetMode() != CameraMode::FreeFly)
-        m_camera.SwitchToFreeFly();
+    if (on && m_scene.camera.GetMode() != CameraMode::FreeFly)
+        m_scene.camera.SwitchToFreeFly();
     if (on)
         m_hud.showCorner = m_hud.showCockpit = true;   // the flight instruments come with flight mode
     ShowToast(on ? "Flight mode on: keys and mouse are thrusters" : "Flight mode off", 3.0);
 }
 
-double Application::FlightSpeed() const { return m_flight.Speed(m_camera, TracedBody()); }
+double Application::FlightSpeed() const { return m_flight.Speed(m_scene.camera, TracedBody()); }
 
 void Application::HudAttitude(double& pitchDeg, double& rollRad, double& headingDeg) const
 {
     DVec3 hf, hr, hu;
     if (VrHeadBasis(hf, hr, hu))       // the headset: the horizon and heading are where the head looks
     {
-        m_flight.Attitude(hf, hu, m_camera.GetWorldPosition() - TracedBody().center, pitchDeg, rollRad, headingDeg);
+        m_flight.Attitude(hf, hu, m_scene.camera.GetWorldPosition() - TracedBody().center, pitchDeg, rollRad, headingDeg);
         return;
     }
-    m_flight.Attitude(m_camera, TracedBody(), pitchDeg, rollRad, headingDeg);
+    m_flight.Attitude(m_scene.camera, TracedBody(), pitchDeg, rollRad, headingDeg);
 }
 
-void Application::LevelShip() { m_flight.Level(m_camera, TracedBody()); }
+void Application::LevelShip() { m_flight.Level(m_scene.camera, TracedBody()); }
 
 // The live view's frame limit. Vsync paces a 60 Hz monitor, but a 144 Hz one would run the far
 // sky pass (about 15 ms of GPU a frame at 1080p) flat out, pegging the GPU. Not for jobs (they
@@ -1603,12 +1603,12 @@ void Application::SyncNav()
     const double mpu = units::MetresPerM(bp.bhLog10SolarMass) / std::max(bp.mass, 1e-30);
     if (m_navScale != mpu)
     {
-        m_nav.Configure(mpu);
+        m_scene.nav.Configure(mpu);
         m_navScale = mpu;
     }
     // The tiered position is the truth while the app moves the camera through it (flight).
     // Anything else (mouse look-around, the timeline, a teleport) just sets the camera: follow it.
-    m_nav.Follow(m_camera.GetWorldPosition() - bp.center);
+    m_scene.nav.Follow(m_scene.camera.GetWorldPosition() - bp.center);
 }
 
 void Application::FlyToStar(const universe::NearStarInfo& star)
@@ -1618,9 +1618,9 @@ void Application::FlyToStar(const universe::NearStarInfo& star)
     const DVec3 dir = star.rel / std::max(star.distPc, 1e-30);
     const double travelPc = std::max(star.distPc - standoffPc, 0.0);
     const BlackHoleParams& bp = TracedBody();
-    const DVec3 pos = bp.center + m_nav.HoleRelative() + dir * (travelPc * m_nav.UnitsPerPc());
+    const DVec3 pos = bp.center + m_scene.nav.HoleRelative() + dir * (travelPc * m_scene.nav.UnitsPerPc());
     m_flight.Stop();
-    m_camera.SetLook(pos, std::atan2(dir.y, dir.x), std::asin(std::clamp(dir.z, -1.0, 1.0)), 0.0);
+    m_scene.camera.SetLook(pos, std::atan2(dir.y, dir.x), std::asin(std::clamp(dir.z, -1.0, 1.0)), 0.0);
     ShowToast(("Flying to " + universe::StarDesignation(star.id)).c_str(), 3.0);
 }
 
@@ -1628,7 +1628,7 @@ void Application::DrawNearestStars()
 {
     if (!ImGui::TreeNode("Nearest stars"))
         return;
-    const auto stars = m_nearStars.Nearest(m_nav.GalaxyModelPositionPc(), m_nav.GalaxyToTierMatrix(), 8);
+    const auto stars = m_nearStars.Nearest(m_scene.nav.GalaxyModelPositionPc(), m_scene.nav.GalaxyToTierMatrix(), 8);
     if (stars.empty())
         ImGui::TextDisabled("No generated stars here (outside the galaxy, or the starfield is off).");
     for (size_t i = 0; i < stars.size(); ++i)
@@ -1655,7 +1655,7 @@ void Application::UpdateUniverseNav()
 {
     SyncNav();
     BlackHoleParams& bp = TracedBody();
-    bp.starfieldObserverPc = m_nav.HoleRelative() / m_nav.UnitsPerPc();
+    bp.starfieldObserverPc = m_scene.nav.HoleRelative() / m_scene.nav.UnitsPerPc();
 
     // The generated stars around the camera replace the starfield's own inside their radius.
     bp.starfieldNearAddress = 0;
@@ -1665,8 +1665,8 @@ void Application::UpdateUniverseNav()
     {
         double radius = 0.0;
         static const universe::Galaxy mw = universe::MilkyWay();   // constant: built once
-        const uint64_t addr = m_nearStars.Update(mw, m_nav.GalaxyModelPositionPc(),
-                                                 m_nav.GalaxyToTierMatrix(), radius);
+        const uint64_t addr = m_nearStars.Update(mw, m_scene.nav.GalaxyModelPositionPc(),
+                                                 m_scene.nav.GalaxyToTierMatrix(), radius);
         static const bool nearDebug = EnvFlag("BHR_NEAR_DEBUG");
         if (nearDebug)
         {
@@ -1674,7 +1674,7 @@ void Application::UpdateUniverseNav()
             if (!once && m_nearStars.LastCount() > 0)
             {
                 once = true;
-                const DVec3 cm = m_nav.GalaxyModelPositionPc();
+                const DVec3 cm = m_scene.nav.GalaxyModelPositionPc();
                 LOG_INFO("near stars: camera model pc ({:.9g} {:.9g} {:.9g}), {} stars within {} pc, nearest {:.4g} pc",
                          cm.x, cm.y, cm.z, m_nearStars.LastCount(), radius, m_nearStars.NearestPc());
             }
@@ -1692,13 +1692,13 @@ void Application::UpdateFlight(double dt, const bool* keys, double mouseDx, doub
                                const DVec3* analogDir)
 {
     SyncNav();
-    if (m_flight.Update(m_camera, TracedBody(), dt, keys, mouseDx, mouseDy, rollDir, brake, analogDir))
+    if (m_flight.Update(m_scene.camera, TracedBody(), dt, keys, mouseDx, mouseDy, rollDir, brake, analogDir))
         ShowToast("The ship reached the horizon. Gravity on the ship is now off.", 6.0);
     if (m_flight.lastReset)                     // FlightModel logs it
         ShowToast("The ship's state became non-finite and was reset", 6.0);
     // Apply the displacement to the exact tiered position, and let the camera follow it.
-    m_nav.Move(m_flight.lastMove);
-    m_camera.SetPosition(TracedBody().center + m_nav.HoleRelative());
+    m_scene.nav.Move(m_flight.lastMove);
+    m_scene.camera.SetPosition(TracedBody().center + m_scene.nav.HoleRelative());
 }
 
 void Application::DrawUI()
@@ -2066,20 +2066,20 @@ void Application::DrawUI()
                 {
                     char sp[96];   // a 48-char number plus " c (gamma ...)" or a unit
                     const units::Value vs = HudSpeed(FlightSpeed());
-                    const double eps = m_flight.SpeedDeficit(m_camera, TracedBody());
+                    const double eps = m_flight.SpeedDeficit(m_scene.camera, TracedBody());
                     if (std::strcmp(vs.unit, "c") == 0 && eps < 0.1)
                     {
                         char num[48];
                         units::FormatFractionOfC(num, sizeof(num), 1.0 - eps, eps);
-                        std::snprintf(sp, sizeof(sp), "%s c (gamma %.4g)", num, m_flight.Gamma(m_camera, TracedBody()));
+                        std::snprintf(sp, sizeof(sp), "%s c (gamma %.4g)", num, m_flight.Gamma(m_scene.camera, TracedBody()));
                     }
                     else
                         units::FormatWithUnit(sp, sizeof(sp), vs);
                     ui::Readout("speed %s   ship time %.1f M", sp, m_flight.tau);
                     {
                         static const char* const tiers[] = {"universe", "galaxy", "star system", "body"};
-                        const DVec3 gp = m_nav.GalaxyPositionPc();
-                        ui::Readout("%s tier   %.1f pc from the galactic centre", tiers[static_cast<int>(m_nav.CurrentTier())],
+                        const DVec3 gp = m_scene.nav.GalaxyPositionPc();
+                        ui::Readout("%s tier   %.1f pc from the galactic centre", tiers[static_cast<int>(m_scene.nav.CurrentTier())],
                                     glm::length(gp));
                     }
                     DrawNearestStars();
@@ -2112,7 +2112,7 @@ void Application::DrawUI()
         // ── Camera tab ────────────────────────────────────────────────────
         if (BeginPanelGroup("Camera"))
         {
-            bool isOrbit = m_camera.GetMode() == CameraMode::Orbit;
+            bool isOrbit = m_scene.camera.GetMode() == CameraMode::Orbit;
             ui::Readout("Mode: %s", isOrbit ? "Orbit" : "Free-fly");
             ui::Readout("[%s] Free-fly  [%s] Orbit", ImGui::GetKeyName(Key(Action::FreeFly)), ImGui::GetKeyName(Key(Action::Orbit)));
             if (isOrbit)
@@ -2126,7 +2126,7 @@ void Application::DrawUI()
 
             // ---- Detailed pose readout ----
             const BlackHoleParams& bp = TracedBody();
-            const DVec3  pos   = m_camera.GetWorldPosition();
+            const DVec3  pos   = m_scene.camera.GetWorldPosition();
             const DVec3  rel   = pos - bp.center;                 // hole-relative (KS Cartesian, spin along +Z)
             const double M     = bp.mass, a = bp.spin;
             const double A     = glm::dot(rel, rel) - a * a;
@@ -2134,10 +2134,10 @@ void Application::DrawUI()
             const double rH    = bp.OuterHorizon();
             const double cosT  = r > 0.0 ? std::clamp(rel.z / r, -1.0, 1.0) : 0.0;
             const double rErgo = M + std::sqrt(std::max(M * M - a * a * cosT * cosT, 0.0));
-            const DMat4  invV  = glm::inverse(m_camera.GetViewMatrix());
+            const DMat4  invV  = glm::inverse(m_scene.camera.GetViewMatrix());
             const DVec3  right = DVec3(invV[0]), up = DVec3(invV[1]), fwd = -DVec3(invV[2]);
             const DQuat  q     = glm::quat_cast(glm::dmat3(invV));
-            const double yaw = m_camera.GetYaw(), pitch = m_camera.GetPitch(), roll = m_camera.GetRoll();
+            const double yaw = m_scene.camera.GetYaw(), pitch = m_scene.camera.GetPitch(), roll = m_scene.camera.GetRoll();
             const double deg = 180.0 / PI;
 
             ImGui::SeparatorText("Position");
@@ -2162,13 +2162,13 @@ void Application::DrawUI()
                 const double toHole = rl > 0.0 ? glm::dot(fwd, -rel / rl) : 0.0;
                 ui::Readout("Angle to hole centre %.3f deg", std::acos(std::clamp(toHole, -1.0, 1.0)) * deg);
             }
-            ui::Readout("FOV (vertical) %.3f deg", m_camera.GetFovY() * deg);
+            ui::Readout("FOV (vertical) %.3f deg", m_scene.camera.GetFovY() * deg);
             if (isOrbit)
             {
-                const DVec3 t = m_camera.GetTarget();
+                const DVec3 t = m_scene.camera.GetTarget();
                 ui::Readout("Orbit target (%.6f, %.6f, %.6f)", t.x, t.y, t.z);
-                ui::Readout("Orbit distance %.6f  az %+.4f  el %+.4f deg", m_camera.GetDistance(),
-                            m_camera.GetAzimuth() * deg, m_camera.GetElevation() * deg);
+                ui::Readout("Orbit distance %.6f  az %+.4f  el %+.4f deg", m_scene.camera.GetDistance(),
+                            m_scene.camera.GetAzimuth() * deg, m_scene.camera.GetElevation() * deg);
             }
             ui::Readout("Observer hover %.2f", bp.cameraHover);
 
@@ -2235,7 +2235,7 @@ void Application::DrawUI()
                 std::snprintf(buf, sizeof(buf),
                               "{\"pos\": [%.17g, %.17g, %.17g], \"yaw\": %.17g, \"pitch\": %.17g, "
                               "\"roll\": %.17g, \"fovY\": %.17g}",
-                              pos.x, pos.y, pos.z, yaw, pitch, roll, m_camera.GetFovY());
+                              pos.x, pos.y, pos.z, yaw, pitch, roll, m_scene.camera.GetFovY());
                 ImGui::SetClipboardText(buf);
             }
             if (ImGui::IsItemHovered())
@@ -2772,9 +2772,9 @@ void Application::RenderJobFrameMinimized()
     }
 
     const VkExtent2D ext = m_tile.GetExtent();
-    m_camera.SetTime(m_timer.ElapsedTime());
-    m_camera.SetResolution(Vec2(static_cast<float>(ext.width), static_cast<float>(ext.height)));
-    const CameraData camData = m_camera.GetCameraData(static_cast<double>(ext.width) / static_cast<double>(ext.height));
+    m_scene.camera.SetTime(m_timer.ElapsedTime());
+    m_scene.camera.SetResolution(Vec2(static_cast<float>(ext.width), static_cast<float>(ext.height)));
+    const CameraData camData = m_scene.camera.GetCameraData(static_cast<double>(ext.width) / static_cast<double>(ext.height));
 
     if (CameraMoved(m_camMotion, camData.viewProj))
         m_tile.Restart();
@@ -2910,11 +2910,11 @@ TimelineKey Application::CaptureKey(double t) const
 {
     TimelineKey k;
     k.t      = t;
-    k.pos    = m_camera.GetWorldPosition();
-    k.yaw    = m_camera.GetYaw();
-    k.pitch  = m_camera.GetPitch();
-    k.roll   = m_camera.GetRoll();
-    k.fovY   = m_camera.GetFovY();
+    k.pos    = m_scene.camera.GetWorldPosition();
+    k.yaw    = m_scene.camera.GetYaw();
+    k.pitch  = m_scene.camera.GetPitch();
+    k.roll   = m_scene.camera.GetRoll();
+    k.fovY   = m_scene.camera.GetFovY();
     k.params = TracedBody();
     return k;
 }
@@ -2923,19 +2923,19 @@ void Application::ApplyTimelineSample(double t)
 {
     if (m_timeline.Empty())
         return;
-    ApplySample(m_player, m_timeline, t, m_camera, TracedBody());
+    ApplySample(m_player, m_timeline, t, m_scene.camera, TracedBody());
     SyncCameraVelocity();
 }
 
 const TimelineTelemetry* Application::CurrentTelemetry() const
 {
-    return SampleTelemetryAt(m_player, m_timeline, m_camera.GetWorldPosition());
+    return SampleTelemetryAt(m_player, m_timeline, m_scene.camera.GetWorldPosition());
 }
 
 void Application::SyncCameraVelocity()
 {
     // Flight mode shows the ship's own view: hold the velocity blend at 1 while it is on.
-    const bool flightView = m_flight.on && m_flight.shipView && m_camera.GetMode() == CameraMode::FreeFly;
+    const bool flightView = m_flight.on && m_flight.shipView && m_scene.camera.GetMode() == CameraMode::FreeFly;
     if (flightView && !m_flight.blendHeld)
     {
         m_flight.prevBlend = TracedBody().cameraVelocityBlend;
@@ -2947,7 +2947,7 @@ void Application::SyncCameraVelocity()
         m_flight.blendHeld = false;
     }
     if (flightView) TracedBody().cameraVelocityBlend = 1.0f;
-    if (m_flight.on && m_camera.GetMode() == CameraMode::FreeFly)
+    if (m_flight.on && m_scene.camera.GetMode() == CameraMode::FreeFly)
     {
         TracedBody().cameraVel = m_flight.u;     // the ship's own 4-velocity
         return;

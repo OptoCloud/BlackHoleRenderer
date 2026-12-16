@@ -35,6 +35,7 @@
 #include "State/LiveView.h"
 #include "State/ModeState.h"
 #include "State/PostState.h"
+#include "State/Scene.h"
 #include "State/TimelinePlayer.h"
 #include "State/WindowPacing.h"
 
@@ -231,7 +232,6 @@ private:
     // real second. With m_flight.gravity the ship is a unit-mass body on a timelike geodesic of
     // the hole (Physics/Particle.h) and thrust changes its momentum.
     FlightModel m_flight;           // settings + ship state (App/FlightModel.h)
-    UniverseNav m_nav;              // the camera's tiered, exact position (App/UniverseNav.h)
     double      m_navScale = 0.0;   // metres per world unit the nav was configured with
     void LimitFrameRate();
     bool        m_nearStarsOn = true;   // BHR_NO_NEAR_STARS=1 turns the generated near stars off
@@ -247,7 +247,7 @@ private:
     void StopShip();                // zero speed and spin
     void RestartShipAt(const DVec3& rel);   // a preset or scenario moved the camera: stop the ship, re-place the nav
     double FlightSpeed() const;     // speed seen by the local non-rotating observer, c
-    bool FlightActive() const { return m_flight.on && m_camera.GetMode() == CameraMode::FreeFly; }
+    bool FlightActive() const { return m_flight.on && m_scene.camera.GetMode() == CameraMode::FreeFly; }
     // Attitude shown by the HUD in the chosen reference (degrees, roll in radians).
     void HudAttitude(double& pitchDeg, double& rollRad, double& headingDeg) const;
     // The headset's view axes in the world (VR): the HUD is read relative to where the head looks.
@@ -390,7 +390,7 @@ private:
     TileRenderer      m_tile;
     ImGuiBackend      m_imgui;
     Timer             m_timer;
-    Camera            m_camera;
+    Scene             m_scene;       // camera, its tiered place, the objects around it (App/State/Scene.h)
 
     DesktopInput      m_input;       // mouse, wheel, cursor mode (App/State/DesktopInput.h)
 

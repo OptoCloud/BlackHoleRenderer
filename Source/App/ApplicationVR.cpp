@@ -149,8 +149,8 @@ void Application::InitVR()
 
     // The headset flies with thrusters like the desktop: flight mode on, the ship's own view.
     m_flight.SetEnabled(true);
-    if (m_camera.GetMode() != CameraMode::FreeFly)
-        m_camera.SwitchToFreeFly();
+    if (m_scene.camera.GetMode() != CameraMode::FreeFly)
+        m_scene.camera.SwitchToFreeFly();
 
     m_vrGov.statsClock = NowSeconds();
     LOG_INFO("VR initialized: '{}', {}x{} per eye, target {:.0f} fps (floor {:.0f} fps)",
@@ -262,7 +262,7 @@ void Application::UpdateVRControls()
 
     const double dt = std::min(static_cast<double>(m_timer.DeltaTime()), 0.1);
     // Directions come from where the head looks, levelled to the rig's up axis.
-    const DMat4 worldFromRig  = glm::inverse(m_camera.GetViewMatrix());
+    const DMat4 worldFromRig  = glm::inverse(m_scene.camera.GetViewMatrix());
     const DMat4 worldFromHead = worldFromRig * (m_vrs.recenterInv * m_vr.GetHeadPose());
     const DVec3 up    = glm::normalize(DVec3(worldFromRig[1]));
     DVec3 fwd   = -DVec3(worldFromHead[2]);
@@ -279,7 +279,7 @@ void Application::UpdateVRControls()
     keys[CameraKey_Sprint] = R.trigger > 0.5f;
     // Yaw: the stick adds turn rate (the flight model's spin; positive turns right). The turn
     // setting is the rate a held stick builds up to, reached in about a quarter of a second.
-    const double sens = std::max(m_camera.GetLookSensitivity(), 1e-9) * std::max(static_cast<double>(m_flight.mouse), 1e-9);
+    const double sens = std::max(m_scene.camera.GetLookSensitivity(), 1e-9) * std::max(static_cast<double>(m_flight.mouse), 1e-9);
     const double yawAccel = glm::radians(static_cast<double>(m_vrs.turnRate)) * 4.0;
     const double yawInput = tx * yawAccel * dt / sens;
     UpdateFlight(dt, keys, yawInput, 0.0, 0.0, L.trigger > 0.5f, &thrustDir);
@@ -328,7 +328,7 @@ bool Application::VrHeadBasis(DVec3& fwd, DVec3& right, DVec3& up) const
 {
     if (!m_vr.IsActive() || !m_vr.HasHeadPose())
         return false;
-    const DMat4 worldFromRig  = glm::inverse(m_camera.GetViewMatrix());
+    const DMat4 worldFromRig  = glm::inverse(m_scene.camera.GetViewMatrix());
     const DMat4 worldFromHead = worldFromRig * (m_vrs.recenterInv * m_vr.GetHeadPose());
     fwd   = glm::normalize(-DVec3(worldFromHead[2]));
     right = glm::normalize(DVec3(worldFromHead[0]));
@@ -420,7 +420,7 @@ CameraData Application::BuildVREyeCamera(int eye, VkExtent2D activeExtent) const
     DMat4 headFromEye = m_vr.GetEyeToHead(eye);
     headFromEye[3] = DVec4(DVec3(headFromEye[3]) * scale, 1.0);
 
-    const DMat4 worldFromRig = glm::inverse(m_camera.GetViewMatrix());
+    const DMat4 worldFromRig = glm::inverse(m_scene.camera.GetViewMatrix());
     const DMat4 worldFromEye = worldFromRig * rigFromHead * headFromEye;
     const DMat4 viewD        = glm::inverse(worldFromEye);
 
@@ -428,8 +428,8 @@ CameraData Application::BuildVREyeCamera(int eye, VkExtent2D activeExtent) const
     // only unproject NDC through invViewProj, so any valid projection works.
     double l, r, b, t;
     m_vr.GetEyeTangents(eye, l, r, b, t);
-    const double n = m_camera.GetNearPlane();
-    const double f = m_camera.GetFarPlane();
+    const double n = m_scene.camera.GetNearPlane();
+    const double f = m_scene.camera.GetFarPlane();
     const DMat4 projD     = glm::frustumRH_ZO(l * n, r * n, b * n, t * n, n, f);
     const DMat4 viewProjD = projD * viewD;
 

@@ -58,11 +58,11 @@ void Application::DrawCockpit()
     {
         DVec3 bf, br, bu;
         if (!vrHud)
-            m_camera.GetBasis(bf, br, bu);
+            m_scene.camera.GetBasis(bf, br, bu);
         else
             VrHeadBasis(bf, br, bu);
         const DVec3 vd = glm::normalize(m_flight.mom);
-        const float focal = d.y * 0.5f / static_cast<float>(std::tan(m_camera.GetFovY() * 0.5));
+        const float focal = d.y * 0.5f / static_cast<float>(std::tan(m_scene.camera.GetFovY() * 0.5));
         const ImU32 cMark = ui::DisplayU32(0.78f, 0.96f, 0.30f, 0.95f);
         const float th = std::max(1.5f, 1.5f * sc), rad = 9.0f * sc, pad = 34.0f * sc;
         auto mark = [&](const DVec3& v, bool pro) {
@@ -107,7 +107,7 @@ void Application::DrawCockpit()
     {
         const double pitch = attPitch, roll = attRoll;
         const float ppd = vrHud ? vrPxPerRad * static_cast<float>(PI / 180.0)
-                                : d.y / static_cast<float>(std::max(m_camera.GetFovY() * deg, 1.0));   // pixels per degree
+                                : d.y / static_cast<float>(std::max(m_scene.camera.GetFovY() * deg, 1.0));   // pixels per degree
         const float cr = std::cos(static_cast<float>(-roll)), sr = std::sin(static_cast<float>(-roll));
         const float reach = d.y * 0.38f;
         for (int k = -9; k <= 9; ++k)
@@ -134,7 +134,7 @@ void Application::DrawCockpit()
     // Vertical tapes.
     const TimelineTelemetry* tm = CurrentTelemetry();
     const bool haveC = m_flight.on || (tm && std::isfinite(tm->speedLocal));
-    const double speed = m_flight.on ? FlightSpeed() : haveC ? tm->speedLocal : m_camera.GetMoveSpeed();
+    const double speed = m_flight.on ? FlightSpeed() : haveC ? tm->speedLocal : m_scene.camera.GetMoveSpeed();
     // nines: a speed tape near c. The scale is N = -log10(1 - v) (one major tick per extra 9:
     // 0.9, 0.99, 0.999, ...), so it keeps climbing and never reaches 1; eps = 1 - v, accurate.
     auto tape = [&](float x, bool right, double value, const char* label, bool nines = false, double eps = 1.0) {
@@ -207,7 +207,7 @@ void Application::DrawCockpit()
         label(ls, sizeof(ls), haveC ? "SPEED" : "FLY", vs.unit);
         // Near c the c tape switches to the nines scale. eps = 1 - v from the flight model (exact
         // to the last nine) or from the timeline telemetry's speed.
-        const double eps = m_flight.on ? m_flight.SpeedDeficit(m_camera, bpU) : 1.0 - inC;
+        const double eps = m_flight.on ? m_flight.SpeedDeficit(m_scene.camera, bpU) : 1.0 - inC;
         const bool nines = haveC && std::strcmp(vs.unit, "c") == 0 && eps < 0.1;
         tape(o.x + d.x - inset, true, vs.v, ls, nines, eps);
     }

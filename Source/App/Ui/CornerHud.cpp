@@ -88,12 +88,12 @@ void Application::DrawCornerHud()
         float y = o.y + d.y - m - 3.0f * line - cap - 4.0f * sc;
         SpacedTextRight(h.dl, fonts.title, cap, ImVec2(xr, y), cDim, "ATTITUDE", cap * 0.22f);
         y += cap + 5.0f * sc;
-        std::snprintf(buf, sizeof(buf), "yaw %+7.1f  pitch %+6.1f", m_camera.GetYaw() * deg, m_camera.GetPitch() * deg);
+        std::snprintf(buf, sizeof(buf), "yaw %+7.1f  pitch %+6.1f", m_scene.camera.GetYaw() * deg, m_scene.camera.GetPitch() * deg);
         h.Text(fonts.mono, val, ImVec2(xr, y), cText, buf, 1); y += line;
-        std::snprintf(buf, sizeof(buf), "roll %+6.1f  fov %5.1f", m_camera.GetRoll() * deg, m_camera.GetFovY() * deg);
+        std::snprintf(buf, sizeof(buf), "roll %+6.1f  fov %5.1f", m_scene.camera.GetRoll() * deg, m_scene.camera.GetFovY() * deg);
         h.Text(fonts.mono, val, ImVec2(xr, y), cText, buf, 1); y += line;
         const bool bright = glfwGetTime() < m_hud.hintUntil;
-        const bool freefly = m_camera.GetMode() == CameraMode::FreeFly;
+        const bool freefly = m_scene.camera.GetMode() == CameraMode::FreeFly;
         char hint[256];
         auto kn = [this](Action act) { return ImGui::GetKeyName(Key(act)); };
         if (!bright)
