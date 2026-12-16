@@ -51,6 +51,14 @@ struct ModeInputs
 // idleRefineDelay seconds). Neither in VR nor in render mode.
 [[nodiscard]] RenderMode EffectiveMode(const ModeState& m, const ModeInputs& in);
 
+// Unloaded tier: the preview tracer's targets are freed when the frame draws the sky alone
+// because the body is past the unload distance (or out of view), not because the user chose
+// the sky-only mode.
+[[nodiscard]] constexpr bool WantTracerUnloaded(RenderMode effective, RenderMode requested, int farTier)
+{
+    return effective == RenderMode::SkyOnly && requested == RenderMode::Progressive && farTier >= 2;
+}
+
 // Quality of the full render: the quick-render quality for a quick render or idle refine of
 // the live view, the full-render quality for render mode and jobs.
 [[nodiscard]] FullQuality EffectiveQuality(const ModeState& m, bool jobActive);

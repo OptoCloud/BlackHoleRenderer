@@ -25,6 +25,7 @@ struct LiveView
     // the full-screen sky pass (about 15 ms at 1080p) is skipped until the camera, the parameters,
     // the mode or the target size change.
     bool           skyOnlyDrawn      = false;
+    bool           tracerUnloaded    = false;     // unloaded far tier: the per-pixel targets are 1x1 (freed)
 
     GpuPostChain   livePost;                      // desktop preview post FX (PostState settings, livePostEnabled)
     bool           livePostReady     = false;

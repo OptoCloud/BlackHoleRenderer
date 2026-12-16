@@ -14,6 +14,7 @@
 #include "PostProcessCore/PostEffects.h"
 #include "Timeline.h"
 #include "FarTier.h"
+#include "Frame/FarProbe.h"
 #include "FrameView.h"
 #include "UniverseNav.h"
 #include "NearStarStream.h"
@@ -123,23 +124,7 @@ private:
     void ReloadSkyMergedCube(const std::string& path);
 
     // ---- Distance tiers: when the hole stops mattering to the picture (App/FarTier.h) ----
-    // Sky-only tier: the unresolved disk (and star / object) as one point of light. Its
-    // flux is measured by tracing a small probe image of the hole region (32x32) and
-    // scaled by 1/d^2 between probes.
-    void UpdateFarPoint(double fovY, uint32_t heightPx);
-    SparseRenderer::InitInfo MakeSparseInfo(VkExtent2D extent, VkImage out, VkImageView outView);
-    TileRenderer::InitInfo   MakeTileInfo(VkExtent2D extent);   // the full renderer, drawing into the storage image
-    // Unloaded tier: the preview tracer's per-pixel targets are shrunk to 1x1 (freed).
-    void SetTracerUnloaded(bool unloaded);
-    bool   m_tracerUnloaded = false;
-    SparseRenderer m_farProbe;
-    Image  m_farProbeHdr;
-    bool   m_farProbeReady  = false;
-    DVec3  m_farFlux        {0.0};      // flux measured at m_farFluxDist (radiance x sr)
-    double m_farFluxDist    = 0.0;
-    DVec3  m_farFluxDir     {0.0};      // hole -> camera direction at the probe
-    GpuBlackHole m_farFluxBh{};         // the parameters it was measured with
-    double m_farFluxTime    = -1e9;
+    FarProbe     m_farProbe;            // the sky-only tier's point of light (App/Frame/FarProbe.h)
     FarTierState m_far;
     ModeInputs ModeIn() const;      // this frame's inputs to EffectiveMode (App/State/ModeState.h)
 
@@ -203,10 +188,6 @@ private:
     GpuPostContext PostContext();
     bool SaveShownView(const std::string& path, const std::string& metadata);   // what the GPU post chains are built with
     void InitLivePost();            // GPU post FX for the realtime preview
-    // App/Present.cpp: the frame's picture into the swapchain through the display pass, with
-    // the output dither (PreviewSettings::ditherStrength, BHR_DITHER); pictureChanged advances its seed.
-    void PresentView(RenderMode effective, bool pictureChanged);
-    [[nodiscard]] float DitherStrength() const;   // the setting, or BHR_DITHER when set
     // Fast screenshot (F12): what is on screen right now, written at once. No full render.
     void QuickScreenshot();
 
@@ -221,14 +202,10 @@ private:
     // real second. With m_flight.gravity the ship is a unit-mass body on a timelike geodesic of
     // the hole (Physics/Particle.h) and thrust changes its momentum.
     FlightModel m_flight;           // settings + ship state (App/FlightModel.h)
-    double      m_navScale = 0.0;   // metres per world unit the nav was configured with
-    void LimitFrameRate();
     bool        m_nearStarsOn = true;   // BHR_NO_NEAR_STARS=1 turns the generated near stars off
     NearStarStream m_nearStars;     // generated stars around the camera, for the starfield shaders
-    void SyncNav();                 // nav follows the camera when something else moved it
     void DrawBootFrame(const boot::Step& step);   // start-up shader-build progress
     void FlyToStar(const universe::NearStarInfo& star);   // stop beside a generated star, facing it
-    void UpdateUniverseNav();       // per frame: sync, and hand the starfield its observer
     void UpdateFlight(double dt, const bool* keys, double mouseDx, double mouseDy, double rollDir, bool brake,
                       const DVec3* analogDir = nullptr);
     void SetFlightMode(bool on);
@@ -316,21 +293,12 @@ private:
     void FinishJob(bool ok, const std::string& message);
     void JobPreFrame();
     void JobPostFrame();
-    void ThrottleGpu();
     void RenderJobFrameMinimized();
-    bool PrepareTrace(RenderMode effective);    // shared by the presented and the minimised frame
 
     // The desktop frame's steps, in the order Frame runs them (App/Frame.cpp).
     bool      Frame(bool poll, const ShotRequest& shot, FrameClock& clock);
     void      BeginFrameStep(bool poll, const ShotRequest& shot, FrameClock& clock);
     bool      MinimizedFrame();
-    void      ApplyRenderLock();
-    FrameView BuildView(const FrameClock& clock, bool headless);
-    void      ApplyModeChange(const FrameView& view);
-    bool      RecordView(const FrameView& view, const FrameClock& clock);
-    bool      RecordSkyOnly(const FrameView& view);
-    bool      RecordPreview(const FrameView& view, const FrameClock& clock);
-    bool      RecordFull(const FrameView& view, const FrameClock& clock, bool fullLive);
     void      DrawUiStep(bool jobOverlayOnly);
     void      EndFrameStep(const FrameView& view, const FrameClock& clock);
     std::string SequenceFramePath(int frame) const;

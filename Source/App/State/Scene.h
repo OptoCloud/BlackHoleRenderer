@@ -46,12 +46,18 @@ struct LevelView
 // "unloaded" (the out-of-view cull is not part of it). A hole has no disc radiance of its own.
 [[nodiscard]] universe::LevelInput HoleLevelInput(const BlackHoleParams& hole, const LevelView& view);
 
+struct Scene;
+// The nav follows the camera when something else moved it (mouse look-around, the timeline, a
+// teleport), around `body`, re-configured when the body's mass scale changed.
+void SyncNav(Scene& scene, const BlackHoleParams& body);
+
 struct Scene
 {
     Camera              camera;
     UniverseNav         nav;            // the camera's tiered, exact position (App/UniverseNav.h)
     universe::ActiveSet objects;        // the bounded set of objects around the camera
     uint64_t            worldSeed = kDefaultWorldSeed;
+    double              navScale  = 0.0;   // metres per world unit `nav` was configured with
 
     // Registers the home hole in `objects`, first (slot 0) and with an infinite rank so no insert
     // evicts it; an influence function passed to objects.Rank() must keep that.

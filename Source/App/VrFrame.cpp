@@ -3,6 +3,8 @@
 // the submit, the stats log and the eye capture.
 
 #include "Application.h"
+#include "Frame/FramePrepare.h"
+#include "Frame/FramePresent.h"
 #include "BlackHole/BlackHoleRenderer.h"
 #include "UI/ImGuiBackend.h"
 #include "VR/VRSystem.h"
@@ -80,7 +82,7 @@ bool Application::RenderVRFrame(long frameNo)
         m_flight.SetEnabled(true);
     UpdateVRControls();
     SyncCameraVelocity();
-    UpdateUniverseNav();                 // star parallax and the near stars follow the headset too
+    UpdateUniverseNav(m_scene, TracedBody(), m_nearStars, m_nearStarsOn);                 // star parallax and the near stars follow the headset too
 
     if (!m_renderer.BeginFrame())
     {
@@ -172,7 +174,7 @@ bool Application::RecordVrEyes(VkCommandBuffer cmd, VkExtent2D active)
         m_vrs.display[eye].Record(cmd, active,
                                   {.transform      = postOn ? DisplayTransform::Passthrough : DisplayTransform::ExposureReinhard,
                                    .exposureEV     = m_tile.GetExposureEV(),
-                                   .ditherStrength = DitherStrength(),
+                                   .ditherStrength = DitherStrength(m_live.set),
                                    .ditherSeed     = m_vrs.frameCounter * 2u + static_cast<uint32_t>(eye)},
                                   postOn ? 1 : 0);
 

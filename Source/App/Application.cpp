@@ -14,6 +14,9 @@
 #include "Utils/Env.h"
 #include "Renderer/VkHelpers.h"
 #include "AppUtil.h"
+#include "Frame/FarProbe.h"
+#include "Frame/FramePacing.h"
+#include "Frame/TracerDeps.h"
 
 #include <nlohmann/json.hpp>
 #include <glm/gtc/packing.hpp>
@@ -247,13 +250,14 @@ void Application::InitSparseRenderer()
     bool fp64 = !m_live.previewSinglePrecision;
     if (EnvFlag("BHR_PREVIEW_FP64", fp64))
         m_live.previewSinglePrecision = !fp64;
-    m_live.sparse.Init(MakeSparseInfo(m_renderer.GetRenderExtent(), m_renderer.GetStorageImage(),
-                                 m_renderer.GetStorageImageView()));
+    m_live.sparse.Init(MakeSparseInfo({m_renderer, *m_blackHole, *m_sky}, m_renderer.GetRenderExtent(),
+                                      m_renderer.GetStorageImage(), m_renderer.GetStorageImageView(),
+                                      m_live.previewSinglePrecision));
 }
 
 void Application::InitTileRenderer()
 {
-    m_tile.Init(MakeTileInfo(m_renderer.GetRenderExtent()));
+    m_tile.Init(MakeTileInfo({m_renderer, *m_blackHole, *m_sky}, m_renderer.GetRenderExtent(), TracedBody()));
 }
 
 void Application::HandleResize(bool sceneChanged)
@@ -264,11 +268,12 @@ void Application::HandleResize(bool sceneChanged)
     const bool sameSize = ext.width == tileExt.width && ext.height == tileExt.height;
 
     // A resize reloads the preview tracer at full size (the unloaded tier re-applies).
-    const SparseRenderer::InitInfo sinfo =
-        MakeSparseInfo(ext, m_renderer.GetStorageImage(), m_renderer.GetStorageImageView());
-    m_tracerUnloaded = false;
+    const TracerDeps deps{m_renderer, *m_blackHole, *m_sky};
+    const SparseRenderer::InitInfo sinfo = MakeSparseInfo(deps, ext, m_renderer.GetStorageImage(),
+                                                          m_renderer.GetStorageImageView(), m_live.previewSinglePrecision);
+    m_live.tracerUnloaded = false;
 
-    const TileRenderer::InitInfo tinfo = MakeTileInfo(ext);
+    const TileRenderer::InitInfo tinfo = MakeTileInfo(deps, ext, TracedBody());
 
     if (!sceneChanged && sameSize)
     {
@@ -394,164 +399,6 @@ void Application::ReloadSkyMergedCube(const std::string& pathIn)
                                                  m_renderer.GetGraphicsQueue(), m_renderer.GetQueueFamily(), path); },
                   path))
         PushRecent(m_skyUI.recentMerged, path);
-}
-
-SparseRenderer::InitInfo Application::MakeSparseInfo(VkExtent2D extent, VkImage out, VkImageView outView)
-{
-    SparseRenderer::InitInfo info{};
-    info.gpu                  = m_renderer.Gpu();
-    info.extent               = extent;
-    info.outputImage          = out;
-    info.outputImageView      = outView;
-    info.blackHoleRenderer    = m_blackHole.get();
-    info.skyRenderer          = m_sky.get();
-    info.singlePrecision      = m_live.previewSinglePrecision;
-    return info;
-}
-
-TileRenderer::InitInfo Application::MakeTileInfo(VkExtent2D extent)
-{
-    TileRenderer::InitInfo info{};
-    info.gpu                  = m_renderer.Gpu();
-    info.extent               = extent;
-    info.outputImage          = m_renderer.GetStorageImage();
-    info.outputImageView      = m_renderer.GetStorageImageView();
-    info.blackHoleRenderer    = m_blackHole.get();
-    info.params               = &TracedBody();
-    info.skyRenderer          = m_sky.get();
-    return info;
-}
-
-void Application::SetTracerUnloaded(bool unloaded)
-{
-    if (unloaded == m_tracerUnloaded)
-        return;
-    vkDeviceWaitIdle(m_renderer.GetDevice());
-    const VkExtent2D ext = unloaded ? VkExtent2D{1u, 1u} : m_renderer.GetRenderExtent();
-    m_live.sparse.Resize(MakeSparseInfo(ext, m_renderer.GetStorageImage(), m_renderer.GetStorageImageView()));
-    if (m_farProbeReady)
-    {
-        // The probe goes too; it is rebuilt on the next probe.
-        m_farProbe.Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
-        m_farProbeHdr.Destroy(m_renderer.GetAllocator(), m_renderer.GetDevice());
-        m_farProbeReady = false;
-    }
-    m_tracerUnloaded = unloaded;
-    LOG_INFO("Far tier: preview tracer {}", unloaded ? "unloaded (targets freed)" : "reloaded");
-}
-
-void Application::UpdateFarPoint(double fovY, uint32_t heightPx)
-{
-    const BlackHoleParams& bp = TracedBody();
-    const DVec3  rel    = m_scene.camera.GetWorldPosition() - bp.center;      // hole -> camera
-    const double d      = glm::length(rel);
-    const double reach  = FarFeatureRadius(bp) + 4.0 * bp.mass;
-    const double sigma  = 0.5 * fovY / std::max(heightPx, 1u);         // half a pixel
-    if (reach <= 4.0 * bp.mass || d <= 2.0 * reach)
-    {
-        m_renderer.SetSkyPoint(0.0f, 0.0f, 0.0f, 0.0f);
-        return;
-    }
-
-    // Re-measure when the parameters or the viewing angle changed (at most 4 times a
-    // second); in between only the distance changes, and the flux of an unresolved
-    // source simply falls as 1/d^2.
-    GpuBlackHole bh = ToGpu(bp);
-    bh.camVel = Vec4(0.0f);
-    const DVec3 dir     = rel / d;
-    const bool  changed = m_farFluxDist <= 0.0 || std::memcmp(&bh, &m_farFluxBh, sizeof(bh)) != 0 ||
-                          glm::dot(dir, m_farFluxDir) < std::cos(glm::radians(1.0));
-    const double now = glfwGetTime();
-    if (changed && now - m_farFluxTime >= 0.25)
-    {
-        constexpr uint32_t kProbe = 32;
-        VkDevice     device    = m_renderer.GetDevice();
-        VmaAllocator allocator = m_renderer.GetAllocator();
-        if (!m_farProbeReady)
-        {
-            m_farProbeHdr.Create(allocator, device, kProbe, kProbe, VK_FORMAT_R16G16B16A16_SFLOAT,
-                                 VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
-            m_farProbe.Init(MakeSparseInfo({kProbe, kProbe}, m_farProbeHdr.GetImage(), m_farProbeHdr.GetView()));
-            m_farProbe.SetFixedDensity(1.0f);
-            m_farProbeReady = true;
-        }
-        m_farProbe.SetWeakFieldImpact(-1.0f);
-        m_farProbe.SetPreviewSteps(static_cast<uint32_t>(std::clamp(m_live.set.previewSteps, 16, 4096)));
-
-        // Frame the hole region with a margin; the border pixels are sky. The probe
-        // looks from at most 10^4 M along the same line of sight: an unresolved source
-        // dims exactly as 1/d^2 beyond that, and the single-precision tracer cannot
-        // start a ray 10^7 M out (positions there resolve to a few M).
-        const double     dProbe = std::min(d, 1.0e4 * bp.mass);
-        const DVec3      eye    = bp.center + dir * dProbe;
-        const double     fov    = 2.0 * std::atan(1.4 * reach / dProbe);
-        const CameraData cam    = LookAtCameraData(eye, bp.center, fov, 1.0,
-                                                   m_scene.camera.GetNearPlane(), std::max(2.0 * dProbe, 1.0),
-                                                   Vec2(static_cast<float>(kProbe), static_cast<float>(kProbe)));
-        const std::vector<uint16_t> px = m_renderer.RenderAndReadbackRGBA16F(
-            m_farProbeHdr.GetImage(), kProbe, kProbe, [&](VkCommandBuffer cmd) {
-                // The probe sits 10^4 M out: the ship's 4-velocity (aberration, Doppler) belongs
-                // to the ship, not to this camera, and is cleared like in the change test above.
-                BlackHoleParams probeBp = bp;
-                probeBp.cameraVel = DVec4(0.0);
-                m_blackHole->Record(cmd, probeBp);
-                m_farProbe.Render(cmd, cam, /*cameraMoved=*/true);
-            });
-        if (px.size() == static_cast<size_t>(kProbe) * kProbe * 4)
-        {
-            auto at = [&](uint32_t x, uint32_t y, int c) {
-                return static_cast<double>(glm::unpackHalf1x16(px[(y * kProbe + x) * 4 + c]));
-            };
-            // Sky level: the median of the border ring, per channel.
-            DVec3 sky(0.0);
-            for (int c = 0; c < 3; ++c)
-            {
-                std::vector<double> ring;
-                for (uint32_t i = 0; i < kProbe; ++i)
-                {
-                    ring.push_back(at(i, 0, c));          ring.push_back(at(i, kProbe - 1, c));
-                    ring.push_back(at(0, i, c));          ring.push_back(at(kProbe - 1, i, c));
-                }
-                std::nth_element(ring.begin(), ring.begin() + ring.size() / 2, ring.end());
-                sky[c] = ring[ring.size() / 2];
-            }
-            // Flux = sum of the excess radiance times each pixel's solid angle.
-            const double pixAngle = 2.0 * std::tan(0.5 * fov) / kProbe;
-            DVec3 flux(0.0);
-            for (uint32_t y = 0; y < kProbe; ++y)
-                for (uint32_t x = 0; x < kProbe; ++x)
-                {
-                    // Off-axis pixels of a flat image plane subtend less: cos^3.
-                    const double tx = ((x + 0.5) / kProbe * 2.0 - 1.0) * std::tan(0.5 * fov);
-                    const double ty = ((y + 0.5) / kProbe * 2.0 - 1.0) * std::tan(0.5 * fov);
-                    const double c3 = std::pow(1.0 + tx * tx + ty * ty, -1.5);
-                    for (int c = 0; c < 3; ++c)
-                    {
-                        const double v = at(x, y, c);
-                        if (std::isfinite(v))
-                            flux[c] += std::max(v - sky[c], 0.0) * pixAngle * pixAngle * c3;
-                    }
-                }
-            static const bool farLog = EnvFlag("BHR_FAR_LOG");
-            if (farLog)
-                LOG_INFO("Far point: probe at {:.4g} M, flux ({:.4g}, {:.4g}, {:.4g}) rad*sr, sky ({:.3g}, {:.3g}, {:.3g})",
-                         dProbe / bp.mass, flux.x, flux.y, flux.z, sky.x, sky.y, sky.z);
-            m_farFlux     = flux;
-            m_farFluxDist = dProbe;
-            m_farFluxDir  = dir;
-            m_farFluxBh   = bh;
-        }
-        m_farFluxTime = now;
-    }
-
-    if (m_farFluxDist <= 0.0)
-    {
-        m_renderer.SetSkyPoint(0.0f, 0.0f, 0.0f, 0.0f);
-        return;
-    }
-    const double  k = (m_farFluxDist / d) * (m_farFluxDist / d);
-    m_renderer.SetSkyPoint(static_cast<float>(m_farFlux.x * k), static_cast<float>(m_farFlux.y * k),
-                           static_cast<float>(m_farFlux.z * k), static_cast<float>(sigma));
 }
 
 // What EffectiveMode needs from outside the mode state, this frame.
@@ -922,43 +769,6 @@ void Application::LevelShip() { m_flight.Level(m_scene.camera, TracedBody()); }
 // The live view's frame limit. Vsync paces a 60 Hz monitor, but a 144 Hz one would run the far
 // sky pass (about 15 ms of GPU a frame at 1080p) flat out, pegging the GPU. Not for jobs (they
 // have their own duty cycle) or VR (the compositor paces it).
-void Application::LimitFrameRate()
-{
-    if (m_pacing.fpsCap <= 0 || JobActive() || m_vr->IsActive())
-    {
-        m_pacing.lastFrameEnd = std::chrono::steady_clock::now();
-        return;
-    }
-    using clock = std::chrono::steady_clock;
-    const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(1.0 / m_pacing.fpsCap));
-    const auto target = m_pacing.lastFrameEnd + period;
-    auto now = clock::now();
-    if (now < target)
-    {
-        // Sleep most of the wait, then yield for the last millisecond (sleep granularity).
-        if (target - now > std::chrono::milliseconds(2))
-            std::this_thread::sleep_for(target - now - std::chrono::milliseconds(1));
-        while (clock::now() < target)
-            std::this_thread::yield();
-        now = target;
-    }
-    m_pacing.lastFrameEnd = now;     // not target + period: after a stall, do not run a burst to catch up
-}
-
-void Application::SyncNav()
-{
-    const BlackHoleParams& bp = TracedBody();
-    const double mpu = units::MetresPerM(bp.bhLog10SolarMass) / std::max(bp.mass, 1e-30);
-    if (m_navScale != mpu)
-    {
-        m_scene.nav.Configure(mpu);
-        m_navScale = mpu;
-    }
-    // The tiered position is the truth while the app moves the camera through it (flight).
-    // Anything else (mouse look-around, the timeline, a teleport) just sets the camera: follow it.
-    m_scene.nav.Follow(m_scene.camera.GetWorldPosition() - bp.center);
-}
-
 void Application::FlyToStar(const universe::NearStarInfo& star)
 {
     // Stop a safe way off: 200 stellar radii, at least 5 AU, along the line to the star.
@@ -972,47 +782,10 @@ void Application::FlyToStar(const universe::NearStarInfo& star)
     ShowToast(("Flying to " + universe::StarDesignation(star.id)).c_str(), 3.0);
 }
 
-void Application::UpdateUniverseNav()
-{
-    SyncNav();
-    BlackHoleParams& bp = TracedBody();
-    bp.starfieldObserverPc = m_scene.nav.HoleRelative() / m_scene.nav.UnitsPerPc();
-
-    // The generated stars around the camera replace the starfield's own inside their radius.
-    bp.starfieldNearAddress = 0;
-    bp.starfieldNearRadiusPc = 0.0f;
-    bp.starfieldNearBins = 0;
-    if (bp.skyProcedural && m_nearStars.Ready() && m_nearStarsOn)
-    {
-        double radius = 0.0;
-        static const universe::Galaxy mw = universe::MilkyWay();   // constant: built once
-        const uint64_t addr = m_nearStars.Update(mw, m_scene.nav.GalaxyModelPositionPc(),
-                                                 m_scene.nav.GalaxyToTierMatrix(), radius);
-        static const bool nearDebug = EnvFlag("BHR_NEAR_DEBUG");
-        if (nearDebug)
-        {
-            static bool once = false;       // one line per run, not one per frame
-            if (!once && m_nearStars.LastCount() > 0)
-            {
-                once = true;
-                const DVec3 cm = m_scene.nav.GalaxyModelPositionPc();
-                LOG_INFO("near stars: camera model pc ({:.9g} {:.9g} {:.9g}), {} stars within {} pc, nearest {:.4g} pc",
-                         cm.x, cm.y, cm.z, m_nearStars.LastCount(), radius, m_nearStars.NearestPc());
-            }
-        }
-        if (addr != 0 && radius > 0.0)
-        {
-            bp.starfieldNearAddress  = addr;
-            bp.starfieldNearRadiusPc = static_cast<float>(radius);
-            bp.starfieldNearBins     = universe::kNearStarBins;
-        }
-    }
-}
-
 void Application::UpdateFlight(double dt, const bool* keys, double mouseDx, double mouseDy, double rollDir, bool brake,
                                const DVec3* analogDir)
 {
-    SyncNav();
+    SyncNav(m_scene, TracedBody());
     if (m_flight.Update(m_scene.camera, TracedBody(), dt, keys, mouseDx, mouseDy, rollDir, brake, analogDir))
         ShowToast("The ship reached the horizon. Gravity on the ship is now off.", 6.0);
     if (m_flight.lastReset)                     // FlightModel logs it
@@ -1413,31 +1186,6 @@ void Application::JobPostFrame()
     m_jobs.job.armed = false;
 }
 
-void Application::ThrottleGpu()
-{
-    // Windows has no hard GPU share cap, so the job leaves the GPU idle
-    // for part of every frame: the loop period is stretched to gpuMs / duty.
-    if (!JobActive())
-        return;
-    const double d = std::clamp(m_jobs.dutyCycle, 0.05, 1.0);
-    if (d >= 0.999)
-        return;
-    // Token bucket on MEASURED GPU time: the job may not have kept the GPU busy
-    // for more than d of the wall time since it started. Measurements arrive a
-    // few frames late, so the frame just submitted is counted at the measured
-    // per-frame average (the scheduler's prediction is deliberately pessimistic,
-    // right for the watchdog, wrong for pacing). The average duty is exact; the
-    // lag only shifts when the idle time is taken.
-    const double measured = m_tile.GetTraceMsPerFrame();
-    const double inFlight = measured > 0.0 ? std::min(measured, std::max(m_tile.GetPredictedMsLastFrame(), 0.0))
-                                           : m_tile.GetPredictedMsLastFrame();
-    const double busyMs    = (m_tile.GetGpuMsTotal() - m_jobs.job.gpuMsBase) + std::max(inFlight, 0.0);
-    const double elapsedMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_jobs.job.start).count();
-    const double sleepMs   = std::min(busyMs / d - elapsedMs, 2000.0);
-    if (sleepMs > 0.5)
-        std::this_thread::sleep_for(std::chrono::microseconds(static_cast<int64_t>(sleepMs * 1000.0)));
-}
-
 // What every traced frame needs before the renderers run, whether it is presented
 // (MainLoop) or not (a job in a minimised window): notice parameter and quality changes
 // and restart the trace, set the sampling override and the GPU budget, upload the
@@ -1558,17 +1306,222 @@ void Application::Shutdown()
     m_imgui->Shutdown();
     m_tile.Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
     m_live.sparse.Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
-    if (m_farProbeReady)
-    {
-        m_farProbe.Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
-        m_farProbeHdr.Destroy(m_renderer.GetAllocator(), m_renderer.GetDevice());
-        m_farProbeReady = false;
-    }
+    ReleaseFarProbe(m_farProbe, m_renderer);
     m_nearStars.Shutdown();
     m_blackHole->Shutdown(m_renderer.GetAllocator());
     m_sky->Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
     m_renderer.Shutdown();
     LOG_INFO("Application shutdown");
+}
+
+// ---- Tracer init info and the far tier (App/Frame/TracerDeps.h, FarProbe.h) ----
+
+SparseRenderer::InitInfo MakeSparseInfo(const TracerDeps& d, VkExtent2D extent, VkImage out, VkImageView outView,
+                                        bool singlePrecision)
+{
+    SparseRenderer::InitInfo info{};
+    info.gpu                  = d.renderer.Gpu();
+    info.extent               = extent;
+    info.outputImage          = out;
+    info.outputImageView      = outView;
+    info.blackHoleRenderer    = &d.blackHole;
+    info.skyRenderer          = &d.sky;
+    info.singlePrecision      = singlePrecision;
+    return info;
+}
+
+TileRenderer::InitInfo MakeTileInfo(const TracerDeps& d, VkExtent2D extent, const BlackHoleParams& body)
+{
+    TileRenderer::InitInfo info{};
+    info.gpu                  = d.renderer.Gpu();
+    info.extent               = extent;
+    info.outputImage          = d.renderer.GetStorageImage();
+    info.outputImageView      = d.renderer.GetStorageImageView();
+    info.blackHoleRenderer    = &d.blackHole;
+    info.params               = &body;
+    info.skyRenderer          = &d.sky;
+    return info;
+}
+
+void ReleaseFarProbe(FarProbe& probe, Renderer& renderer)
+{
+    if (!probe.ready)
+        return;
+    probe.tracer.Shutdown(renderer.GetDevice(), renderer.GetAllocator());
+    probe.hdr.Destroy(renderer.GetAllocator(), renderer.GetDevice());
+    probe.ready = false;
+}
+
+void SetTracerUnloaded(const TracerDeps& deps, LiveView& live, FarProbe& probe, bool unloaded)
+{
+    if (unloaded == live.tracerUnloaded)
+        return;
+    Renderer& renderer = deps.renderer;
+    vkDeviceWaitIdle(renderer.GetDevice());
+    const VkExtent2D ext = unloaded ? VkExtent2D{1u, 1u} : renderer.GetRenderExtent();
+    live.sparse.Resize(MakeSparseInfo(deps, ext, renderer.GetStorageImage(), renderer.GetStorageImageView(),
+                                      live.previewSinglePrecision));
+    ReleaseFarProbe(probe, renderer);   // the probe goes too; it is rebuilt on the next probe
+    live.tracerUnloaded = unloaded;
+    LOG_INFO("Far tier: preview tracer {}", unloaded ? "unloaded (targets freed)" : "reloaded");
+}
+
+namespace {
+
+void UpdateFarPoint(const SkyLensCtx& c, const BlackHoleParams& bp, const Camera& camera, double fovY, uint32_t heightPx,
+                    double now)
+{
+    Renderer& renderer = c.deps.renderer;
+    FarProbe& p = c.probe;
+    const DVec3  rel    = camera.GetWorldPosition() - bp.center;      // hole -> camera
+    const double d      = glm::length(rel);
+    const double reach  = FarFeatureRadius(bp) + 4.0 * bp.mass;
+    const double sigma  = 0.5 * fovY / std::max(heightPx, 1u);         // half a pixel
+    if (reach <= 4.0 * bp.mass || d <= 2.0 * reach)
+    {
+        renderer.SetSkyPoint(0.0f, 0.0f, 0.0f, 0.0f);
+        return;
+    }
+
+    // Re-measure when the parameters or the viewing angle changed (at most 4 times a
+    // second); in between only the distance changes, and the flux of an unresolved
+    // source simply falls as 1/d^2.
+    GpuBlackHole bh = ToGpu(bp);
+    bh.camVel = Vec4(0.0f);
+    const DVec3 dir     = rel / d;
+    const bool  changed = p.fluxDist <= 0.0 || std::memcmp(&bh, &p.fluxBh, sizeof(bh)) != 0 ||
+                          glm::dot(dir, p.fluxDir) < std::cos(glm::radians(1.0));
+    if (changed && now - p.fluxTime >= 0.25)
+    {
+        constexpr uint32_t kProbe = 32;
+        VkDevice     device    = renderer.GetDevice();
+        VmaAllocator allocator = renderer.GetAllocator();
+        if (!p.ready)
+        {
+            p.hdr.Create(allocator, device, kProbe, kProbe, VK_FORMAT_R16G16B16A16_SFLOAT,
+                                 VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+            p.tracer.Init(MakeSparseInfo(c.deps, {kProbe, kProbe}, p.hdr.GetImage(), p.hdr.GetView(),
+                                         c.live.previewSinglePrecision));
+            p.tracer.SetFixedDensity(1.0f);
+            p.ready = true;
+        }
+        p.tracer.SetWeakFieldImpact(-1.0f);
+        p.tracer.SetPreviewSteps(static_cast<uint32_t>(std::clamp(c.live.set.previewSteps, 16, 4096)));
+
+        // Frame the hole region with a margin; the border pixels are sky. The probe
+        // looks from at most 10^4 M along the same line of sight: an unresolved source
+        // dims exactly as 1/d^2 beyond that, and the single-precision tracer cannot
+        // start a ray 10^7 M out (positions there resolve to a few M).
+        const double     dProbe = std::min(d, 1.0e4 * bp.mass);
+        const DVec3      eye    = bp.center + dir * dProbe;
+        const double     fov    = 2.0 * std::atan(1.4 * reach / dProbe);
+        const CameraData cam    = LookAtCameraData(eye, bp.center, fov, 1.0,
+                                                   camera.GetNearPlane(), std::max(2.0 * dProbe, 1.0),
+                                                   Vec2(static_cast<float>(kProbe), static_cast<float>(kProbe)));
+        const std::vector<uint16_t> px = renderer.RenderAndReadbackRGBA16F(
+            p.hdr.GetImage(), kProbe, kProbe, [&](VkCommandBuffer cmd) {
+                // The probe sits 10^4 M out: the ship's 4-velocity (aberration, Doppler) belongs
+                // to the ship, not to this camera, and is cleared like in the change test above.
+                BlackHoleParams probeBp = bp;
+                probeBp.cameraVel = DVec4(0.0);
+                c.deps.blackHole.Record(cmd, probeBp);
+                p.tracer.Render(cmd, cam, /*cameraMoved=*/true);
+            });
+        if (px.size() == static_cast<size_t>(kProbe) * kProbe * 4)
+        {
+            auto at = [&](uint32_t x, uint32_t y, int c) {
+                return static_cast<double>(glm::unpackHalf1x16(px[(y * kProbe + x) * 4 + c]));
+            };
+            // Sky level: the median of the border ring, per channel.
+            DVec3 sky(0.0);
+            for (int c = 0; c < 3; ++c)
+            {
+                std::vector<double> ring;
+                for (uint32_t i = 0; i < kProbe; ++i)
+                {
+                    ring.push_back(at(i, 0, c));          ring.push_back(at(i, kProbe - 1, c));
+                    ring.push_back(at(0, i, c));          ring.push_back(at(kProbe - 1, i, c));
+                }
+                std::nth_element(ring.begin(), ring.begin() + ring.size() / 2, ring.end());
+                sky[c] = ring[ring.size() / 2];
+            }
+            // Flux = sum of the excess radiance times each pixel's solid angle.
+            const double pixAngle = 2.0 * std::tan(0.5 * fov) / kProbe;
+            DVec3 flux(0.0);
+            for (uint32_t y = 0; y < kProbe; ++y)
+                for (uint32_t x = 0; x < kProbe; ++x)
+                {
+                    // Off-axis pixels of a flat image plane subtend less: cos^3.
+                    const double tx = ((x + 0.5) / kProbe * 2.0 - 1.0) * std::tan(0.5 * fov);
+                    const double ty = ((y + 0.5) / kProbe * 2.0 - 1.0) * std::tan(0.5 * fov);
+                    const double c3 = std::pow(1.0 + tx * tx + ty * ty, -1.5);
+                    for (int c = 0; c < 3; ++c)
+                    {
+                        const double v = at(x, y, c);
+                        if (std::isfinite(v))
+                            flux[c] += std::max(v - sky[c], 0.0) * pixAngle * pixAngle * c3;
+                    }
+                }
+            static const bool farLog = EnvFlag("BHR_FAR_LOG");
+            if (farLog)
+                LOG_INFO("Far point: probe at {:.4g} M, flux ({:.4g}, {:.4g}, {:.4g}) rad*sr, sky ({:.3g}, {:.3g}, {:.3g})",
+                         dProbe / bp.mass, flux.x, flux.y, flux.z, sky.x, sky.y, sky.z);
+            p.flux     = flux;
+            p.fluxDist = dProbe;
+            p.fluxDir  = dir;
+            p.fluxBh   = bh;
+        }
+        p.fluxTime = now;
+    }
+
+    if (p.fluxDist <= 0.0)
+    {
+        renderer.SetSkyPoint(0.0f, 0.0f, 0.0f, 0.0f);
+        return;
+    }
+    const double  k = (p.fluxDist / d) * (p.fluxDist / d);
+    renderer.SetSkyPoint(static_cast<float>(p.flux.x * k), static_cast<float>(p.flux.y * k),
+                           static_cast<float>(p.flux.z * k), static_cast<float>(sigma));
+}
+
+} // namespace
+
+void UpdateSkyLens(const SkyLensCtx& c, const BlackHoleParams& body, const Camera& camera, RenderMode requested,
+                   uint32_t heightPx, double now)
+{
+    Renderer& renderer = c.deps.renderer;
+    const DVec3 rel = body.center - camera.GetWorldPosition();
+    const bool  lens = requested == RenderMode::Progressive;
+    renderer.SetSkyLens(static_cast<float>(rel.x), static_cast<float>(rel.y), static_cast<float>(rel.z),
+                        lens ? static_cast<float>(body.mass) : 0.0f);
+    if (lens)
+        UpdateFarPoint(c, body, camera, camera.GetFovY(), heightPx, now);
+    else
+        renderer.SetSkyPoint(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+
+void LimitFrameRate(WindowPacing& pacing, bool uncapped)
+{
+    if (pacing.fpsCap <= 0 || uncapped)
+    {
+        pacing.lastFrameEnd = std::chrono::steady_clock::now();
+        return;
+    }
+    using clock = std::chrono::steady_clock;
+    const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(1.0 / pacing.fpsCap));
+    const auto target = pacing.lastFrameEnd + period;
+    auto now = clock::now();
+    if (now < target)
+    {
+        // Sleep most of the wait, then yield for the last millisecond (sleep granularity).
+        if (target - now > std::chrono::milliseconds(2))
+            std::this_thread::sleep_for(target - now - std::chrono::milliseconds(1));
+        while (clock::now() < target)
+            std::this_thread::yield();
+        now = target;
+    }
+    pacing.lastFrameEnd = now;     // not target + period: after a stall, do not run a burst to catch up
 }
 
 } // namespace bhr

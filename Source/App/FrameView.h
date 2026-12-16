@@ -2,11 +2,12 @@
 
 // App/FrameView.h - what one frame knows once its camera is posed: the clock that drives it
 // and the view every later step (trace preparation, recording, presentation, the GUI) reads.
-// Built once per frame by Application::BuildView (App/Frame.cpp); the steps take it by const
-// reference instead of re-reading the scene.
+// Built once per frame by BuildView; the steps take it by const reference instead of
+// re-reading the scene.
 
 #include "App/FarTier.h"
 #include "App/RenderJob.h"
+#include "App/State/ModeState.h"
 #include "Scene/CameraData.h"
 #include "Utils/Math.h"
 
@@ -45,5 +46,29 @@ struct FrameView
     RenderMode   effective = RenderMode::Progressive;   // the mode this frame renders in
     FarTierState farTier{};               // copy of the far tier after this frame's update
 };
+
+class  Camera;
+struct CameraMotion;
+
+// What BuildView poses and updates: the camera (time, resolution), the motion test, the mode
+// (a move drops a quick render), the far tier.
+struct ViewCtx
+{
+    Camera&       camera;
+    CameraMotion& motion;
+    ModeState&    mode;
+    FarTierState& farTier;
+};
+struct ViewInputs
+{
+    uint32_t   width = 0, height = 0;   // render extent
+    double     clockNow = 0.0;          // FrameClock::now (the camera's time)
+    double     wallNow  = 0.0;          // glfwGetTime: lastChangeTime and the mode's clock
+    ModeInputs mode{};                  // farTier is filled in here
+    bool       headless = false;
+    bool       paused   = false;
+};
+// The camera of this frame, whether it moved, the far tier of `body` and the mode it renders in.
+[[nodiscard]] FrameView BuildView(const ViewCtx& c, const BlackHoleParams& body, const ViewInputs& in);
 
 } // namespace bhr

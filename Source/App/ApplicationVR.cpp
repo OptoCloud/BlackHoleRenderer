@@ -6,6 +6,8 @@
 
 #include "Application.h"
 #include "BlackHole/BlackHoleRenderer.h"
+#include "FlatSpace/SkyRenderer.h"
+#include "Frame/TracerDeps.h"
 #include "UI/ImGuiBackend.h"
 #include "VR/VRSystem.h"
 #include "Utils/Env.h"
@@ -40,9 +42,8 @@ double NowSeconds()
 
 SparseRenderer::InitInfo Application::MakeVREyeInfo(int eye)
 {
-    SparseRenderer::InitInfo info = MakeSparseInfo(m_vrs.eyeExtent, m_vrs.eyeHdr[eye].GetImage(), m_vrs.eyeHdr[eye].GetView());
-    info.singlePrecision = m_vrs.set.singlePrecision;
-    return info;
+    return MakeSparseInfo({m_renderer, *m_blackHole, *m_sky}, m_vrs.eyeExtent, m_vrs.eyeHdr[eye].GetImage(),
+                          m_vrs.eyeHdr[eye].GetView(), m_vrs.set.singlePrecision);
 }
 
 // BHR_VR_* environment overrides. Applied in InitVR and again after LoadSettings, so a

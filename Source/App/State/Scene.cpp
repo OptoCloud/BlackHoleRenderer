@@ -1,6 +1,7 @@
 #include "App/State/Scene.h"
 
 #include "App/FarTier.h"
+#include "App/Units.h"
 #include "Universe/Generator.h"
 
 #include <algorithm>
@@ -13,6 +14,19 @@ universe::ObjectId HomeHoleId()
 {
     using namespace universe;
     return MakeObjectId(Kind::BlackHole, Tier::Galaxy, UniverseNav::DefaultHost().pos.cell, 0, MilkyWay().seed);
+}
+
+void SyncNav(Scene& scene, const BlackHoleParams& body)
+{
+    const double mpu = units::MetresPerM(body.bhLog10SolarMass) / std::max(body.mass, 1e-30);
+    if (scene.navScale != mpu)
+    {
+        scene.nav.Configure(mpu);
+        scene.navScale = mpu;
+    }
+    // The tiered position is the truth while the app moves the camera through it (flight).
+    // Anything else (mouse look-around, the timeline, a teleport) just sets the camera: follow it.
+    scene.nav.Follow(scene.camera.GetWorldPosition() - body.center);
 }
 
 Scene::Scene()
