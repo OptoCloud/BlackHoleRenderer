@@ -34,7 +34,7 @@ void LabHost::InitHost(const char* title, int width, int height)
     WindowCreateInfo wi{};
     wi.width = width; wi.height = height;
     wi.title = title;
-    m_window = new Window(wi);
+    m_window = std::make_unique<Window>(wi);
 
     m_context.Init(*m_window);
     m_device.Init(m_context);
@@ -255,8 +255,7 @@ void LabHost::ShutdownHost()
     if (m_allocator) vmaDestroyAllocator(m_allocator);
     m_device.Shutdown();
     m_context.Shutdown();
-    delete m_window;
-    m_window = nullptr;
+    m_window.reset();
 }
 
 } // namespace bhr

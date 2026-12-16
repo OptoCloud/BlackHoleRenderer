@@ -24,6 +24,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 
 namespace bhr {
 
@@ -62,7 +63,7 @@ protected:
     // Called after a swapchain recreate has rebuilt m_storage at the new extent.
     virtual void OnSwapchainRecreated() {}
 
-    Window*          m_window = nullptr;
+    std::unique_ptr<Window> m_window;
     VulkanContext    m_context;
     Device           m_device;
     Swapchain        m_swapchain;

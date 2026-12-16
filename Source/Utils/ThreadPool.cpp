@@ -70,7 +70,7 @@ ThreadPool& ThreadPool::Get()
     return *pool;
 }
 
-ThreadPool::ThreadPool() : m_impl(new Impl)
+ThreadPool::ThreadPool() : m_impl(std::make_unique<Impl>())
 {
     const uint32_t hw = std::clamp(std::thread::hardware_concurrency(), 1u, 64u);
     m_impl->workers.reserve(hw - 1);
@@ -86,7 +86,6 @@ ThreadPool::~ThreadPool()
     }
     m_impl->cvWork.notify_all();
     for (auto& th : m_impl->workers) th.join();
-    delete m_impl;
 }
 
 uint32_t ThreadPool::ThreadCount() const
