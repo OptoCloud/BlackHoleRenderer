@@ -2,9 +2,6 @@
 
 namespace bhr {
 
-GpuTimestamps::GpuTimestamps() = default;
-GpuTimestamps::~GpuTimestamps() = default;
-
 void GpuTimestamps::Init(VkDevice device, VkPhysicalDevice physicalDevice, uint32_t maxQueries)
 {
     m_maxQueries = maxQueries;
@@ -17,16 +14,9 @@ void GpuTimestamps::Init(VkDevice device, VkPhysicalDevice physicalDevice, uint3
     info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
     info.queryType = VK_QUERY_TYPE_TIMESTAMP;
     info.queryCount = maxQueries * FRAMES_IN_FLIGHT;
-    vkCreateQueryPool(device, &info, nullptr, &m_pool);
-}
-
-void GpuTimestamps::Shutdown(VkDevice device)
-{
-    if (m_pool != VK_NULL_HANDLE)
-    {
-        vkDestroyQueryPool(device, m_pool, nullptr);
-        m_pool = VK_NULL_HANDLE;
-    }
+    VkQueryPool pool = VK_NULL_HANDLE;
+    vkCreateQueryPool(device, &info, nullptr, &pool);
+    m_pool = MakeDeviceUnique<&vkDestroyQueryPool>(device, pool);
 }
 
 void GpuTimestamps::Reset(VkCommandBuffer cmd, uint32_t slot)
@@ -35,7 +25,7 @@ void GpuTimestamps::Reset(VkCommandBuffer cmd, uint32_t slot)
     Slot& s = m_slots[m_slot];
     s.sections.clear();
     s.nextQuery = 0;
-    vkCmdResetQueryPool(cmd, m_pool, m_slot * m_maxQueries, m_maxQueries);
+    vkCmdResetQueryPool(cmd, m_pool.get(), m_slot * m_maxQueries, m_maxQueries);
 }
 
 void GpuTimestamps::WriteTimestamp(VkCommandBuffer cmd, VkPipelineStageFlagBits stage, const std::string& name)
@@ -43,7 +33,7 @@ void GpuTimestamps::WriteTimestamp(VkCommandBuffer cmd, VkPipelineStageFlagBits 
     Slot& s = m_slots[m_slot];
     if (s.nextQuery >= m_maxQueries) return;
     s.sections.push_back({name, s.nextQuery});
-    vkCmdWriteTimestamp(cmd, stage, m_pool, m_slot * m_maxQueries + s.nextQuery);
+    vkCmdWriteTimestamp(cmd, stage, m_pool.get(), m_slot * m_maxQueries + s.nextQuery);
     s.nextQuery++;
 }
 
@@ -54,7 +44,7 @@ void GpuTimestamps::ReadResults(VkDevice device, uint32_t slot)
 
     std::vector<uint64_t> timestamps(s.nextQuery);
     VkResult result = vkGetQueryPoolResults(
-        device, m_pool, (slot % FRAMES_IN_FLIGHT) * m_maxQueries, s.nextQuery,
+        device, m_pool.get(), (slot % FRAMES_IN_FLIGHT) * m_maxQueries, s.nextQuery,
         s.nextQuery * sizeof(uint64_t), timestamps.data(),
         sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
 
@@ -72,10 +62,10 @@ void GpuTimestamps::ReadResults(VkDevice device, uint32_t slot)
 bool GpuTimestamps::SlotSpanMs(VkDevice device, uint32_t slot, float& ms) const
 {
     const Slot& s = m_slots[slot % FRAMES_IN_FLIGHT];
-    if (s.nextQuery < 2 || m_pool == VK_NULL_HANDLE || m_timestampPeriod <= 0.0f)
+    if (s.nextQuery < 2 || !m_pool || m_timestampPeriod <= 0.0f)
         return false;
     std::vector<uint64_t> t(s.nextQuery);
-    if (vkGetQueryPoolResults(device, m_pool, (slot % FRAMES_IN_FLIGHT) * m_maxQueries, s.nextQuery,
+    if (vkGetQueryPoolResults(device, m_pool.get(), (slot % FRAMES_IN_FLIGHT) * m_maxQueries, s.nextQuery,
                               s.nextQuery * sizeof(uint64_t), t.data(), sizeof(uint64_t),
                               VK_QUERY_RESULT_64_BIT) != VK_SUCCESS)
         return false;
