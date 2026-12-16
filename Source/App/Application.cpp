@@ -133,7 +133,7 @@ void Application::Init()
     // Pointing it at the Application made every resize write the new size into this
     // object instead, so the scroll callback finds the application through s_scrollApp.
     s_scrollApp = this;
-    m_prevScrollCb = glfwSetScrollCallback(m_window.GetHandle(), &Application::ScrollCallback);
+    m_input.prevScrollCb = glfwSetScrollCallback(m_window.GetHandle(), &Application::ScrollCallback);
 
     m_blackHole.Init(m_renderer.GetAllocator());
     m_nearStars.Init(m_renderer.GetAllocator(), m_renderer.GetDevice());
@@ -1388,9 +1388,9 @@ void Application::ScrollCallback(GLFWwindow* window, double xoffset, double yoff
     Application* app = s_scrollApp;
     if (app)
     {
-        app->m_scrollDelta += yoffset;
-        if (app->m_prevScrollCb)              // chain to ImGui's callback
-            app->m_prevScrollCb(window, xoffset, yoffset);
+        app->m_input.scrollDelta += yoffset;
+        if (app->m_input.prevScrollCb)              // chain to ImGui's callback
+            app->m_input.prevScrollCb(window, xoffset, yoffset);
     }
 }
 
@@ -1403,8 +1403,8 @@ void Application::ProcessInput()
     // Key taps come from ImGui's key events, not from polling the key state: a tap
     // shorter than a frame is not lost while a heavy trace makes frames long. The
     // events belong to the last GUI frame, so they are read once per GUI frame.
-    const bool freshFrame = ImGui::GetFrameCount() != m_inputFrame;
-    m_inputFrame = ImGui::GetFrameCount();
+    const bool freshFrame = ImGui::GetFrameCount() != m_input.inputFrame;
+    m_input.inputFrame = ImGui::GetFrameCount();
     auto tapped = [&](ImGuiKey key) { return freshFrame && !m_binds.Rebinding() && ImGui::IsKeyPressed(key, false); };
 
     // Escape: leave control mode and open the side panel, or close it and return.
@@ -1447,12 +1447,12 @@ void Application::ProcessInput()
     }
     if (m_uiState == UiState::Startup)
     {
-        if (m_cursorMode != GLFW_CURSOR_NORMAL)
+        if (m_input.cursorMode != GLFW_CURSOR_NORMAL)
         {
             glfwSetInputMode(win, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-            m_cursorMode = GLFW_CURSOR_NORMAL;
+            m_input.cursorMode = GLFW_CURSOR_NORMAL;
         }
-        m_scrollDelta = 0.0;
+        m_input.scrollDelta = 0.0;
         return;
     }
 
@@ -1470,14 +1470,14 @@ void Application::ProcessInput()
     // resume. (The window can still be closed: that is the main loop's job.)
     if (RenderLocked())
     {
-        if (m_cursorMode != GLFW_CURSOR_NORMAL)
+        if (m_input.cursorMode != GLFW_CURSOR_NORMAL)
         {
             // Free-fly hides the cursor; give it back so the UI (unlock, cancel) is usable.
             glfwSetInputMode(win, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-            m_cursorMode = GLFW_CURSOR_NORMAL;
+            m_input.cursorMode = GLFW_CURSOR_NORMAL;
         }
-        m_firstMouse  = true;   // re-seed mouse origin so resume has no jump
-        m_scrollDelta = 0.0;    // drop wheel ticks queued while frozen
+        m_input.firstMouse  = true;   // re-seed mouse origin so resume has no jump
+        m_input.scrollDelta = 0.0;    // drop wheel ticks queued while frozen
         return;
     }
 
@@ -1491,11 +1491,11 @@ void Application::ProcessInput()
     // other work, and nobody flies it with the mouse.
     const bool simVR = m_vr.IsActive() && m_vr.GetBackend() == VRSystem::Backend::Simulated;
     const int desiredCursor = (freefly && !menu && !simVR) ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL;
-    if (m_cursorMode != desiredCursor)
+    if (m_input.cursorMode != desiredCursor)
     {
         glfwSetInputMode(win, GLFW_CURSOR, desiredCursor);
-        m_cursorMode = desiredCursor;
-        m_firstMouse = true;     // avoid a jump on the first delta after switching
+        m_input.cursorMode = desiredCursor;
+        m_input.firstMouse = true;     // avoid a jump on the first delta after switching
     }
 
     // The GUI owns the pointer over its panels. While flying in free-fly the cursor
@@ -1505,21 +1505,21 @@ void Application::ProcessInput()
 
     double mx, my;
     glfwGetCursorPos(win, &mx, &my);
-    if (m_firstMouse)
+    if (m_input.firstMouse)
     {
-        m_lastMouseX = mx;
-        m_lastMouseY = my;
-        m_firstMouse = false;
+        m_input.lastMouseX = mx;
+        m_input.lastMouseY = my;
+        m_input.firstMouse = false;
     }
-    double dx = mx - m_lastMouseX;
-    double dy = my - m_lastMouseY;
-    m_lastMouseX = mx;
-    m_lastMouseY = my;
+    double dx = mx - m_input.lastMouseX;
+    double dy = my - m_input.lastMouseY;
+    m_input.lastMouseX = mx;
+    m_input.lastMouseY = my;
 
     // The simulated headset ignores the mouse for the camera (look, drag, wheel): moving the
     // pointer across its window on the way to other work must not steer it. Keys still fly.
-    const double scroll = (uiMouse || simVR) ? 0.0 : m_scrollDelta;   // consume accumulated wheel ticks
-    m_scrollDelta = 0.0;
+    const double scroll = (uiMouse || simVR) ? 0.0 : m_input.scrollDelta;   // consume accumulated wheel ticks
+    m_input.scrollDelta = 0.0;
     if (simVR)
     {
         dx = 0.0;
@@ -1531,12 +1531,12 @@ void Application::ProcessInput()
     // dragged in the part of the window the panel leaves free.)
     if (!allow.keys && !allow.orbitDrag)
     {
-        m_firstMouse = true;
+        m_input.firstMouse = true;
         return;
     }
     if (!allow.mouseLook && freefly)
     {
-        m_firstMouse = true;
+        m_input.firstMouse = true;
         dx = 0.0;
         dy = 0.0;
     }
@@ -1593,7 +1593,7 @@ void Application::ProcessInput()
             m_camera.Update(m_timer.DeltaTime(), keys, mouseDelta);
             // Roll about the view axis (kept by mouse look).
             if (rollDir != 0.0)
-                m_camera.RotateLocal(0.0, 0.0, rollDir * glm::radians(static_cast<double>(m_rollRate)) * dt);
+                m_camera.RotateLocal(0.0, 0.0, rollDir * glm::radians(static_cast<double>(m_input.rollRate)) * dt);
         }
 
         // Wheel adjusts fly speed.

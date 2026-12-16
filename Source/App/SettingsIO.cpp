@@ -61,7 +61,7 @@ std::vector<settings::Row> Application::SettingsTable()
         {"gpu", "share", &m_jobs.dutyCycle, kGpuShare.lo, kGpuShare.hi},
         {"gpu", "jobBudgetMs", &m_jobs.jobBudgetMs, kJobBudgetMs.lo, kJobBudgetMs.hi},
         {"gpu", "liveBudgetMs", &m_jobs.liveBudgetMs, kLiveBudgetMs.lo, kLiveBudgetMs.hi},
-        {"input", "rollRate", &m_rollRate, 5.0, 360.0},
+        {"input", "rollRate", &m_input.rollRate, 5.0, 360.0},
         {"input", "lookSensitivity", &m_set.lookSensitivity, 1e-5, 0.05},
         {"timeline", "loop", &m_player.loop},
         {"timeline", "keySpacing", &m_player.keySpacing, 0.05, 600.0},

@@ -29,6 +29,7 @@
 #include "Ui/UiState.h"
 #include "VrState.h"
 #include "State/CameraMotion.h"
+#include "State/DesktopInput.h"
 #include "State/EditWatch.h"
 #include "State/JobRunner.h"
 #include "State/LiveView.h"
@@ -223,7 +224,6 @@ private:
     bool m_fullscreen = false;
     bool m_startOnTop = false;      // top-most while starting up, so the window is not left behind the launcher
     int  m_windowedRect[4] = {100, 100, 1920, 1080};   // x, y, w, h to return to
-    float m_rollRate = 60.0f;       // free-fly roll, degrees per second
 
     // ---- Flight mode (opt-in): thruster-like input; gravity on the ship is a second opt-in ----
     // Keys push the ship instead of moving it, so speed and spin persist. Units: lengths in
@@ -331,7 +331,6 @@ private:
     bool       m_relaunch    = false;
     VRRequest  m_relaunchVR  = VRRequest::Off;
     GuiTexture m_menuBg;                 // main-menu background still
-    int        m_inputFrame  = -1;       // GUI frame whose key events were last read
     StartupUI      m_startup;
     HudState       m_hud;
     SidePanelState m_panel;
@@ -389,7 +388,7 @@ private:
     TimelineUiState m_timelineUi;   // file fields of the Timeline group (App/Ui/UiState.h)
 
     // GLFW scroll callback (chains to ImGui's). Accumulates wheel ticks into
-    // m_scrollDelta, consumed by ProcessInput.
+    // m_input.scrollDelta, consumed by ProcessInput.
     static void ScrollCallback(GLFWwindow* window, double xoffset, double yoffset);
     static Application* s_scrollApp;      // the callback's way to the application (not the GLFW user pointer)
 
@@ -403,13 +402,7 @@ private:
     Timer             m_timer;
     Camera            m_camera;
 
-    // Mouse state
-    double m_lastMouseX   = 0.0;
-    double m_lastMouseY   = 0.0;
-    bool   m_firstMouse   = true;
-    int    m_cursorMode   = -1;     // current GLFW cursor input mode (-1 = unset)
-    double m_scrollDelta  = 0.0;    // accumulated scroll-wheel ticks
-    void (*m_prevScrollCb)(GLFWwindow*, double, double) = nullptr;
+    DesktopInput      m_input;       // mouse, wheel, cursor mode (App/State/DesktopInput.h)
 
     ModeState               m_mode;        // render mode, quick render, quality, lock (App/State/ModeState.h)
 

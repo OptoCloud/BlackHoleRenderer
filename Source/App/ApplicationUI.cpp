@@ -25,7 +25,7 @@ void Application::SetUiState(UiState s)
         return;
     m_uiState = s;
     SaveSettings();
-    m_firstMouse = true;     // no camera jump from the cursor mode change
+    m_input.firstMouse = true;     // no camera jump from the cursor mode change
     if (s == UiState::Fly)
         m_hud.hintUntil = glfwGetTime() + 5.0;
     if (s == UiState::Startup)
@@ -50,7 +50,7 @@ void Application::ApplyShell(const shell::State& next)
 void Application::DrawKeybindsEditor()
 {
     if (m_binds.DrawEditor())
-        m_inputFrame = ImGui::GetFrameCount();      // that press was for the editor, not for the app
+        m_input.inputFrame = ImGui::GetFrameCount();      // that press was for the editor, not for the app
 }
 
 void Application::ShowToast(std::string text, double seconds)
