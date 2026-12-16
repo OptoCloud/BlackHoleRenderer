@@ -5,7 +5,7 @@
 #include "Renderer/SpirvReflect.h"
 #include "Utils/FileIO.h"
 #include "Utils/Log.h"
-#include "Utils/VkCheck.h"
+#include "Renderer/VkCheck.h"
 
 #include <stdexcept>
 #include <string>

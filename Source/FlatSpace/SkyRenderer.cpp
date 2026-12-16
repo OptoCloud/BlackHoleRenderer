@@ -6,7 +6,7 @@
 #include "Utils/Half.h"
 #include "Utils/Log.h"
 #include "Utils/Math.h"
-#include "Utils/VkCheck.h"
+#include "Renderer/VkCheck.h"
 
 #include <algorithm>
 #include <array>

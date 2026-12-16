@@ -1,7 +1,7 @@
 #include "DescriptorAllocator.h"
 
 #include "Utils/Log.h"
-#include "Utils/VkCheck.h"
+#include "Renderer/VkCheck.h"
 
 #include <array>
 #include <stdexcept>

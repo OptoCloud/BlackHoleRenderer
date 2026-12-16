@@ -2,7 +2,7 @@
 
 #include "Utils/FileIO.h"
 #include "Utils/Log.h"
-#include "Utils/VkCheck.h"
+#include "Renderer/VkCheck.h"
 
 // vcpkg ships two copies of this header: a good one at
 // include/spirv-reflect/spirv_reflect.h (colocated with spirv.h) and a
