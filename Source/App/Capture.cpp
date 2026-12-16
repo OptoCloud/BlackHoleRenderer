@@ -107,7 +107,16 @@ void ApplyDisplayChoice(WindowPacing& pacing, Window& window, StartupUI& startup
 bool SaveShownView(Renderer& renderer, const LiveView& live, const std::string& path, const std::string& metadata)
 {
     if (live.shownPost == nullptr)
-        return renderer.SaveExr(path, metadata);
+    {
+        // The shared HDR image, linear (the "clean export" contract).
+        uint32_t w = 0, h = 0;
+        const std::vector<uint16_t> px = renderer.ReadbackStorageImageRGBA16F(w, h);
+        const std::vector<ExrLayer> layers = {{"", ExrLayer::Format::RGBA16F, px.data()}};
+        const bool ok = !px.empty() && WriteMultiLayerExr(path, w, h, layers, metadata);   // empty: the readback failed
+        if (ok) LOG_INFO("EXR exported: {} ({}x{})", path, w, h);
+        else    LOG_INFO("EXR export FAILED: {}", path);
+        return ok;
+    }
     const auto ext = renderer.GetRenderExtent();
     const std::vector<uint16_t> px = renderer.ReadbackImageRGBA16F(live.shownPost->GetOutputImage(), ext.width, ext.height);
     std::vector<ExrLayer> layers;

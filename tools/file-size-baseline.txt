@@ -7,7 +7,7 @@ Source/FlatSpace/SkyRenderer.cpp	758
 Source/ParticleBackend/CudaParticleBackend.cu	949
 Source/PostProcessBackend/CpuPostProcessBackend.cpp	658
 Source/PostProcessCore/LensFlareModel.cpp	654
-Source/Renderer/Renderer.cpp	862
+Source/Renderer/Renderer.cpp	758
 Source/Trace/TileRenderer.cpp	865
 Tests/TestGpuShaders.cpp	2183
 Tests/TestPostProcess.cpp	1238

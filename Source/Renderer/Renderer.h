@@ -102,18 +102,11 @@ public:
     bool BeginComputeFrame();
     void EndComputeFrame();
 
-    // Write the current HDR storage image to OpenEXR — linear, untonemapped,
-    // no gamma encode (the "clean export" contract). EXR is the
-    // only capture format this renderer writes; external tools (LensFlare,
-    // FilmGrain, or anything else) extract whatever 8-bit/display-encoded
-    // form they need from the raw linear data themselves. If `recordComposite`
-    // is set, it is recorded into the storage image (compute write, GENERAL
-    // layout) immediately before readback, so callers can pick which
-    // composite (e.g. the beauty/color channel) ends up in the file without
-    // disturbing whatever the live frame was last showing. Blocks (device
-    // idle) — for interactive capture, not per-frame.
-    bool SaveExr(const std::string& path, const std::string& metadata = "",
-                 const std::function<void(VkCommandBuffer)>& recordComposite = nullptr);
+    // The shared HDR storage image as it is, copied to host memory as packed RGBA16F halfs
+    // (linear, untonemapped: the capture writes it to EXR). `outWidth`/`outHeight` get the
+    // image's size. Empty if the GPU work failed. Blocks (device idle): for capture, not
+    // per frame.
+    std::vector<uint16_t> ReadbackStorageImageRGBA16F(uint32_t& outWidth, uint32_t& outHeight);
 
     // Re-points the SkyTrace compute pass's cubemap/sampler descriptor (set 1)
     // at `sky`'s current GPU resources. Call after the SkyRenderer is
@@ -125,17 +118,6 @@ public:
     void RefreshSkyDescriptor(SkyRenderer& sky);
     // The black hole parameter buffer the sky pass reads (the physical starfield settings).
     void SetSkyBlackHoleBuffer(VkBuffer buffer, VkDeviceSize size);
-
-    // Save several composited variants of the same converged frame in one go.
-    // `recordComposite(cmd, i)` must record a compute pass that writes the storage
-    // image for channel `i` (e.g. the tonemap with a given debug view). All
-    // channels are recorded into a single command buffer and read back after one
-    // device-idle, so the geodesic trace is never repeated and the sync cost is
-    // paid once. `paths[i]` is the linear EXR written for channel i. Blocks
-    // (device idle).
-    bool SaveCompositeChannels(const std::vector<std::string>& paths,
-                               const std::string& metadata,
-                               const std::function<void(VkCommandBuffer, int)>& recordComposite);
 
     // CPU post-process plumbing (CPU path). Both block (device
     // idle) — used once per convergence, not per frame.
@@ -230,13 +212,6 @@ private:
                          VkImageLayout oldLayout, VkImageLayout newLayout,
                          VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess,
                          VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess);
-
-    // Shared by SaveExr/SaveCompositeChannels: optionally record a composite
-    // into the storage image, then copy it to a host-visible buffer as
-    // packed RGBA16F. Blocks (device idle).
-    std::vector<uint16_t> ReadbackStorageImageRGBA16F(
-        uint32_t& outWidth, uint32_t& outHeight,
-        const std::function<void(VkCommandBuffer)>& recordComposite = nullptr);
 
     Window*          m_window = nullptr;
     VulkanContext    m_context;

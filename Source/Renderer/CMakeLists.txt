@@ -30,6 +30,4 @@ target_link_libraries(Renderer PUBLIC
     Utils
     Platform
     Scene              # CameraData.h (the camera UBO)
-    Assets
-    OpenEXR::OpenEXR
 )

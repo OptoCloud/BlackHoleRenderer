@@ -1,5 +1,4 @@
 #include "Renderer.h"
-#include "Assets/ExrWriter.h"
 #include "Platform/Window.h"
 #include "FlatSpace/SkyRenderer.h"
 #include "Utils/Log.h"
@@ -13,20 +12,6 @@
 #include <vector>
 
 namespace bhr {
-
-namespace {
-
-// A linear RGBA half-float image as OpenEXR, no tonemap or gamma (the "clean export"
-// contract). `pixelsRGBA16F` is packed RGBA16F, the layout the storage-image readback
-// produces. One writer for every EXR the project saves: Assets/ExrWriter.
-bool WriteExrRgba(const std::string& path, const uint16_t* pixelsRGBA16F,
-                  uint32_t width, uint32_t height, const std::string& metadata)
-{
-    const std::vector<ExrLayer> layers = {{"", ExrLayer::Format::RGBA16F, pixelsRGBA16F}};
-    return WriteMultiLayerExr(path, width, height, layers, metadata);
-}
-
-} // namespace
 
 Renderer::Renderer() = default;
 
@@ -513,13 +498,11 @@ bool Renderer::ReadbackImages(uint32_t w, uint32_t h, const std::vector<ImageRea
     return ok;
 }
 
-std::vector<uint16_t> Renderer::ReadbackStorageImageRGBA16F(
-    uint32_t& outWidth, uint32_t& outHeight,
-    const std::function<void(VkCommandBuffer)>& recordComposite)
+std::vector<uint16_t> Renderer::ReadbackStorageImageRGBA16F(uint32_t& outWidth, uint32_t& outHeight)
 {
     outWidth  = m_storageImage.GetWidth();
     outHeight = m_storageImage.GetHeight();
-    return ReadbackImage<uint16_t>(m_storageImage.GetImage(), outWidth, outHeight, 4, recordComposite);
+    return ReadbackImage<uint16_t>(m_storageImage.GetImage(), outWidth, outHeight, 4, {});
 }
 
 std::vector<uint16_t> Renderer::ReadbackImageRGBA16F(VkImage image, uint32_t w, uint32_t h)
@@ -567,93 +550,6 @@ void Renderer::UploadStorageImageRGBA16F(const uint16_t* halfRGBA, uint32_t w, u
     if (!ok)
         LOG_WARN("UploadStorageImageRGBA16F: the upload failed; the display image is stale");
     staging.Destroy(m_allocator);
-}
-
-bool Renderer::SaveExr(const std::string& path, const std::string& metadata,
-                       const std::function<void(VkCommandBuffer)>& recordComposite)
-{
-    uint32_t W, H;
-    std::vector<uint16_t> half = ReadbackStorageImageRGBA16F(W, H, recordComposite);
-
-    bool ok = !half.empty() && WriteExrRgba(path, half.data(), W, H, metadata);   // empty = the readback failed
-
-    if (ok) LOG_INFO("EXR exported: {} ({}x{})", path, W, H);
-    else    LOG_INFO("EXR export FAILED: {}", path);
-    return ok;
-}
-
-bool Renderer::SaveCompositeChannels(
-    const std::vector<std::string>& paths,
-    const std::string& metadata,
-    const std::function<void(VkCommandBuffer, int)>& recordComposite)
-{
-    const int N = static_cast<int>(paths.size());
-    if (N == 0)
-        return false;
-
-    VkDevice device = m_device.GetDevice();
-    vkDeviceWaitIdle(device);
-
-    const uint32_t     W      = m_storageImage.GetWidth(), H = m_storageImage.GetHeight();
-    const VkDeviceSize perImg = (VkDeviceSize)W * H * 8; // RGBA16F = 8 bytes/px
-
-    // One staging buffer holds every channel's pixels back-to-back.
-    Buffer staging;
-    staging.Create(m_allocator, perImg * (VkDeviceSize)N, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                   VMA_MEMORY_USAGE_GPU_TO_CPU);
-
-    // Record every channel into one command buffer: composite channel i into the
-    // storage image, copy it to its slice of staging, then move on. The composites
-    // serialize on the shared storage image (a tonemap is cheap), but the whole
-    // sweep costs a single submit + device-idle rather than one per channel.
-    const bool gpuOk = SubmitImmediate([&](VkCommandBuffer cmd) {
-    for (int i = 0; i < N; ++i)
-    {
-        recordComposite(cmd, i); // compute write into m_storageImage (GENERAL)
-
-        CmdMemoryBarrier(cmd, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT,
-                         VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-
-        VkBufferImageCopy region{};
-        region.bufferOffset = perImg * (VkDeviceSize)i;
-        region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        region.imageSubresource.layerCount = 1;
-        region.imageExtent = {W, H, 1};
-        vkCmdCopyImageToBuffer(cmd, m_storageImage.GetImage(), VK_IMAGE_LAYOUT_GENERAL,
-                               staging.GetBuffer(), 1, &region);
-
-        if (i + 1 < N) // gate the next channel's compute write on this copy finishing
-            CmdMemoryBarrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
-                             VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
-    }
-    });
-    if (!gpuOk)
-    {
-        // Device lost or submit failed: the staging memory is not an image.
-        for (const std::string& p : paths)
-            LOG_INFO("EXR export FAILED: {}", p);
-        staging.Destroy(m_allocator);
-        return false;
-    }
-
-    // Write each channel's slice straight to EXR (linear, no tonemap/gamma —
-    // The "clean export" contract applies to every debug channel
-    // too, not just the beauty pass; external tools can extract whatever
-    // they need from the raw data).
-    const uint16_t* base = static_cast<const uint16_t*>(staging.Map(m_allocator));
-    bool ok = true;
-    for (int i = 0; i < N; ++i)
-    {
-        const uint16_t* src = base + (size_t)i * (size_t)W * H * 4;
-        bool wok = WriteExrRgba(paths[i], src, W, H, metadata);
-        if (wok) LOG_INFO("EXR exported: {} ({}x{})", paths[i], W, H);
-        else     LOG_INFO("EXR export FAILED: {}", paths[i]);
-        ok = ok && wok;
-    }
-    staging.Unmap(m_allocator);
-
-    staging.Destroy(m_allocator);
-    return ok;
 }
 
 bool Renderer::SetRenderExtent(VkExtent2D extent)

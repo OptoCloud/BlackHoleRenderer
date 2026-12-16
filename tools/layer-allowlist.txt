@@ -2,7 +2,6 @@
 # rule<TAB>file<TAB>included header (- for the namespace rules).
 # Entries only ever go away: fix the dependency, then run tools/check-layers.sh
 # --update. Do not add entries.
-layer	Source/Renderer/Renderer.cpp	Assets/ExrWriter.h
 layer	Source/Renderer/Renderer.cpp	FlatSpace/SkyRenderer.h
 layer	Source/Renderer/Renderer.h	Scene/CameraData.h
 using-namespace	Source/Sky/SkyModel.h	-
