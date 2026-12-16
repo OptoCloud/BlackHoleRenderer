@@ -3082,15 +3082,15 @@ void Application::SyncCameraVelocity()
 {
     // Flight mode shows the ship's own view: hold the velocity blend at 1 while it is on.
     const bool flightView = m_flight.on && m_flight.shipView && m_camera.GetMode() == CameraMode::FreeFly;
-    if (flightView && !m_flightBlendHeld)
+    if (flightView && !m_flight.blendHeld)
     {
-        m_flightPrevBlend = m_blackHole.Params().cameraVelocityBlend;
-        m_flightBlendHeld = true;
+        m_flight.prevBlend = m_blackHole.Params().cameraVelocityBlend;
+        m_flight.blendHeld = true;
     }
-    else if (!flightView && m_flightBlendHeld)
+    else if (!flightView && m_flight.blendHeld)
     {
-        m_blackHole.Params().cameraVelocityBlend = m_flightPrevBlend;
-        m_flightBlendHeld = false;
+        m_blackHole.Params().cameraVelocityBlend = m_flight.prevBlend;
+        m_flight.blendHeld = false;
     }
     if (flightView) m_blackHole.Params().cameraVelocityBlend = 1.0f;
     if (m_flight.on && m_camera.GetMode() == CameraMode::FreeFly)

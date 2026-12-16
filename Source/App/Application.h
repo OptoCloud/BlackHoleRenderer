@@ -246,8 +246,6 @@ private:
     void RestartShipAt(const DVec3& rel);   // a preset or scenario moved the camera: stop the ship, re-place the nav
     double FlightSpeed() const;     // speed seen by the local non-rotating observer, c
     bool FlightActive() const { return m_flight.on && m_camera.GetMode() == CameraMode::FreeFly; }
-    bool   m_flightBlendHeld = false;   // cameraVelocityBlend is being held at 1 by flight mode
-    float  m_flightPrevBlend = 0.0f;
     // Attitude shown by the HUD in the chosen reference (degrees, roll in radians).
     void HudAttitude(double& pitchDeg, double& rollRad, double& headingDeg) const;
     // The headset's view axes in the world (VR): the HUD is read relative to where the head looks.

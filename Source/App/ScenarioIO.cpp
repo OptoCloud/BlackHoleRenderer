@@ -109,8 +109,8 @@ bool Application::SaveScenario(const std::string& path, std::string& err) const
 
         {
             BlackHoleParams sp = m_blackHole.Params();
-            if (m_flightBlendHeld)                  // flight mode holds the blend at 1: store the scene's own value
-                sp.cameraVelocityBlend = m_flightPrevBlend;
+            if (m_flight.blendHeld)                  // flight mode holds the blend at 1: store the scene's own value
+                sp.cameraVelocityBlend = m_flight.prevBlend;
             root["params"] = json::parse(Timeline::ParamsToJsonText(sp));
         }
 

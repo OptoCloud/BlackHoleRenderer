@@ -42,6 +42,8 @@ public:
                                     // for the tiered position: UniverseNav::Move)
     bool   lastReset = false;       // the last Update found a non-finite state and reset the ship
                                     // (stopped where it was); the caller tells the pilot
+    bool   blendHeld = false;       // the view's velocity blend is held at 1 by the ship view
+    float  prevBlend = 0.0f;        // and is restored to this when it lets go
 
     // One frame of flight. keys: CameraKey_* array. analogDir (a headset stick): a world-space thrust
     // direction whose length (0..1) is the fraction of full thrust; it replaces the movement keys. Returns true when the ship reached the
