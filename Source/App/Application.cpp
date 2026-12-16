@@ -863,23 +863,16 @@ void Application::UpdateFarPoint(double fovY, uint32_t heightPx)
                            static_cast<float>(m_farFlux.z * k), static_cast<float>(sigma));
 }
 
-RenderMode Application::EffectiveMode() const
+// What EffectiveMode needs from outside the mode state, this frame.
+ModeInputs Application::ModeIn() const
 {
-    if (m_mode.renderMode != RenderMode::Progressive)
-        return m_mode.renderMode;
-    // The realtime preview, unless a quick render of the resting view was asked
-    // for (key) or is due (opt-in idle refine). Not in VR.
-    if (m_vr.IsActive() || m_shell.ui == UiState::Render)
-        return RenderMode::Progressive;
-    // Too far for the hole to change the picture: the sky-only pass (it computes the physical
-    // starfield per ray itself, and reads the baked cubemap otherwise).
-    if (m_mode.farCull && m_far.tier > 0 && !JobActive())
-        return RenderMode::SkyOnly;
-    if (m_mode.quickFull)
-        return RenderMode::Full;
-    if (m_mode.idleRefine && glfwGetTime() - m_mode.lastChangeTime >= static_cast<double>(m_mode.idleRefineDelay))
-        return RenderMode::Full;
-    return RenderMode::Progressive;
+    ModeInputs in;
+    in.vrActive  = m_vr.IsActive();
+    in.inStudio  = m_shell.ui == UiState::Render;
+    in.jobActive = JobActive();
+    in.farTier   = m_far.tier;
+    in.now       = glfwGetTime();
+    return in;
 }
 
 // The parameter block embedded in every saved EXR.
@@ -1151,7 +1144,7 @@ void Application::MainLoop()
 
         UpdateUniverseNav();
         UpdateFarTier(m_camera.GetFovY(), extent.height, aspect);
-        RenderMode effective = EffectiveMode();
+        RenderMode effective = EffectiveMode(m_mode, ModeIn());
 
         // When auto-mode flips from Progressive -> Full (or vice versa),
         // invalidate the sparse accumulator so the next progressive pass
@@ -2457,16 +2450,9 @@ const char* Application::LockReason() const
 // ==========================================================================
 // Full-render quality
 // ==========================================================================
-FullQuality Application::EffectiveQuality() const
-{
-    if (!JobActive() && m_mode.renderMode == RenderMode::Progressive)
-        return m_mode.quickQuality;          // quick render / idle refine
-    return m_mode.fullQuality;
-}
-
 int Application::CurrentTraceSsaa() const
 {
-    if (EffectiveQuality() == FullQuality::Draft)
+    if (EffectiveQuality(m_mode, JobActive()) == FullQuality::Draft)
         return 1;
     return std::clamp(m_blackHole.Params().ssaaSamples, 1, 16);
 }
@@ -2621,7 +2607,7 @@ std::string Application::JobMetadata(double timelineTime) const
     nlohmann::json j = MetadataJson();
     j["job"] = {
         {"kind",         m_jobs.job.kind == RenderJob::Kind::Sequence ? "sequence" : "still"},
-        {"quality",      EffectiveQuality() == FullQuality::Draft ? "draft" : "final"},
+        {"quality",      EffectiveQuality(m_mode, JobActive()) == FullQuality::Draft ? "draft" : "final"},
         {"tracedSsaa",   CurrentTraceSsaa()},
         {"traceSeconds", m_tile.GetTraceSeconds()},
         {"gpu",          m_tile.GetGpuName()},
@@ -2794,7 +2780,7 @@ bool Application::PrepareTrace(RenderMode effective)
     }
 
     // A quality change restarts the full render.
-    const FullQuality quality = EffectiveQuality();
+    const FullQuality quality = EffectiveQuality(m_mode, JobActive());
     if (quality != m_mode.lastQuality)
     {
         m_mode.lastQuality = quality;
@@ -2933,7 +2919,7 @@ void Application::DrawJobOverlay()
         ui::Readout("Elapsed %s   ETA %s", FormatDuration(elapsed).c_str(), FormatDuration(frameEta).c_str());
     }
     ui::Readout("%s quality, %.2f Mpx/s, %u units/submit, GPU %.0f ms/submit, share %.0f %%",
-                EffectiveQuality() == FullQuality::Draft ? "Draft" : "Final", m_jobs.job.rateEma * 1e-6,
+                EffectiveQuality(m_mode, JobActive()) == FullQuality::Draft ? "Draft" : "Final", m_jobs.job.rateEma * 1e-6,
                 m_tile.GetUnitsLastFrame(), m_tile.GetTraceMsPerFrame(), m_jobs.dutyCycle * 100.0);
     if (!m_jobs.job.headless)
         GpuShareSlider("GPU share##job");

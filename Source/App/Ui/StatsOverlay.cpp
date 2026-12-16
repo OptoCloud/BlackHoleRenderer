@@ -66,7 +66,7 @@ void Application::DrawStatsOverlay()
     ImPlot::PopStyleColor();
     ImPlot::PopStyleVar();
 
-    if (EffectiveMode() == RenderMode::Full)
+    if (EffectiveMode(m_mode, ModeIn()) == RenderMode::Full)
     {
         char overlay[48];
         std::snprintf(overlay, sizeof(overlay), "full render %.1f %%", m_tile.GetProgress() * 100.0);

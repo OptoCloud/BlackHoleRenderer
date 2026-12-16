@@ -4,6 +4,7 @@ add_library(AppCore STATIC
     FlightModel.cpp
     UserSettings.cpp
     UiShell.cpp
+    State/ModeState.cpp
     PlaybackStrip.cpp
 )
 target_include_directories(AppCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)

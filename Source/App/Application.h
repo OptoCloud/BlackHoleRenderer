@@ -132,9 +132,7 @@ private:
     GpuBlackHole m_farFluxBh{};         // the parameters it was measured with
     double m_farFluxTime    = -1e9;
     FarTierState m_far;
-    // Effective mode after resolving Auto. Picks Tiled when the camera has
-    // been still for a while, Progressive otherwise.
-    RenderMode EffectiveMode() const;
+    ModeInputs ModeIn() const;      // this frame's inputs to EffectiveMode (App/State/ModeState.h)
 
     // Every data channel of the finished trace into one multi-layer EXR (jobs, render mode).
     bool WriteCaptureExr(const std::string& path, const std::string& metadata);
@@ -332,9 +330,6 @@ private:
     // resize. Exposure, bloom, debug view and post FX stay live.
     bool        RenderLocked() const;
     const char* LockReason() const;
-
-    // ---- Full-render quality (App/RenderJob.h) --------------------------------
-    FullQuality EffectiveQuality() const;
 
     // ---- Render jobs: background still / sequence ----------------------------
     bool JobActive() const { return m_jobs.job.kind != RenderJob::Kind::None; }

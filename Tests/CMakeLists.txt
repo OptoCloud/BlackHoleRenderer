@@ -15,6 +15,7 @@ add_executable(BlackHoleTests
     TestCamera.cpp
     TestShip.cpp
     TestFarTier.cpp
+    TestModeState.cpp
     TestUniverseCoords.cpp
     TestUniverseTiers.cpp
     TestUniverseGenerator.cpp

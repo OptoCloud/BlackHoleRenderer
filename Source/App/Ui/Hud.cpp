@@ -46,14 +46,14 @@ units::Value Application::HudSpeed(double inC) const
 void Application::DrawHud()
 {
     const float dtMs = m_timer.DeltaTime() * 1000.0f;
-    const bool tracing = EffectiveMode() == RenderMode::Full && !m_tile.IsComplete();
+    const bool tracing = EffectiveMode(m_mode, ModeIn()) == RenderMode::Full && !m_tile.IsComplete();
     m_hud.frameMs.Push(dtMs);
     m_hud.traceMs.Push(tracing ? static_cast<float>(m_tile.GetTraceMsPerFrame()) : 0.0f);
 
     // Flight instruments belong to the realtime view (progressive preview, sky only).
     // A full render is not flown: while it traces only its progress is shown, and
     // once it is finished the picture is left clean.
-    const bool realtime = EffectiveMode() != RenderMode::Full;
+    const bool realtime = EffectiveMode(m_mode, ModeIn()) != RenderMode::Full;
     {
         const double now = glfwGetTime();
         const double p = m_tile.GetProgress();
@@ -118,10 +118,10 @@ void Application::DrawHud()
 // a full render is tracing.
 bool Application::RenderStateText(char* buf, size_t n, bool job) const
 {
-    const RenderMode eff = EffectiveMode();
+    const RenderMode eff = EffectiveMode(m_mode, ModeIn());
     const bool full     = eff == RenderMode::Full;
     const bool tracing  = full && !m_tile.IsComplete();
-    const char* q       = EffectiveQuality() == FullQuality::Draft ? "DRAFT" : "FINAL";
+    const char* q       = EffectiveQuality(m_mode, JobActive()) == FullQuality::Draft ? "DRAFT" : "FINAL";
     const double progress = m_tile.GetProgress();
     const double seconds  = (m_live.previewSettled && !full) ? -1.0 : m_tile.GetTraceSeconds();
     if (job)               std::snprintf(buf, n, "JOB %.1f %%", progress * 100.0);
@@ -184,7 +184,7 @@ void Application::DrawRenderProgressHud()
     const float m = 16.0f * sc, big = 17.0f * sc, small = 11.0f * sc;
     const double now = glfwGetTime();
     const bool tracing = !m_tile.IsComplete();
-    const char* q = EffectiveQuality() == FullQuality::Draft ? "DRAFT" : "FINAL";
+    const char* q = EffectiveQuality(m_mode, JobActive()) == FullQuality::Draft ? "DRAFT" : "FINAL";
     char buf[160];
 
     // Finished: the summary stays for a few seconds and fades out.
