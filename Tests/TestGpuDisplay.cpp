@@ -19,6 +19,7 @@
 // Device: the first Vulkan 1.3 device, discrete first (BHR_TEST_GPU=<substring>); none ->
 // SKIPPED. Every dispatch is one tiny image, far under the TDR limit.
 
+#include <fmt/format.h>
 #include <gtest/gtest.h>
 
 #include "PostProcessCore/DisplayEncode.h"
@@ -435,7 +436,7 @@ TEST(GpuDisplay, EncodeMatchesTheClosedForm)
         SCOPED_TRACE(c.name);
         if (!OutputEncodePass::CanWrite(DisplayGpu::Get().phys, c.format))
         {
-            std::printf("  [%s] output format not storable on this device, skipped\n", c.name);
+            fmt::print("  [{}] output format not storable on this device, skipped\n", c.name);
             continue;
         }
         const EncodeRun run = RunEncode(c.format, w, h, scene, ui, c.params);

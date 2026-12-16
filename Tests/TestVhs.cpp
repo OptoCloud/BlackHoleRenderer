@@ -9,6 +9,7 @@
 #include "PostProcessCore/Vhs.h"
 #include "PostProcessCore/PostKernels.h"
 
+#include <fmt/format.h>
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
@@ -152,7 +153,7 @@ TEST(Vhs, FmCarrierFollowsTheLevel)
         const double f = cycles / (last - first) * F.fs;
         const double ire = F.setup + 0.5 * F.encGain;
         const double expect = F.fSync + (ire - F.syncIre) * F.fPerIre;
-        if (Diag()) std::printf("format %d: carrier %.4f MHz, expected %.4f MHz\n", static_cast<int>(fmt), f * 1e-6, expect * 1e-6);
+        if (Diag()) fmt::print("format {}: carrier {:.4f} MHz, expected {:.4f} MHz\n", static_cast<int>(fmt), f * 1e-6, expect * 1e-6);
         EXPECT_NEAR(f, expect, 0.01 * expect);
     }
 }
@@ -183,7 +184,7 @@ TEST(Vhs, LumaAndChromaBandwidth)
     };
     const double l05 = lumaGain(0.5), l2 = lumaGain(2.0), l3 = lumaGain(3.0), l45 = lumaGain(4.5);
     const double c01 = chromaGain(0.1), c1 = chromaGain(1.0);
-    if (Diag()) std::printf("luma gain 0.5/2/3/4.5 MHz: %.3f %.3f %.3f %.3f; chroma 0.1/1 MHz: %.3f %.3f\n", l05, l2, l3, l45, c01, c1);
+    if (Diag()) fmt::print("luma gain 0.5/2/3/4.5 MHz: {:.3f} {:.3f} {:.3f} {:.3f}; chroma 0.1/1 MHz: {:.3f} {:.3f}\n", l05, l2, l3, l45, c01, c1);
     EXPECT_NEAR(l05, 1.0, 0.15);
     EXPECT_GT(l2, 0.6);
     EXPECT_LT(l3, 0.85);
@@ -204,7 +205,7 @@ TEST(Vhs, ChromaAlignedWithLuma)
         const Played r = Grade(s, Image(w, h, [&](int x, int) { return x < w / 2 ? Vec3(0.2f, 0.25f, 0.4f) : Vec3(0.8f, 0.5f, 0.2f); }), w, h);
         const double yEdge = EdgeAt(r, w, h / 4, 3 * h / 4, w / 2, 40, [](const Vec3& c) { return Luma(c); });
         const double cEdge = EdgeAt(r, w, h / 4, 3 * h / 4, w / 2, 40, [](const Vec3& c) { return c.x - Luma(c); });
-        if (Diag()) std::printf("format %d: luma edge %.2f, chroma edge %.2f (input %d)\n", static_cast<int>(fmt), yEdge, cEdge, w / 2);
+        if (Diag()) fmt::print("format {}: luma edge {:.2f}, chroma edge {:.2f} (input {})\n", static_cast<int>(fmt), yEdge, cEdge, w / 2);
         EXPECT_NEAR(yEdge, w / 2, 1.5);
         EXPECT_NEAR(cEdge, yEdge, 1.5);
     }
@@ -228,7 +229,7 @@ TEST(Vhs, HeadSwitchStepsNearTheBottom)
     const int top = static_cast<int>(40 * rowsPerLine);
     auto edge = [&](int y) { return EdgeAt(r, w, y, y + 4, w / 2, 40, [](const Vec3& c) { return Luma(c); }); };
     const double eTop = edge(top), eAbove = edge(above), eBelow = edge(below);
-    if (Diag()) std::printf("edge: top %.2f, above the switch %.2f, below %.2f\n", eTop, eAbove, eBelow);
+    if (Diag()) fmt::print("edge: top {:.2f}, above the switch {:.2f}, below {:.2f}\n", eTop, eAbove, eBelow);
     EXPECT_GT(std::fabs(eBelow - eAbove), 1.0);
     // Above the switch the edge drifts smoothly (the skew ramp), no step.
     EXPECT_LT(std::fabs(edge(above - 8) - eAbove), 0.5 * std::fabs(eBelow - eAbove));
@@ -279,7 +280,7 @@ TEST(Vhs, SignalToNoise)
     const Snr sp0 = snr(PostProcessSettings::VhsSpeed::SP, 0.0f, 1), sp1 = snr(PostProcessSettings::VhsSpeed::SP, 1.0f, 1);
     const Snr ep0 = snr(PostProcessSettings::VhsSpeed::EP, 0.0f, 1), dub = snr(PostProcessSettings::VhsSpeed::SP, 0.0f, 3);
     if (Diag())
-        std::printf("luma / chroma S/N: SP fresh %.1f / %.1f, SP worn %.1f / %.1f, EP fresh %.1f / %.1f, SP 3rd generation %.1f / %.1f dB\n",
+        fmt::print("luma / chroma S/N: SP fresh {:.1f} / {:.1f}, SP worn {:.1f} / {:.1f}, EP fresh {:.1f} / {:.1f}, SP 3rd generation {:.1f} / {:.1f} dB\n",
                     sp0.luma, sp0.chroma, sp1.luma, sp1.chroma, ep0.luma, ep0.chroma, dub.luma, dub.chroma);
     EXPECT_GT(sp0.luma, 43.0);
     EXPECT_LT(sp0.luma, 52.0);
@@ -307,7 +308,7 @@ TEST(Vhs, FreshTapeKeepsColour)
             for (int y = h / 4; y < 3 * h / 4; ++y)
                 for (int x = w / 4; x < 3 * w / 4; ++x) { m += Rgb(r.out[static_cast<size_t>(y) * w + x]); ++n; }
             m /= static_cast<float>(n);
-            if (Diag()) std::printf("format %d: in %.3f %.3f %.3f out %.3f %.3f %.3f\n", static_cast<int>(fmt), c.x, c.y, c.z, m.x, m.y, m.z);
+            if (Diag()) fmt::print("format {}: in {:.3f} {:.3f} {:.3f} out {:.3f} {:.3f} {:.3f}\n", static_cast<int>(fmt), c.x, c.y, c.z, m.x, m.y, m.z);
             EXPECT_NEAR(m.x, c.x, 0.04f);
             EXPECT_NEAR(m.y, c.y, 0.04f);
             EXPECT_NEAR(m.z, c.z, 0.04f);
@@ -339,7 +340,7 @@ TEST(Vhs, SaturatedColourDoesNotBeatIntoLuma)
                     sy += v; syy += v * v; ++n;
                 }
             const double rms = std::sqrt(std::max(syy / n - (sy / n) * (sy / n), 0.0));
-            if (Diag()) std::printf("format %d colour %.2f %.2f %.2f: luma rms %.2f IRE\n", static_cast<int>(fmt), c.x, c.y, c.z, rms);
+            if (Diag()) fmt::print("format {} colour {:.2f} {:.2f} {:.2f}: luma rms {:.2f} IRE\n", static_cast<int>(fmt), c.x, c.y, c.z, rms);
             EXPECT_LT(rms, 0.6) << "format " << static_cast<int>(fmt) << " colour " << c.x << " " << c.y << " " << c.z;
         }
 }
@@ -377,7 +378,7 @@ TEST(Vhs, CloggedHeadPlaysSnow)
         kept += corr > 0.8;
         ++rows;
     }
-    if (Diag()) std::printf("clogged EP: %d of %d rows snow, %d kept the picture\n", lost, rows, kept);
+    if (Diag()) fmt::print("clogged EP: {} of {} rows snow, {} kept the picture\n", lost, rows, kept);
     EXPECT_GT(lost, rows / 3);   // the clogged head's rows (about half)
     EXPECT_GT(kept, rows / 3);   // the good head still plays
 }
@@ -413,7 +414,7 @@ TEST(Vhs, MistrackedEpHeadPlaysTheSameAzimuthTrack)
         return std::sqrt(std::max(sum2 / n - (sum / n) * (sum / n), 0.0));
     };
     const double near = noise(0.826f), onN1 = noise(1.0f);
-    if (Diag()) std::printf("EP luma noise: tracking 0.826 %.4f, on n+1 %.4f\n", near, onN1);
+    if (Diag()) fmt::print("EP luma noise: tracking 0.826 {:.4f}, on n+1 {:.4f}\n", near, onN1);
     EXPECT_LT(onN1, 1.3 * near);
 }
 
@@ -563,6 +564,6 @@ TEST(Vhs, HueSteadyDownAFlatField)
     double rms = 0.0;
     for (double a : hue) rms += (a - mean) * (a - mean);
     rms = std::sqrt(rms / static_cast<double>(hue.size()));
-    if (Diag()) std::printf("  row hue mean %.1f deg, rms %.2f deg\n", mean, rms);
+    if (Diag()) fmt::print("  row hue mean {:.1f} deg, rms {:.2f} deg\n", mean, rms);
     EXPECT_LT(rms, 4.0);
 }

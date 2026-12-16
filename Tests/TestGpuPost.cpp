@@ -22,6 +22,7 @@
 // one); none -> SKIPPED. Every submission is one small frame (320x180), far under the
 // ~2 s TDR limit; GpuPostPerf times 1280x720.
 
+#include <fmt/format.h>
 #include <gtest/gtest.h>
 
 #include "PostProcessBackend/CpuPostProcessBackend.h"
@@ -145,7 +146,7 @@ Drift RunCase(const char* name, const PostProcessSettings& s, uint32_t expectApp
     const std::vector<Half4> gpu = GpuPostHarness::Get().Run(s, w, h, in, nullptr, &approx);
     const std::vector<Half4> cpu = Cpu(s, w, h, in);
     const Drift d = Compare(cpu, gpu, kMaxAbs);
-    std::printf("  [%s] max %.3g mean %.3g frac>%.0e %.3g approx 0x%x\n", name, d.maxAbs, d.meanAbs,
+    fmt::print("  [{}] max {:.3g} mean {:.3g} frac>{:.0e} {:.3g} approx 0x{:x}\n", name, d.maxAbs, d.meanAbs,
                 kMaxAbs, d.fracOver, approx);
     EXPECT_EQ(approx, expectApprox) << name;
     return d;
@@ -321,7 +322,7 @@ TEST(GpuPost, CameraStyleCrackDirectLight)
                 if (e > 0.05f) { ++over; break; }
             }
         }
-    std::printf("  [camera crack] %zu pixels off the faces, %zu differ by > 0.05\n", n, over);
+    fmt::print("  [camera crack] {} pixels off the faces, {} differ by > 0.05\n", n, over);
     ASSERT_GT(n, static_cast<size_t>(w * h / 2));
     EXPECT_LE(static_cast<double>(over), 0.05 * static_cast<double>(n));
 }
@@ -398,7 +399,7 @@ VhsDrift VhsCompare(const char* name, const PostProcessSettings& s)
             }
     d.blockMean = bm / blocks;
     d.noiseRatio = std::sqrt(ng / std::max(nc, 1e-12));
-    std::printf("  [%s] max %.3g mean %.3g pixels > 2/255: %.4g  block mean %.3g  noise gpu/cpu %.3f\n", name, d.px.maxAbs,
+    fmt::print("  [{}] max {:.3g} mean {:.3g} pixels > 2/255: {:.4g}  block mean {:.3g}  noise gpu/cpu {:.3f}\n", name, d.px.maxAbs,
                 d.px.meanAbs, d.px.fracOver, d.blockMean, d.noiseRatio);
     return d;
 }
@@ -470,7 +471,7 @@ TEST(GpuPost, PreviewDisplayIsExposedReinhard)
                 }
                 ASSERT_EQ(geo::HalfBitsToFloat(gpu[i].w), 1.0f);
             }
-        std::printf("  [preview display EV %+.1f, %dx%d] max %.3g\n", c.ev, aw, ah, worst);
+        fmt::print("  [preview display EV {:+.1f}, {}x{}] max {:.3g}\n", c.ev, aw, ah, worst);
         EXPECT_LE(worst, kTol);
     }
 }
@@ -629,13 +630,13 @@ TEST(GpuPost, DitherIsUnbiasedAndBreaksBanding)
     for (int g = 0; g < 5; ++g)
     {
         const double mean = sum[g] / n[g], tol = 4.0 * 0.5 / std::sqrt(static_cast<double>(n[g]));
-        std::printf("  [dither] %s mean error %+.4f LSB (bound %.4f), without dither %+.4f\n",
+        fmt::print("  [dither] {} mean error {:+.4f} LSB (bound {:.4f}), without dither {:+.4f}\n",
                     g == 0 ? "gradient  " : "flat band ", mean, tol, plainSum[g] / n[g]);
         EXPECT_LE(std::fabs(mean), tol);
     }
     const Runs rd = RunsOf(q), rp = RunsOf(plain);
-    std::printf("  [dither] runs of one code along the gradient: mean %.2f px, longest %d px dithered; mean %.1f px, "
-                "longest %d px plain; max error %.3f LSB\n", rd.mean, rd.longest, rp.mean, rp.longest, worst);
+    fmt::print("  [dither] runs of one code along the gradient: mean {:.2f} px, longest {} px dithered; mean {:.1f} px, "
+                "longest {} px plain; max error {:.3f} LSB\n", rd.mean, rd.longest, rp.mean, rp.longest, worst);
     EXPECT_GE(rp.mean, 80.0);
     EXPECT_LE(rd.mean, kDitherMaxMeanRun);
 }
@@ -696,7 +697,7 @@ TEST(GpuPost, DitherMatchesTheCpuTwin)
             EXPECT_LT(std::fabs(pre - std::round(pre)), 1e-3) << "pixel " << x << "," << y << " channel " << c;
             EXPECT_EQ(std::abs(cpu - gpu[i * 3 + c]), 1);
         }
-    std::printf("  [dither] CPU twin vs GPU: %zu of %zu codes differ (all at a rounding boundary)\n",
+    fmt::print("  [dither] CPU twin vs GPU: {} of {} codes differ (all at a rounding boundary)\n",
                 mismatches, gpu.size());
 }
 
@@ -734,7 +735,7 @@ TEST(GpuPost, PerfAt720p)
         const auto t0 = std::chrono::steady_clock::now();
         b.Grade(c.s);
         const double cpuMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        std::printf("  [perf 1280x720] %-22s GPU %.2f ms   CPU %.1f ms\n", c.name, best, cpuMs);
+        fmt::print("  [perf 1280x720] {:<22} GPU {:.2f} ms   CPU {:.1f} ms\n", c.name, best, cpuMs);
         EXPECT_LT(best, 1000.0);
     }
 }

@@ -1,5 +1,6 @@
 // The near-star buffer (Universe/NearStars.h): binning, layout and the cache.
 
+#include <fmt/format.h>
 #include <gtest/gtest.h>
 
 #include <cstdio>
@@ -184,7 +185,7 @@ TEST(UniverseNearStars, TheNearestStarIsAFewParsecsAway)
         {
             best = d;
             if (std::getenv("BHR_PRINT_NEAREST"))
-                std::printf("nearest %.9g %.9g %.9g L %.4g T %.5g\n", p[0], p[1], p[2], p[3], p[4]);
+                fmt::print("nearest {:.9g} {:.9g} {:.9g} L {:.4g} T {:.5g}\n", p[0], p[1], p[2], p[3], p[4]);
         }
     }
     // Poisson with 0.0698 per pc^3: the nearest is at ~1.5 pc, essentially always under 5.

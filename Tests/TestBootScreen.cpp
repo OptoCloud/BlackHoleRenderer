@@ -1,5 +1,6 @@
 // The CPU-drawn start-up screen (Renderer/BootScreen.h): black and white, a bar, text.
 
+#include <fmt/format.h>
 #include <gtest/gtest.h>
 
 #include <cstdio>
@@ -91,7 +92,7 @@ TEST(BootScreen, OptionalDumpForLookDev)
     boot::DrawScreen(px, 1920, 1080, s);
     FILE* f = std::fopen(out, "wb");
     ASSERT_TRUE(f);
-    std::fprintf(f, "P6\n1920 1080\n255\n");
+    fmt::print(f, "P6\n1920 1080\n255\n");
     for (uint32_t p : px) { const unsigned char c[3] = {static_cast<unsigned char>(p & 0xFF), static_cast<unsigned char>((p >> 8) & 0xFF), static_cast<unsigned char>((p >> 16) & 0xFF)}; std::fwrite(c, 1, 3, f); }
     std::fclose(f);
 }
