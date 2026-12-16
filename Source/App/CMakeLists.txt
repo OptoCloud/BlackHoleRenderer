@@ -14,6 +14,7 @@ add_library(AppCore STATIC
     State/VrGovernor.cpp
     State/VrEye.cpp
     State/DesktopInput.cpp
+    Frame/FrameView.cpp
     PlaybackStrip.cpp
 )
 target_include_directories(AppCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
@@ -30,8 +31,14 @@ add_executable(BlackHoleRenderer
     Ui/VrPanel.cpp
     Ui/BodyPanel.cpp
     Capture.cpp
-    Present.cpp
     Frame.cpp
+    # The frame's steps (free functions over narrow contexts).
+    Frame/FarProbe.cpp
+    Frame/FramePacing.cpp
+    Frame/FramePrepare.cpp
+    Frame/FramePresent.cpp
+    Frame/FrameRecord.cpp
+    Frame/TracerDeps.cpp
     VrFrame.cpp
     ScenarioIO.cpp
     SettingsIO.cpp

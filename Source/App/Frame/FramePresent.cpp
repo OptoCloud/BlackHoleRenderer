@@ -3,11 +3,15 @@
 // undithered 8-bit rounding of the blit into the sRGB swapchain. The images the passes read
 // (the storage image, the post chains' outputs) stay undithered for the EXR captures.
 
-#include "Frame/FramePresent.h"
+#include "App/Frame/FramePresent.h"
 #include "App/State/LiveView.h"
 #include "App/State/PreviewSettings.h"
 #include "BlackHole/TileRenderer.h"
+#include "App/FrameView.h"
+#include "App/State/PostState.h"
 #include "Renderer/Renderer.h"
+
+#include <cstring>
 #include "PostProcessCore/OutputDither.h"
 
 #include <cstdint>
@@ -61,5 +65,30 @@ void PresentView(const PresentCtx& c, RenderMode effective, bool pictureChanged)
     c.renderer.PresentStorageImage(params);
 }
 
+// After submit: the CPU grade of the converged full render. Done after submit (device idle)
+// so hdrColor holds the converged result; presented next frame and kept because TileRenderer
+// then skips its Normal composite. Runs once per convergence (post.dirty), not per frame.
+void CpuGradeStep(const CpuGradeCtx& c, const FrameView& view, uint64_t frameNo)
+{
+    PostState& post = c.post;
+    if (post.cpuEnabled && post.dirty
+        && view.effective == RenderMode::Full
+        && c.tile.GetDebugView() == TileRenderer::DebugView::Normal
+        && c.tile.IsComplete()
+        && post.cpu.Width() == view.width && post.cpu.Height() == view.height)
+    {
+        const uint32_t w = view.width, h = view.height;
+        auto linear = c.renderer.ReadbackImageRGBA16F(c.tile.GetHdrColorImage(), w, h);
+        if (linear.empty())     // readback failed: keep the buffer's previous content
+            linear.assign(static_cast<size_t>(w) * h * 4, 0);
+        std::memcpy(post.cpu.InputBuffer(), linear.data(),
+                    static_cast<size_t>(w) * h * 4 * sizeof(uint16_t));
+        post.resolved.frameIndex = static_cast<uint32_t>(frameNo);
+        post.cpu.ApplyWithCameraStress(post.resolved);
+        c.renderer.UploadStorageImageRGBA16F(
+            reinterpret_cast<const uint16_t*>(post.cpu.OutputBuffer()), w, h);
+        post.dirty = false;
+    }
+}
 
 } // namespace bhr
