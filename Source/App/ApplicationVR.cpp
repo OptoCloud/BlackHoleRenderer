@@ -44,8 +44,6 @@ constexpr VkFormat kEyeHdrFormat    = VK_FORMAT_R16G16B16A16_SFLOAT;
 // sliders): the governor may not go
 // below them, so near the hole the frame rate gives way before the picture does (the
 // headset's compositor reprojects between frames). Absolute limits of the sliders:
-constexpr float kFloorResScale = 0.25f;
-constexpr float kFloorDensity  = 1.0f / 12.0f;   // below this the fill-in leaves holes
 
 void Barrier(VkCommandBuffer cmd, VkImage image,
              VkImageLayout oldLayout, VkImageLayout newLayout,
@@ -472,89 +470,18 @@ CameraData Application::BuildVREyeCamera(int eye, VkExtent2D activeExtent) const
 // --------------------------------------------------------------------------
 void Application::UpdateVRQuality()
 {
-    const float wallMs = m_timer.DeltaTime() * 1000.0f;
-    if (wallMs <= 0.0f)
-        return;
-    m_vrGov.wallMs = (m_vrGov.wallMs <= 0.0f) ? wallMs : glm::mix(m_vrGov.wallMs, wallMs, 0.15f);
-
-    // What the frame cost, rather than how far apart the compositor let the frames be: the
-    // wall time is quantised to display refreshes (a frame that fits reads exactly one
-    // interval, one that just misses reads two), the GPU timestamps of the previous frame plus
-    // the CPU time spent recording it are not. The frame loop is serial (the queue-idle wait
-    // in RenderVRFrame), so their sum is the frame's critical path, and the previous frame's
-    // timestamps are complete here. Without timestamps (none recorded, not available) the
-    // wall time is used as before.
-    float gpuMs = 0.0f;
-    m_vrGov.costTimed = m_vrGov.lastSubmitted && m_renderer.GetTimestamps().SlotSpanMs(m_renderer.GetDevice(), m_vrGov.lastSlot, gpuMs);
-    m_vrGov.gpuMs = m_vrGov.costTimed ? gpuMs : 0.0f;
-    const float dtMs = m_vrGov.costTimed ? gpuMs + m_vrGov.cpuMs : wallMs;
-    // The measured cost leaves out the compositor's own GPU work (distortion, reprojection)
-    // and the CPU outside the measured span; it aims a tenth below the frame interval.
-    // Wall time already contains both.
-    constexpr float kCostAim = 0.9f;
-    const float aim = m_vrGov.costTimed ? kCostAim : 1.0f;
-
-    // A lone stall (file dialog, window drag, shader compile) says nothing about
-    // render cost; only react if it persists.
-    if (dtMs > 250.0f && ++m_vrGov.hitchFrames < 3)
-        return;
-    if (dtMs <= 250.0f)
-        m_vrGov.hitchFrames = 0;
-
-    m_vrGov.frameMs = (m_vrGov.frameMs <= 0.0f) ? dtMs : glm::mix(m_vrGov.frameMs, dtMs, 0.15f);
-    m_vrGov.worstMs = std::max(m_vrGov.worstMs, dtMs);
-
-    const float targetFps = std::max(m_vrGov.targetFps, kVRMinFps);
-    const float targetMs  = aim * 1000.0f / targetFps;
-    const float floorMs   = aim * 1000.0f / kVRMinFps;
-
-    if (dtMs > targetMs * 1.08f)
-    {
-        ++m_vrGov.overruns;
-        float cut = 1.0f;
-        if (dtMs > floorMs)
-        {
-            cut = (m_vrGov.overruns >= 2) ? 0.5f : 0.7f;    // the floor is defended immediately
-            ++m_vrGov.framesBelowFloor;
-        }
-        else if (m_vrGov.overruns >= 2)                     // one late frame is noise; two is load
-            cut = std::clamp(std::pow(targetMs / dtMs, 0.75f), 0.6f, 1.0f);
-        if (cut < 1.0f)
-        {
-            m_vrGov.budget *= cut;
-            m_vrGov.ceiling = m_vrGov.budget;
-        }
-    }
-    else
-    {
-        m_vrGov.overruns = 0;
-        m_vrGov.ceiling  = std::min(m_vrGov.ceiling * 1.0015f, 1.0f);
-        if (dtMs < targetMs * 0.88f && m_vrGov.frameMs < targetMs * 0.88f)
-        {
-            m_vrGov.budget *= 1.03f;                        // clear headroom
-            m_vrGov.ceiling = std::max(m_vrGov.ceiling, m_vrGov.budget);
-        }
-        else if (m_vrGov.budget < m_vrGov.ceiling)
-            m_vrGov.budget = std::min(m_vrGov.budget * 1.01f, m_vrGov.ceiling);   // on target: probe
-    }
-
-    const float kMinResScale = std::clamp(m_vrGov.minScale, kFloorResScale, 1.0f);
-    const float kMinDensity  = std::clamp(m_vrGov.minDensity, kFloorDensity, 1.0f);
-    const float kMinBudget   = kMinResScale * kMinResScale * kMinDensity;
-    m_vrGov.budget = std::clamp(m_vrGov.budget, kMinBudget, 1.0f);
+    VrFrameCost cost;
+    cost.wallMs = m_timer.DeltaTime() * 1000.0f;
+    // What the frame cost, rather than how far apart the compositor let the frames be (see
+    // StepGovernor). The previous frame's timestamps are complete here: the loop is serial.
+    if (cost.wallMs > 0.0f)
+        cost.timed = m_vrGov.lastSubmitted
+                  && m_renderer.GetTimestamps().SlotSpanMs(m_renderer.GetDevice(), m_vrGov.lastSlot, cost.gpuMs);
     // BHR_VR_BUDGET=<0..1> pins the budget (governor off): for measuring cost.
-    EnvNumber("BHR_VR_BUDGET", m_vrGov.budget, kMinBudget, 1.0);
-
-    // Spend the budget on resolution and density together (scale^2 * density).
-    m_vrGov.resScale = std::clamp(std::pow(m_vrGov.budget, 0.25f), kMinResScale, 1.0f);
-    m_vrGov.density  = std::clamp(m_vrGov.budget / (m_vrGov.resScale * m_vrGov.resScale), kMinDensity, 1.0f);
-
-    // Even dimensions, never below a usable minimum.
-    auto scaled = [&](uint32_t full) {
-        const auto v = static_cast<uint32_t>(static_cast<float>(full) * m_vrGov.resScale + 0.5f) & ~1u;
-        return std::clamp(v, 64u, full);
-    };
-    m_vrs.activeExtent = {scaled(m_vrs.eyeExtent.width), scaled(m_vrs.eyeExtent.height)};
+    if (double pin = 0.0; EnvNumber("BHR_VR_BUDGET", pin))
+        cost.pinnedBudget = pin;
+    if (const auto size = StepGovernor(m_vrGov, cost, {m_vrs.eyeExtent.width, m_vrs.eyeExtent.height}))
+        m_vrs.activeExtent = {size->width, size->height};
 }
 
 bool Application::RenderVRFrame(long frameNo)

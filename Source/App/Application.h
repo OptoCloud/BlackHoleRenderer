@@ -376,7 +376,7 @@ private:
     PostState m_post;                   // settings, drivers, CPU grade (App/State/PostState.h)
 
     // ---- VR state ----------------------------------------------------------
-    static constexpr float kVRMinFps = 24.0f;   // hard floor the governor defends
+    static constexpr float kVRMinFps = kVrMinFps;   // hard floor the governor defends (App/State/VrGovernor.h)
 
     VRRequest      m_vrRequest = VRRequest::Off;
     std::unique_ptr<VRSystem> m_vr;

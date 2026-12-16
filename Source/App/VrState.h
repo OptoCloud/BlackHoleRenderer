@@ -7,6 +7,7 @@
 #include "Progressive/SparseRenderer.h"
 #include "Renderer/DisplayPass.h"
 #include "Renderer/Image.h"
+#include "App/State/VrGovernor.h"
 
 #include <cstdint>
 
@@ -44,31 +45,6 @@ struct VrState
     bool           singlePrecision = true;       // float32 tracer (BHR_VR_FP64=1 selects the double one)
     float          weakFieldM = 12.0f;           // analytic far-field beyond this impact parameter (0 = off)
     int            maxSteps = 192;               // geodesic step cap in VR (latency of the slowest ray)
-};
-
-// Picks the render scale and sample density of the next frame from the last frame's cost
-// so the headset never drops below the minimum rate (Application::kVRMinFps).
-struct VrGovernor
-{
-    float    targetFps = 45.0f;                  // governor aim (>= kVRMinFps)
-    float    minScale = 0.6f;                    // governor floor: eye resolution scale
-    float    minDensity = 0.4f;                  // governor floor: near-hole ray density
-    float    budget = 0.25f;                     // fraction of the full eye's pixels traced per frame
-    float    resScale = 0.5f;                    // per-axis render scale derived from the budget
-    float    density = 1.0f;                     // sample density derived from the budget
-    float    frameMs = 0.0f;                     // smoothed frame cost the governor steers by (GPU + CPU, or wall time)
-    float    wallMs = 0.0f;                      // smoothed wall time between frames (the frame rate shown)
-    float    cpuMs = 0.0f;                       // last frame: CPU time from the queue-idle wait to the submit
-    float    gpuMs = 0.0f;                       // last frame: GPU time of its command buffer (timestamps)
-    bool     costTimed = false;                  // the last governor step used GPU + CPU cost (not wall time)
-    bool     lastSubmitted = false;              // the previous frame was recorded and submitted
-    uint32_t lastSlot = 0;                       // its frame slot (for its timestamps)
-    float    worstMs = 0.0f;                     // worst frame in the current stats window
-    int      hitchFrames = 0;
-    float    ceiling = 1.0f;                     // budget at the last overrun (relaxes slowly)
-    int      overruns = 0;                       // consecutive frames slower than the target
-    long     framesBelowFloor = 0;               // frames slower than kVRMinFps (after warm-up)
-    double   statsClock = 0.0;
 };
 
 } // namespace bhr

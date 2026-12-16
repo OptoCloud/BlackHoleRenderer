@@ -2,7 +2,7 @@
 # Entries only ever shrink: split a file to lower or remove its entry, then run
 # tools/check-file-size.sh --update. Do not add or raise entries.
 Source/App/Application.cpp	2189
-Source/App/ApplicationVR.cpp	873
+Source/App/ApplicationVR.cpp	800
 Source/App/Timeline.cpp	808
 Source/BlackHole/TileRenderer.cpp	865
 Source/FlatSpace/SkyRenderer.cpp	758

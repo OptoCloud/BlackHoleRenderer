@@ -11,6 +11,7 @@ add_library(AppCore STATIC
     State/PostState.cpp
     State/Scene.cpp
     State/TimelinePlayer.cpp
+    State/VrGovernor.cpp
     PlaybackStrip.cpp
 )
 target_include_directories(AppCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)

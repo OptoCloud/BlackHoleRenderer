@@ -39,6 +39,7 @@ add_executable(BlackHoleTests
     # GUI shell state machine, and the app's ImGui panels laid out offscreen (no window).
     TestUiShell.cpp
     TestUiCommands.cpp
+    TestVrGovernor.cpp
     TestGuiLayout.cpp
     TestPlaybackStrip.cpp
     TestEnv.cpp
