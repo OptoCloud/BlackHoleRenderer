@@ -1,6 +1,7 @@
 // Window and capture: borderless full screen (F11) and the quick screenshot.
 
 #include "Application.h"
+#include "VR/VRSystem.h"
 #include "Assets/ExrWriter.h"
 #include "App/Ui/UiHelpers.h"
 #include "Utils/Log.h"
@@ -18,9 +19,9 @@ namespace bhr {
 
 void Application::ToggleFullscreen()
 {
-    if (RenderLocked() || m_vr.IsActive())
+    if (RenderLocked() || m_vr->IsActive())
     {
-        ShowToast(m_vr.IsActive() ? "Full screen is not available in VR" : "Full screen cannot change while the render is locked", 3.0);
+        ShowToast(m_vr->IsActive() ? "Full screen is not available in VR" : "Full screen cannot change while the render is locked", 3.0);
         return;
     }
     GLFWwindow* win = m_window.GetHandle();

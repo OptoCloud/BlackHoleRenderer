@@ -2,6 +2,7 @@
 
 #include "App/AppUtil.h"
 #include "App/Application.h"
+#include "VR/VRSystem.h"
 #include "App/Ui/UiHelpers.h"
 #include "UI/PauseMenu.h"
 #include "UI/UiKit.h"
@@ -53,9 +54,9 @@ void Application::DrawPauseMenu()
     view.adjust = adjust.c_str();
     view.render = render.c_str();
     view.saveTooltip = m_startup.savePath;
-    view.renderDisabled = JobActive() || m_vr.IsActive();
+    view.renderDisabled = JobActive() || m_vr->IsActive();
     view.exitDisabled = RenderLocked();
-    view.vr = m_vr.IsActive();
+    view.vr = m_vr->IsActive();
     switch (ui::DrawPauseMenuMain(view))
     {
         case ui::PauseAction::None: break;

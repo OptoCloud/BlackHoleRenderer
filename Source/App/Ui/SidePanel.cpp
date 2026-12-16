@@ -2,6 +2,7 @@
 // menu on the left), with the page row, the search box and the panel groups.
 
 #include "App/Application.h"
+#include "VR/VRSystem.h"
 #include "App/Ui/UiHelpers.h"
 #include "UI/UiKit.h"
 
@@ -67,14 +68,14 @@ bool Application::BeginSidePanel()
         const char* pages[] = {"Renderer", "Flight", "Camera", "Black Hole", "Disk", "Objects", "Sky", "Post FX", "Timeline", "Stats", "VR"};
         bool found = false;
         for (const char* p : pages)
-            if (m_panel.page == p && (std::strcmp(p, "VR") != 0 || m_vr.IsActive())) found = true;
+            if (m_panel.page == p && (std::strcmp(p, "VR") != 0 || m_vr->IsActive())) found = true;
         if (!found) m_panel.page = "Renderer";
         const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
         const ImGuiStyle& st = ImGui::GetStyle();
         bool first = true;
         for (const char* p : pages)
         {
-            if (std::strcmp(p, "VR") == 0 && !m_vr.IsActive()) continue;
+            if (std::strcmp(p, "VR") == 0 && !m_vr->IsActive()) continue;
             const float bw2 = ImGui::CalcTextSize(p).x + st.FramePadding.x * 2.0f;
             if (!first)
             {

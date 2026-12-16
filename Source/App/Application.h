@@ -5,14 +5,11 @@
 #include "Platform/Timer.h"
 #include "Renderer/Renderer.h"
 #include "Scene/Camera.h"
-#include "FlatSpace/SkyRenderer.h"
-#include "BlackHole/BlackHoleRenderer.h"
 #include "BlackHole/TileRenderer.h"
 #include "Progressive/SparseRenderer.h"
-#include "UI/ImGuiBackend.h"
+#include "UI/GuiTexture.h"
 #include "UI/UiKit.h"
 #include "PostProcessBackend/CpuPostProcessBackend.h"
-#include "VR/VRSystem.h"
 #include "PostProcessGpu/GpuPostChain.h"
 #include "PostProcessCore/PostEffects.h"
 #include "Timeline.h"
@@ -42,10 +39,17 @@
 #include <array>
 #include <chrono>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace bhr {
+
+// Held by pointer: only the files that use them include their headers.
+class SkyRenderer;
+class BlackHoleRenderer;
+class ImGuiBackend;
+class VRSystem;
 
 class Application
 {
@@ -383,12 +387,12 @@ private:
 
     Window            m_window;
     WindowPacing      m_pacing;      // full screen, frame limit (App/State/WindowPacing.h)
-    SkyRenderer       m_sky;
+    std::unique_ptr<SkyRenderer>       m_sky;
     Renderer          m_renderer;
-    BlackHoleRenderer m_blackHole;
+    std::unique_ptr<BlackHoleRenderer> m_blackHole;
     LiveView          m_live;        // realtime preview tracer and the GPU post chains (App/State/LiveView.h)
     TileRenderer      m_tile;
-    ImGuiBackend      m_imgui;
+    std::unique_ptr<ImGuiBackend>      m_imgui;
     Timer             m_timer;
     Scene             m_scene;       // camera, its tiered place, the objects around it (App/State/Scene.h)
 
@@ -411,7 +415,7 @@ private:
     static constexpr float kVRMinFps = 24.0f;   // hard floor the governor defends
 
     VRRequest      m_vrRequest = VRRequest::Off;
-    VRSystem       m_vr;
+    std::unique_ptr<VRSystem> m_vr;
     VrState        m_vrs;                       // eyes, in-headset panel, rig (App/VrState.h)
     VrGovernor     m_vrGov;                     // frame-rate governor state
 

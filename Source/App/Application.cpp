@@ -1,4 +1,8 @@
 #include "Application.h"
+#include "BlackHole/BlackHoleRenderer.h"
+#include "FlatSpace/SkyRenderer.h"
+#include "UI/ImGuiBackend.h"
+#include "VR/VRSystem.h"
 #include "App/Ui/UiFormat.h"
 #include "Assets/ExrWriter.h"
 #include "BlackHole/UnitCosts.h"
@@ -48,6 +52,10 @@ Application::Application(bool hiddenWindow)
         }
         return info;
     }())
+    , m_sky(std::make_unique<SkyRenderer>())
+    , m_blackHole(std::make_unique<BlackHoleRenderer>())
+    , m_imgui(std::make_unique<ImGuiBackend>())
+    , m_vr(std::make_unique<VRSystem>())
 {
 }
 
@@ -81,10 +89,10 @@ void Application::Init()
         }
 
     Renderer::InitOptions rendererOptions;
-    if (m_vrRequest != VRRequest::Off && m_vr.Init(m_vrRequest == VRRequest::Simulated))
+    if (m_vrRequest != VRRequest::Off && m_vr->Init(m_vrRequest == VRRequest::Simulated))
     {
-        rendererOptions.instanceExtensions = m_vr.GetInstanceExtensions();
-        rendererOptions.deviceExtensions   = [this](VkPhysicalDevice pd) { return m_vr.GetDeviceExtensions(pd); };
+        rendererOptions.instanceExtensions = m_vr->GetInstanceExtensions();
+        rendererOptions.deviceExtensions   = [this](VkPhysicalDevice pd) { return m_vr->GetDeviceExtensions(pd); };
         // The headset compositor paces the frame; also waiting on the desktop
         // monitor's refresh would throttle the headset to it.
         rendererOptions.vsync = false;
@@ -110,11 +118,11 @@ void Application::Init()
 
     // Interactive sessions start in borderless full screen, BEFORE the renderer is built, so the
     // start-up screen is already full screen (F11 leaves it; BHR_WINDOWED=1 skips it).
-    if (!Scripted() && !m_vr.IsActive() && !EnvFlag("BHR_WINDOWED"))
+    if (!Scripted() && !m_vr->IsActive() && !EnvFlag("BHR_WINDOWED"))
         ToggleFullscreen();
     // A window started by another program (a terminal, a script) is denied the foreground and
     // opens behind it. Stay on top while starting up, and take focus; cleared when Init is done.
-    if (!Scripted() && !m_vr.IsActive())
+    if (!Scripted() && !m_vr->IsActive())
     {
         glfwSetWindowAttrib(m_window.GetHandle(), GLFW_FLOATING, GLFW_TRUE);
         glfwFocusWindow(m_window.GetHandle());
@@ -122,12 +130,12 @@ void Application::Init()
     }
 
     // The start-up screen can draw as soon as the swapchain exists, before the first pipeline.
-    if (!Scripted() && !m_vr.IsActive())
+    if (!Scripted() && !m_vr->IsActive())
         rendererOptions.onReadyToPresent = [this] {
             boot::SetCallback([this](const boot::Step& step) { DrawBootFrame(step); });
         };
-    m_renderer.Init(m_window, m_sky, rendererOptions);
-    m_imgui.Init(m_window.GetHandle(), m_renderer);
+    m_renderer.Init(m_window, *m_sky, rendererOptions);
+    m_imgui->Init(m_window.GetHandle(), m_renderer);
 
     // Install our scroll callback, chaining to ImGui's (installed above) so the
     // UI still receives wheel events.
@@ -137,7 +145,7 @@ void Application::Init()
     s_scrollApp = this;
     m_input.prevScrollCb = glfwSetScrollCallback(m_window.GetHandle(), &Application::ScrollCallback);
 
-    m_blackHole.Init(m_renderer.GetAllocator(), TracedBody());
+    m_blackHole->Init(m_renderer.GetAllocator(), TracedBody());
     m_nearStars.Init(m_renderer.GetAllocator(), m_renderer.GetDevice());
     m_nearStarsOn = !EnvFlag("BHR_NO_NEAR_STARS");
     {
@@ -145,7 +153,7 @@ void Application::Init()
         if (EnvNumber("BHR_FPS_CAP", cap, 0.0, 1000.0))
             m_pacing.fpsCap = static_cast<int>(cap);
     }
-    m_renderer.SetSkyBlackHoleBuffer(m_blackHole.GetUBO(), BlackHoleRenderer::GetUBOSize());
+    m_renderer.SetSkyBlackHoleBuffer(m_blackHole->GetUBO(), BlackHoleRenderer::GetUBOSize());
 
     // The live view is blitted to an sRGB swapchain, which applies the display encode
     // itself (Tonemap.hlsl relies on the same thing). PostProcessSettings defaults to
@@ -161,7 +169,7 @@ void Application::Init()
         glfwSetWindowAttrib(m_window.GetHandle(), GLFW_FLOATING, GLFW_FALSE);   // keep the focus, drop the top-most
         m_pacing.startOnTop = false;
     }
-    if (m_vr.IsActive())
+    if (m_vr->IsActive())
         InitVR();
     InitLivePost();
 
@@ -234,18 +242,18 @@ void Application::Init()
 
     // The start-up screen shows unless something asked for an immediate render:
     // headless jobs, VR, the BHR_SHOT auto-capture, or BHR_NOSTARTUP=1 / --no-startup.
-    if (Scripted() || m_vr.IsActive() || m_skipStartup || EnvFlag("BHR_NOSTARTUP"))
+    if (Scripted() || m_vr->IsActive() || m_skipStartup || EnvFlag("BHR_NOSTARTUP"))
         m_shell.ui = UiState::Fly;
     InitScenarios();
     m_binds.Load();
     LoadSettings();
-    if (m_vr.IsActive())
+    if (m_vr->IsActive())
         ApplyVREnvOverrides();   // a launch-time BHR_VR_* value beats the saved one
     else
         EnvFlag("BHR_VR_POST", m_post.livePostEnabled);   // the same switch for the desktop GPU post FX
     // Interactive desktop sessions start in flight mode (keys and mouse are thrusters). Scripted
     // runs and VR keep the plain camera.
-    if (!Scripted() && !m_vr.IsActive())
+    if (!Scripted() && !m_vr->IsActive())
     {
         SetFlightMode(true);
         m_hud.toast.clear();          // no "flight mode on" over the start-up screen
@@ -320,7 +328,7 @@ void Application::HandleResize(bool sceneChanged)
         m_live.sparse.Resize(sinfo);
         m_post.dirty = true;
         InitLivePost();
-        if (m_vr.IsActive())
+        if (m_vr->IsActive())
             RefreshVRRenderers();
         LOG_INFO("Swapchain recreated at the same size ({}x{}): kept the traced frame", ext.width, ext.height);
         return;
@@ -333,7 +341,7 @@ void Application::HandleResize(bool sceneChanged)
     InitLivePost();
     // Every caller of HandleResize has the device idle and may have replaced the
     // sky / mesh buffers, so the per-eye VR renderers need the same rewrite.
-    if (m_vr.IsActive())
+    if (m_vr->IsActive())
         RefreshVRRenderers();
     m_camMotion.havePrev = false;
 }
@@ -352,7 +360,7 @@ std::string Application::LoadSceneMesh(const std::string& pathIn)
         const mesh::MeshBvh bvh = mesh::BuildBvh(tris);
 
         vkDeviceWaitIdle(m_renderer.GetDevice());        // the old buffers may still be in flight
-        m_blackHole.SetMesh(m_renderer.GetAllocator(), bvh);
+        m_blackHole->SetMesh(m_renderer.GetAllocator(), bvh);
         auto& p = TracedBody();
         p.objEnabled = true;
         p.objShape   = 4;
@@ -381,10 +389,10 @@ bool Application::ReloadSky(const std::function<void()>& load, const std::string
 {
     VkDevice device = m_renderer.GetDevice();
     vkDeviceWaitIdle(device); // GPU must be done with the old cubemap before Shutdown frees it
-    m_sky.Shutdown(device, m_renderer.GetAllocator());
+    m_sky->Shutdown(device, m_renderer.GetAllocator());
     auto initProcedural = [&] {
         // The generated sky is the physical starfield, drawn per ray: the cubemap is a stub.
-        m_sky.Init(device, m_renderer.GetAllocator(), m_renderer.GetGraphicsQueue(), m_renderer.GetQueueFamily(),
+        m_sky->Init(device, m_renderer.GetAllocator(), m_renderer.GetGraphicsQueue(), m_renderer.GetQueueFamily(),
                    SkyRenderer::kStubFaceSize);
     };
 
@@ -403,7 +411,7 @@ bool Application::ReloadSky(const std::function<void()>& load, const std::string
         initProcedural();   // leave the renderer with a working sky, not a torn-down one
     }
 
-    m_renderer.RefreshSkyDescriptor(m_sky);
+    m_renderer.RefreshSkyDescriptor(*m_sky);
     HandleResize(); // refreshes SparseRenderer/TileRenderer's sky descriptors too
     return ok;
 }
@@ -416,7 +424,7 @@ void Application::ReloadSkyProcedural()
 void Application::ReloadSkyEquirect(const std::string& pathIn)
 {
     const std::string path = TrimPath(pathIn);
-    if (ReloadSky([&] { m_sky.InitFromFile(m_renderer.GetDevice(), m_renderer.GetAllocator(),
+    if (ReloadSky([&] { m_sky->InitFromFile(m_renderer.GetDevice(), m_renderer.GetAllocator(),
                                            m_renderer.GetGraphicsQueue(), m_renderer.GetQueueFamily(), path); },
                   path))
         PushRecent(m_skyUI.recentEquirect, path);
@@ -427,7 +435,7 @@ void Application::ReloadSkyCubeFaces(const std::array<std::string, 6>& facePaths
     std::array<std::string, 6> facePaths;
     for (size_t i = 0; i < facePaths.size(); ++i)
         facePaths[i] = TrimPath(facePathsIn[i]);
-    if (ReloadSky([&] { m_sky.InitFromCubeFaces(m_renderer.GetDevice(), m_renderer.GetAllocator(),
+    if (ReloadSky([&] { m_sky->InitFromCubeFaces(m_renderer.GetDevice(), m_renderer.GetAllocator(),
                                                 m_renderer.GetGraphicsQueue(), m_renderer.GetQueueFamily(), facePaths); },
                   "6-face"))
         PushRecent(m_skyUI.recentCubeFaces, facePaths);
@@ -436,7 +444,7 @@ void Application::ReloadSkyCubeFaces(const std::array<std::string, 6>& facePaths
 void Application::ReloadSkyMergedCube(const std::string& pathIn)
 {
     const std::string path = TrimPath(pathIn);
-    if (ReloadSky([&] { m_sky.InitFromMergedCube(m_renderer.GetDevice(), m_renderer.GetAllocator(),
+    if (ReloadSky([&] { m_sky->InitFromMergedCube(m_renderer.GetDevice(), m_renderer.GetAllocator(),
                                                  m_renderer.GetGraphicsQueue(), m_renderer.GetQueueFamily(), path); },
                   path))
         PushRecent(m_skyUI.recentMerged, path);
@@ -682,8 +690,8 @@ SparseRenderer::InitInfo Application::MakeSparseInfo(VkExtent2D extent, VkImage 
     info.extent               = extent;
     info.outputImage          = out;
     info.outputImageView      = outView;
-    info.blackHoleRenderer    = &m_blackHole;
-    info.skyRenderer          = &m_sky;
+    info.blackHoleRenderer    = m_blackHole.get();
+    info.skyRenderer          = m_sky.get();
     info.singlePrecision      = m_live.previewSinglePrecision;
     return info;
 }
@@ -695,9 +703,9 @@ TileRenderer::InitInfo Application::MakeTileInfo(VkExtent2D extent)
     info.extent               = extent;
     info.outputImage          = m_renderer.GetStorageImage();
     info.outputImageView      = m_renderer.GetStorageImageView();
-    info.blackHoleRenderer    = &m_blackHole;
+    info.blackHoleRenderer    = m_blackHole.get();
     info.params               = &TracedBody();
-    info.skyRenderer          = &m_sky;
+    info.skyRenderer          = m_sky.get();
     return info;
 }
 
@@ -773,7 +781,7 @@ void Application::UpdateFarPoint(double fovY, uint32_t heightPx)
                 // to the ship, not to this camera, and is cleared like in the change test above.
                 BlackHoleParams probeBp = bp;
                 probeBp.cameraVel = DVec4(0.0);
-                m_blackHole.Record(cmd, probeBp);
+                m_blackHole->Record(cmd, probeBp);
                 m_farProbe.Render(cmd, cam, /*cameraMoved=*/true);
             });
         if (px.size() == static_cast<size_t>(kProbe) * kProbe * 4)
@@ -836,7 +844,7 @@ void Application::UpdateFarPoint(double fovY, uint32_t heightPx)
 // What EffectiveMode needs from outside the mode state, this frame.
 ModeInputs Application::ModeIn() const
 {
-    return {.vrActive  = m_vr.IsActive(),
+    return {.vrActive  = m_vr->IsActive(),
             .inStudio  = m_shell.ui == UiState::Render,
             .jobActive = JobActive(),
             .farTier   = m_far.tier,
@@ -1011,7 +1019,7 @@ void Application::MainLoop()
         }
 
         // VR owns the whole frame (its own pacing, per-eye renderers, submission).
-        if (m_vr.IsActive())
+        if (m_vr->IsActive())
         {
             if (!RenderVRFrame(frameNo))
                 return false;
@@ -1070,9 +1078,9 @@ void Application::MainLoop()
         if (m_shell.ui == UiState::Startup)
         {
             m_renderer.BlitImagesToSwapchain({});
-            m_imgui.NewFrame();
+            m_imgui->NewFrame();
             DrawUI();
-            m_imgui.Render(m_renderer.GetCurrentCmd(), m_renderer.GetCurrentImageView(), m_renderer.GetSwapchainExtent());
+            m_imgui->Render(m_renderer.GetCurrentCmd(), m_renderer.GetCurrentImageView(), m_renderer.GetSwapchainExtent());
             m_renderer.EndFrame();
             return true;
         }
@@ -1252,12 +1260,12 @@ void Application::MainLoop()
         m_live.shownPost = shownPost;
         PresentView(effective, pictureChanged);   // App/Present.cpp
 
-        m_imgui.NewFrame();
+        m_imgui->NewFrame();
         if (headless)
             DrawJobOverlay();
         else
             DrawUI();
-        m_imgui.Render(
+        m_imgui->Render(
             m_renderer.GetCurrentCmd(),
             m_renderer.GetCurrentImageView(),
             m_renderer.GetSwapchainExtent()      // the GUI is window sized; 'extent' is the render size
@@ -1352,14 +1360,14 @@ void Application::ProcessInput()
     if (tapped(Key(Action::Fullscreen)) && !guiKeys)      // also on the main menu
         ToggleFullscreen();
     // R: render mode (set up, trace and grade a full-quality render).
-    if (tapped(Key(Action::RenderMode)) && !guiKeys && !JobActive() && !m_vr.IsActive()
+    if (tapped(Key(Action::RenderMode)) && !guiKeys && !JobActive() && !m_vr->IsActive()
         && (m_shell.ui == UiState::Fly || m_shell.ui == UiState::Menu))
         EnterRenderStudio();
     if (m_shell.ui != UiState::Startup && !guiKeys)
     {
         if (tapped(Key(Action::Graphs))) m_hud.showStats = !m_hud.showStats;
         if (tapped(Key(Action::QuickRender)) && m_shell.ui != UiState::Render) StartQuickRender();
-        if (tapped(Key(Action::Screenshot)) && !JobActive() && !m_vr.IsActive())
+        if (tapped(Key(Action::Screenshot)) && !JobActive() && !m_vr->IsActive())
             m_quickShotPending = true;
         if (tapped(Key(Action::Cockpit))) m_hud.showCockpit = !m_hud.showCockpit;
         if (tapped(Key(Action::Flight)) && m_shell.ui == UiState::Fly && !RenderLocked())
@@ -1422,7 +1430,7 @@ void Application::ProcessInput()
     // look isn't limited by the screen edges; normal in orbit and whenever the
     // side panel is open. Never with the simulated headset: it is a development run beside
     // other work, and nobody flies it with the mouse.
-    const bool simVR = m_vr.IsActive() && m_vr.GetBackend() == VRSystem::Backend::Simulated;
+    const bool simVR = m_vr->IsActive() && m_vr->GetBackend() == VRSystem::Backend::Simulated;
     const int desiredCursor = (freefly && !menu && !simVR) ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL;
     if (m_input.cursorMode != desiredCursor)
     {
@@ -1566,7 +1574,7 @@ void Application::LevelShip() { m_flight.Level(m_scene.camera, TracedBody()); }
 // have their own duty cycle) or VR (the compositor paces it).
 void Application::LimitFrameRate()
 {
-    if (m_pacing.fpsCap <= 0 || JobActive() || m_vr.IsActive())
+    if (m_pacing.fpsCap <= 0 || JobActive() || m_vr->IsActive())
     {
         m_pacing.lastFrameEnd = std::chrono::steady_clock::now();
         return;
@@ -1703,7 +1711,7 @@ void Application::DrawUI()
             {
                 char label[64];
                 std::snprintf(label, sizeof(label), "Quick render (%s)", ImGui::GetKeyName(Key(Action::QuickRender)));
-                ImGui::BeginDisabled(m_vr.IsActive());
+                ImGui::BeginDisabled(m_vr->IsActive());
                 if (ImGui::Button(label))
                     StartQuickRender();
                 ImGui::SetItemTooltip("Traces the view as it is now, in place. Nothing is locked: move the camera or\n"
@@ -2066,7 +2074,7 @@ void Application::DrawUI()
             }
             EndPanelGroup();
         }
-        if (m_vr.IsActive() && BeginPanelGroup("VR"))
+        if (m_vr->IsActive() && BeginPanelGroup("VR"))
         {
             DrawVRPanel();
             EndPanelGroup();
@@ -2255,7 +2263,7 @@ void Application::DrawUI()
 
 void Application::StartQuickRender()
 {
-    if (m_vr.IsActive() || JobActive() || m_shell.ui == UiState::Render || m_shell.ui == UiState::Startup)
+    if (m_vr->IsActive() || JobActive() || m_shell.ui == UiState::Render || m_shell.ui == UiState::Startup)
         return;
     if (m_mode.quickFull)                    // pressed again: back to the preview
     {
@@ -2282,7 +2290,7 @@ GpuPostContext Application::PostContext()
 // shared storage image. Re-created whenever that image is (resize, render size).
 void Application::InitLivePost()
 {
-    if (m_vr.IsActive())
+    if (m_vr->IsActive())
         return;                         // VR has its own per-eye chain
     VkDevice device = m_renderer.GetDevice();
     if (m_live.livePostReady)
@@ -2315,7 +2323,7 @@ void Application::InitLivePost()
 void Application::BeginJobRenderSize()
 {
     m_jobs.sizeApplied = false;
-    if (m_jobs.renderW == 0 || m_jobs.renderH == 0 || m_vr.IsActive() || m_renderer.HasRenderExtentOverride())
+    if (m_jobs.renderW == 0 || m_jobs.renderH == 0 || m_vr->IsActive() || m_renderer.HasRenderExtentOverride())
         return;
     const VkExtent2D want{static_cast<uint32_t>(std::clamp(m_jobs.renderW, 16, 16384)),
                           static_cast<uint32_t>(std::clamp(m_jobs.renderH, 16, 16384))};
@@ -2709,7 +2717,7 @@ bool Application::PrepareTrace(RenderMode effective)
         BlackHoleParams up = cur;
         if (draft)
             up.ssaaSamples = 1;
-        m_blackHole.Record(m_renderer.GetCurrentCmd(), up);
+        m_blackHole->Record(m_renderer.GetCurrentCmd(), up);
     }
     return bhChanged;
 }
@@ -2866,7 +2874,7 @@ void Application::Shutdown()
         m_live.shownPost = nullptr;
         m_live.livePostReady = false;
     }
-    m_imgui.Shutdown();
+    m_imgui->Shutdown();
     m_tile.Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
     m_live.sparse.Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
     if (m_farProbeReady)
@@ -2876,8 +2884,8 @@ void Application::Shutdown()
         m_farProbeReady = false;
     }
     m_nearStars.Shutdown();
-    m_blackHole.Shutdown(m_renderer.GetAllocator());
-    m_sky.Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
+    m_blackHole->Shutdown(m_renderer.GetAllocator());
+    m_sky->Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
     m_renderer.Shutdown();
     LOG_INFO("Application shutdown");
 }

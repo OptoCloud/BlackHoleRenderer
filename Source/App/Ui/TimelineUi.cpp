@@ -4,6 +4,7 @@
 #include "App/Application.h"
 #include "App/PlaybackStrip.h"
 #include "App/Ui/UiHelpers.h"
+#include "VR/VRSystem.h"
 #include "PostProcessCore/PostSettingsJson.h"
 #include "UI/UiKit.h"
 
@@ -380,7 +381,7 @@ void Application::DrawTimelinePanel()
     ImGui::Checkbox("Skip frames that already exist (resume)", &m_timelineUi.seqSkipExisting);
     ui::Readout("%d frames at %s quality -> %s/%s_00000.exr ...", m_timeline.FrameCount(),
                 m_mode.fullQuality == FullQuality::Draft ? "draft" : "final", m_timelineUi.seqDir.data(), m_timelineUi.seqName.data());
-    ImGui::BeginDisabled(m_timeline.Empty() || m_player.recording || m_vr.IsActive());
+    ImGui::BeginDisabled(m_timeline.Empty() || m_player.recording || m_vr->IsActive());
     DrawJobSizeControl();
     if (ImGui::Button("Render sequence (background)"))
         StartSequenceJob(m_timelineUi.seqDir.data(), m_timelineUi.seqName.data(), false);

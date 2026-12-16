@@ -2,6 +2,7 @@
 // heading strip.
 
 #include "App/Application.h"
+#include "VR/VRSystem.h"
 #include "App/Ui/UiHelpers.h"
 #include "UI/UiKit.h"
 
@@ -39,7 +40,7 @@ void Application::DrawCockpit()
     // In the headset the HUD is a head-locked cylinder (see SubmitVRPanel): angles map to pixels at
     // image width / the wrapped angle, and every marker is read against the head, not the rig.
     DVec3 hf, hr, hu;
-    const bool vrHud = m_vr.IsActive() && VrHeadBasis(hf, hr, hu);
+    const bool vrHud = m_vr->IsActive() && VrHeadBasis(hf, hr, hu);
     const float vrPxPerRad = d.x / static_cast<float>(glm::radians(static_cast<double>(std::clamp(m_vrs.hudFovDeg, 40.0f, 160.0f))));
 
     // Reticle.

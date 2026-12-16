@@ -2,6 +2,8 @@
 // presets, the recent-files list and the last session.
 
 #include "Application.h"
+#include "UI/ImGuiBackend.h"
+#include "VR/VRSystem.h"
 #include "AppUtil.h"
 #include "ScenarioIO.h"
 #include "Timeline.h"
@@ -314,7 +316,7 @@ void Application::InitScenarios()
     // The main-menu background (a still rendered ahead of time). Only needed when
     // the menu can show.
     if (m_jobs.headless.kind == HeadlessRequest::Kind::None)
-        m_menuBg = m_imgui.LoadTexture(kMenuImage);
+        m_menuBg = m_imgui->LoadTexture(kMenuImage);
 }
 
 void Application::AddRecent(const std::string& path)
@@ -342,7 +344,7 @@ void Application::SaveSession()
 {
     // Only interactive desktop sessions that actually entered the render: a headless
     // job, a VR run or quitting from the main menu must not overwrite it.
-    if (m_shell.ui == UiState::Startup || Scripted() || m_vr.IsActive())
+    if (m_shell.ui == UiState::Startup || Scripted() || m_vr->IsActive())
         return;
     std::string err;
     if (!SaveScenario(kLastSession, err))

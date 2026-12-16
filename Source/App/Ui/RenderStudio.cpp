@@ -2,6 +2,7 @@
 
 #include "App/AppUtil.h"
 #include "App/Application.h"
+#include "VR/VRSystem.h"
 #include "App/Ui/UiHelpers.h"
 #include "UI/UiKit.h"
 
@@ -24,7 +25,7 @@ namespace bhr {
 // ============================================================================
 void Application::EnterRenderStudio()
 {
-    if (m_shell.ui == UiState::Render || JobActive() || m_vr.IsActive())
+    if (m_shell.ui == UiState::Render || JobActive() || m_vr->IsActive())
         return;
     m_player.playing = false;
     m_player.recording = false;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "UI/GuiTexture.h"
+
 #include <vk_mem_alloc.h>
 
 #include <imgui.h>
@@ -13,14 +15,6 @@ struct GLFWwindow;
 namespace bhr {
 
 class Renderer;
-
-// An image file shown by the GUI (the main-menu background).
-struct GuiTexture
-{
-    ImTextureID id = 0;      // 0 = not loaded
-    int         width = 0;
-    int         height = 0;
-};
 
 class ImGuiBackend
 {
