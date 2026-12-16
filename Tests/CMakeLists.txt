@@ -53,6 +53,7 @@ add_executable(BlackHoleTests
     # Display encode for deep and HDR swapchains: PQ, scRGB, BT.2020, the headroom curve (CPU).
     TestDisplayEncode.cpp
     TestToneMapHeadroom.cpp
+    TestCliDecimal.cpp
     # The desktop output's settings: dither auto, paper white and peak, env overrides, names.
     TestDisplaySettings.cpp
     TestThreadPool.cpp

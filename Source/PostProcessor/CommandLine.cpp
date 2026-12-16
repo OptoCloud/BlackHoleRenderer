@@ -1,5 +1,7 @@
 #include "PostProcessor/CommandLine.h"
 
+#include "Utils/CliDecimal.h"
+
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
@@ -362,7 +364,9 @@ PostCommandLineResult ParsePostArgs(std::span<const char* const> args, const Pos
         return Exit(1, app.help());
     try
     {
-        app.parse(static_cast<int>(args.size()), args.data());
+        std::vector<std::string> decimalStorage;
+        const std::vector<const char*> decimal = DecimalIntegers(app, args, decimalStorage);
+        app.parse(static_cast<int>(decimal.size()), decimal.data());
     }
     catch (const CLI::ParseError& e)
     {

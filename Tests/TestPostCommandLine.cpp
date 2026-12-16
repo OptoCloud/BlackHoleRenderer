@@ -138,6 +138,9 @@ TEST(PostCommandLine, ClampsMatchTheOldParser)
     EXPECT_EQ(Ok({"a", "b", "--sequence", "--jobs", "100"}).jobs, 64);
     EXPECT_EQ(Ok({"a", "b", "--sequence", "--jobs", "0"}).jobs, 1);
     EXPECT_EQ(Ok({"a", "b", "--sequence", "--first", "-4"}).first, 0);
+    // A zero-padded frame number is decimal, not octal (CLI11 reads "0042" as 34 by default).
+    EXPECT_EQ(Ok({"a", "b", "--sequence", "--first", "0042", "--last", "0100"}).first, 42);
+    EXPECT_EQ(Ok({"a", "b", "--sequence", "--first", "0042", "--last", "0100"}).last, 100);
 }
 
 TEST(PostCommandLine, StressFlags)

@@ -1,5 +1,7 @@
 #include "App/CommandLine.h"
 
+#include "Utils/CliDecimal.h"
+
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
@@ -125,7 +127,9 @@ AppCommandLineResult ParseAppArgs(std::span<const char* const> args, std::string
 
     try
     {
-        app.parse(static_cast<int>(args.size()), args.data());
+        std::vector<std::string> decimalStorage;
+        const std::vector<const char*> decimal = DecimalIntegers(app, args, decimalStorage);
+        app.parse(static_cast<int>(decimal.size()), decimal.data());
     }
     catch (const CLI::ParseError& e)
     {
