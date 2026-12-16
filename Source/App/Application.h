@@ -190,7 +190,6 @@ private:
     //          here; everything that would change the picture is locked until it is left.
     using UiState = shell::UiState;     // App/UiShell.h: the states, keys and visibility rules
     void SetUiState(UiState s);
-    void DrawMainMenu();
     // Timeline transport (the Timeline group and the dock).
     void StopPlayback();            // stop at 0 and show it
     void SeekTimeline(double t);    // pause at t and show it

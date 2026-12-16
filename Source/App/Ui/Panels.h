@@ -13,6 +13,8 @@ namespace bhr {
 
 struct UiView;
 struct HudState;
+struct WindowPacing;
+struct GuiTexture;
 struct ShellUiState;
 struct StartupUI;
 struct DesktopInput;
@@ -59,6 +61,25 @@ void DrawPauseMenu(const UiView& v, shell::State& shellState, StartupUI& startup
                    DesktopInput& input, UiCommands& cmds);
 // A pause submenu's body: 1 scenario files (save, load, recent), 2 presets, 3 overlays.
 void DrawScenarioPanel(const UiView& v, int part, StartupUI& startup, HudState& hud, const KeyBindings& binds, UiCommands& cmds);
+
+// ---- Main menu (App/Ui/MainMenu.cpp) ----
+// What the main menu edits: its own fields and the options it shows.
+struct MainMenuRefs
+{
+    StartupUI&        startup;
+    ShellUiState&     shellUi;
+    TimelineUiState&  timelineUi;
+    HudState&         hud;
+    JobRunner&        jobs;
+    WindowPacing&     pacing;
+    FullQuality&      fullQuality;
+    BlackHoleParams&  body;
+    KeyBindings&      binds;
+    DesktopInput&     input;
+    const GuiTexture& menuBg;
+};
+// Nothing is traced while it shows: a still background, the title, the pages.
+void DrawMainMenu(const UiView& v, const MainMenuRefs& s, UiCommands& cmds);
 
 // ---- Render mode (App/Ui/RenderStudio.cpp) ----
 // Set up, trace and grade a full-quality render. modeIn is read, fullQuality edited.

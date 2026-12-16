@@ -41,6 +41,7 @@ struct SetAnalyticShadow { bool on = false; };
 struct SetTileDebugView  { int view = 0; };          // TileRenderer::DebugView
 struct SetTileExposure   { float ev = 0.0f; };
 struct SetTileBloom      { float intensity = 0.0f; };
+struct SetPreviewQuality { int preset = 2; bool invalidate = true; };   // SparseRenderer::QualityPreset
 struct PostEdited        {};                         // the grade changed: the live post chain re-grades
 
 // Scenarios, presets and the shell.
@@ -89,7 +90,7 @@ using UiCommand = std::variant<std::monostate,
     cmd::StartStillJob, cmd::StartSequenceJob, cmd::FinishJob, cmd::StartQuickRender,
     cmd::EnterRenderStudio, cmd::ExitRenderStudio, cmd::StartStudioRender, cmd::StopStudioRender,
     cmd::SaveStudioExr, cmd::SetAnalyticShadow, cmd::SetTileDebugView, cmd::SetTileExposure, cmd::SetTileBloom,
-    cmd::PostEdited,
+    cmd::PostEdited, cmd::SetPreviewQuality,
     cmd::EnterRender, cmd::SaveScenario, cmd::LoadScenario, cmd::ApplyPreset, cmd::SetUiState,
     cmd::ApplyShell, cmd::ExitToMenu, cmd::Quit, cmd::Relaunch, cmd::ShowToast,
     cmd::SetFlightMode, cmd::StopShip, cmd::LevelShip, cmd::FlyToStar, cmd::RecenterVR,

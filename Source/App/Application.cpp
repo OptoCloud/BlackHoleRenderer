@@ -1561,7 +1561,7 @@ void Application::DrawPanels(const UiView& view)
 {
     if (m_shell.ui == UiState::Startup)
     {
-        DrawMainMenu();
+        DrawMainMenu(view, {m_startup, m_shellUi, m_timelineUi, m_hud, m_jobs, m_pacing, m_mode.fullQuality, TracedBody(), m_binds, m_input, m_menuBg}, m_uiCmds);
         return;
     }
     DrawHud(view, m_hud, m_shell, m_panel, m_timeline, m_player, m_flight, m_uiCmds);

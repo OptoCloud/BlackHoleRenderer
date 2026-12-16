@@ -45,6 +45,8 @@ struct UiView
     uint32_t renderW = 0, renderH = 0;  // the traced image
     bool     renderOffscreen  = false;  // a render size that is not the window's
     const std::unordered_map<std::string, float>* passMs = nullptr;   // GPU pass timings
+    int      previewQuality   = 2;      // SparseRenderer::QualityPreset
+    int      windowW = 0, windowH = 0;  // the window's framebuffer
 
     // Modes and locks.
     bool        jobActive    = false;
