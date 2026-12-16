@@ -20,7 +20,7 @@ Rays are traced backwards from the camera as null geodesics of the Kerr metric i
 ## Features
 
 - **Geodesics**: covariant-momentum Hamiltonian in HLSL compute shaders (`Shaders/BlackHole/GeodesicKS.hlsl`), RK4 with step caps on the GPU. A CPU reference integrator (adaptive Dormand-Prince) is used by the tests.
-- **Two renderers**: a tiled fp64 full render with supersampling (`Source/BlackHole/TileRenderer`) and a progressive fp32 preview (`Source/Progressive/SparseRenderer`) that also drives VR. Analytic shadow and weak-field / far-field shortcuts skip work where the full trace is not needed.
+- **Two renderers**: a tiled fp64 full render with supersampling (`Source/Trace/TileRenderer`) and a progressive fp32 preview (`Source/Progressive/SparseRenderer`) that also drives VR. Analytic shadow and weak-field / far-field shortcuts skip work where the full trace is not needed.
 - **Accretion disk**: an infinitely thin sheet or a volumetric gas disk, with gravitational redshift, Doppler shift and relativistic beaming (g^4 bolometric), blackbody colour, optional electron scattering and a photon ring gain.
 - **Scene**: a nearby sun, a companion star, a primitive or imported mesh object (.obj, .gltf or .glb, geometry only).
 - **Sky**: a procedural sky (stars, galaxy glow, dust, nebulae), a loaded texture (equirectangular or cubemap faces), or the opt-in physical starfield: every point is a star at a real distance from a seeded galaxy model with 3D dust, at physical brightness. Enable it with "Physical starfield" on the Sky page of the Adjustments panel (procedural sky must be on), or with `"skyStarfield": true` in a scenario or timeline key.

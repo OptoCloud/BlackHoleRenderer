@@ -20,7 +20,7 @@ the doc when they disagree.
 
 ```
 CMakeLists.txt CMakePresets.json vcpkg.json vcpkg-configuration.json vcpkg-overlay/ cmake/
-Source/   C++20 modules (App, BlackHole, Progressive, Renderer, Physics, PostProcess*, VR, UI, ...)
+Source/   C++20 modules (App, BlackHole, Trace, Progressive, Renderer, Physics, PostProcess*, VR, UI, ...)
 Shaders/  HLSL compute shaders, one folder per area (BlackHole, Progressive, Post, Tests, ...)
 Tests/    BlackHoleTests (GTest) and the GPU shader harness
 Assets/   runtime assets
