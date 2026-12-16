@@ -62,6 +62,8 @@ add_executable(BlackHoleTests
     TestVhs.cpp
     # VR hidden-area mask rasteriser (header-only, CPU).
     TestHiddenAreaMask.cpp
+    # The renderer's command line (CLI11), parsed without running the app.
+    TestAppCommandLine.cpp
 )
 # AppCore: Timeline and FlightModel (pure CPU). Vulkan for the GPU harness: the same
 # loader the renderer links (BHR_VULKAN_LIB, cmake/BhrTargets.cmake).

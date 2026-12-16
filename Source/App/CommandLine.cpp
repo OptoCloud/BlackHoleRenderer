@@ -1,0 +1,169 @@
+#include "App/CommandLine.h"
+
+#include <CLI/CLI.hpp>
+
+#include <algorithm>
+#include <charconv>
+#include <sstream>
+
+namespace bhr {
+
+namespace {
+
+// BHR_* switch semantics (Utils/Env.h EnvFlag): on unless "0", "false" or "off". CLI11
+// passes the environment value through this before it reaches the bool; a flag given on
+// the command line arrives as "true".
+std::string EnvFlagValue(const std::string& v)
+{
+    return (v == "0" || v == "false" || v == "off") ? "false" : "true";
+}
+
+std::optional<unsigned> ParseUnsigned(std::string_view s)
+{
+    unsigned v = 0;
+    const char* end = s.data() + s.size();
+    const auto [ptr, ec] = std::from_chars(s.data(), end, v);
+    if (ec != std::errc{} || ptr != end || s.empty()) return std::nullopt;
+    return v;
+}
+
+// Headless: the window is only a preview with the progress overlay, kept small enough
+// for any monitor (same aspect ratio as the offscreen render).
+CommandLineSize PreviewWindowSize(CommandLineSize render)
+{
+    const double fit = std::min({1.0, 1280.0 / static_cast<double>(std::max(render.width, 1u)),
+                                 720.0 / static_cast<double>(std::max(render.height, 1u))});
+    const auto scale = [fit](unsigned v) {
+        return std::max(64u, static_cast<unsigned>(static_cast<double>(v) * fit + 0.5));
+    };
+    return {scale(render.width), scale(render.height)};
+}
+
+AppCommandLineExit Exit(int code, std::string out, std::string err = {})
+{
+    while (!err.empty() && (err.back() == '\n' || err.back() == '\r')) err.pop_back();
+    return AppCommandLineExit{code, std::move(out), std::move(err)};
+}
+
+} // namespace
+
+std::optional<CommandLineSize> ParseCommandLineSize(std::string_view s)
+{
+    const size_t sep = s.find_first_of("x,");
+    if (sep == std::string_view::npos) return std::nullopt;
+    const auto w = ParseUnsigned(s.substr(0, sep));
+    const auto h = ParseUnsigned(s.substr(sep + 1));
+    if (!w || !h || *w == 0 || *h == 0) return std::nullopt;
+    return CommandLineSize{*w, *h};
+}
+
+AppCommandLineResult ParseAppArgs(std::span<const char* const> args, std::string_view version)
+{
+    using Kind = HeadlessRequest::Kind;
+
+    CLI::App app{"Kerr black hole renderer: null geodesics traced on the GPU.", "BlackHoleRenderer"};
+    app.usage("BlackHoleRenderer [--vr | --vr-sim] [--no-startup]\n"
+              "       BlackHoleRenderer --render-still out.exr [--timeline t.json --time s] [options]\n"
+              "       BlackHoleRenderer --render-sequence t.json --out dir [--name prefix] [options]");
+    app.footer("Headless renders show no window and leave the focus alone (the window exists hidden,\n"
+               "for Vulkan); input is ignored and the app exits when the job is done: exit code 0 ok,\n"
+               "2 failed (also for a bad command line). The BHR_SHOT auto-capture runs hidden the\n"
+               "same way.");
+    app.set_version_flag("--version", "BlackHoleRenderer " + std::string(version), "Print the version and exit");
+    // A repeated option keeps its last value, as the hand-written parser did.
+    app.option_defaults()->multi_option_policy(CLI::MultiOptionPolicy::TakeLast);
+    app.get_formatter()->column_width(34);
+    app.get_formatter()->enable_footer_formatting(false);
+
+    AppCommandLine r;
+    std::string stillOut, sequenceTimeline, outDir, timeline, sizeArg;
+    bool vr = false, vrSim = false;
+
+    auto* vrOpt = app.add_flag("--vr", vr, "Render to a SteamVR headset (falls back to the desktop if none)");
+    auto* vrSimOpt = app.add_flag("--vr-sim", vrSim,
+        "Render the VR path against a simulated headset (no hardware). Development and debugging "
+        "only: deliberately not offered in the GUI");
+    vrOpt->excludes(vrSimOpt);
+    app.add_flag("--no-startup", r.noStartup, "Skip the main menu")
+        ->envname("BHR_NOSTARTUP")->transform(EnvFlagValue)->disable_flag_override();
+
+    const std::string job = "Headless render";
+    auto* still = app.add_option("--render-still", stillOut, "Trace one final image of the startup view")
+                      ->option_text("OUT.EXR")->group(job);
+    auto* sequence = app.add_option("--render-sequence", sequenceTimeline, "Render every frame of a timeline JSON")
+                         ->option_text("TIMELINE")->group(job);
+    still->excludes(sequence);
+    app.add_option("--out", outDir, "Sequence output folder (default \"frames\"); ignored by --render-still")
+        ->option_text("DIR")->group(job);
+    app.add_option("--name", r.headless.name, "Sequence file prefix")
+        ->capture_default_str()->group(job);
+    auto* timelineOpt = app.add_option("--timeline", timeline,
+        "Still: take the pose from this timeline at --time. Without a job it frames the "
+        "BHR_SHOT_PREVIEW camera")->option_text("FILE")->group(job);
+    timelineOpt->excludes(sequence);
+    app.add_option("--time", r.headless.time, "Still: timeline time to pose at, seconds")
+        ->capture_default_str()->group(job);
+    app.add_option("--size", sizeArg,
+        "Render size. Headless: rendered OFFSCREEN at this size (may exceed the monitor), the "
+        "window is a small preview. Interactive: the window size")
+        ->option_text("WxH")
+        ->check(CLI::Validator([](const std::string& s) {
+            return ParseCommandLineSize(s) ? std::string{} : "expects WxH, got '" + s + "'";
+        }, "WxH"))
+        ->group(job);
+    app.add_option("--duty", r.headless.duty, "Share of GPU time the job may use")
+        ->transform(CLI::Bound(0.05, 1.0))->capture_default_str()->group(job);
+    app.add_option("--budget", r.headless.budgetMs, "GPU time per submission, ms (default 400)")
+        ->option_text("MS")->group(job);
+    app.add_flag("--draft", r.headless.draft, "fp64 draft quality (1 ray per pixel)")->group(job);
+    app.add_flag("--show-window", r.showWindow, "Show the progress window during a headless render")
+        ->envname("BHR_SHOW_WINDOW")->transform(EnvFlagValue)->disable_flag_override()->group(job);
+
+    try
+    {
+        app.parse(static_cast<int>(args.size()), args.data());
+    }
+    catch (const CLI::ParseError& e)
+    {
+        std::ostringstream out, err;
+        const int code = app.exit(e, out, err);
+        return Exit(code == static_cast<int>(CLI::ExitCodes::Success) ? 0 : 2, out.str(), err.str());
+    }
+
+    if (vr) r.vr = VrLaunch::SteamVR;
+    if (vrSim) r.vr = VrLaunch::Simulated;
+    if (*still)
+    {
+        r.headless.kind = Kind::Still;
+        r.headless.out = stillOut;
+        r.headless.timeline = timeline;
+    }
+    else if (*sequence)
+    {
+        r.headless.kind = Kind::Sequence;
+        r.headless.timeline = sequenceTimeline;
+        r.headless.out = outDir;
+    }
+    else
+    {
+        r.headless.out = outDir;
+        r.headless.timeline = timeline;   // kept for BHR_SHOT_PREVIEW
+    }
+    if (r.headless.kind != Kind::None && r.vr != VrLaunch::Off)
+        return Exit(2, {}, "--vr cannot be combined with a headless render");
+
+    if (const auto size = ParseCommandLineSize(sizeArg))
+    {
+        CommandLineSize window = *size;
+        if (r.headless.kind != Kind::None)
+        {
+            r.headless.width = size->width;
+            r.headless.height = size->height;
+            window = PreviewWindowSize(*size);
+        }
+        r.windowSize = std::to_string(window.width) + "," + std::to_string(window.height);
+    }
+    return r;
+}
+
+} // namespace bhr

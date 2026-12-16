@@ -24,6 +24,7 @@
     "gtest",
     "openexr",
     "nativefiledialog-extended",
-    "openvr"
+    "openvr",
+    "cli11"
   ]
 }

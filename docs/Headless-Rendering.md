@@ -13,6 +13,8 @@ BlackHoleRenderer --render-sequence t.json --out dir [--name prefix] [options]
 options: --size WxH  --duty 0.05..1  --budget ms  --draft  --show-window
 ```
 
+`BlackHoleRenderer --help` lists every option with its description and default.
+
 ## Examples
 
 ```
@@ -41,13 +43,15 @@ PostProcessor renders/default_4k.exr renders/default_4k_graded.exr --png renders
 | `--out <dir>` | `frames` | Sequence output folder (created if missing). Ignored for stills. |
 | `--name <prefix>` | `frame` | Sequence file prefix: files are `<dir>/<prefix>_00000.exr`, `_00001.exr`, ... |
 | `--size WxH` (or `W,H`) | the window size | Offscreen render size, 16..16384 per side. It may exceed the monitor: the window (when shown) is only a preview, fitted inside 1280 x 720 with the same aspect ratio. |
-| `--duty <0.05..1>` | 1.0 | Share of GPU time the job may use; the rest of each frame the GPU is left idle. |
+| `--duty <0.05..1>` | 1.0 | Share of GPU time the job may use; the rest of each frame the GPU is left idle. Values outside the range are clamped to it. |
 | `--budget <ms>` | 400 | GPU time per submission, clamped to 4..1000. Lower it if the GPU is reset (Windows resets a submission that runs longer than about 2 s). |
 | `--draft` | off | Draft quality: fp64, 1 ray per pixel. Default is Final (fp64, supersampled on edges). |
 | `--show-window` | off | Show the window (preview and progress overlay) instead of running hidden. Same as `BHR_SHOW_WINDOW=1`. |
 
-`--vr` cannot be combined with a headless job. Unknown arguments print the usage and
-exit with code 2.
+`--vr` and `--vr-sim` cannot be combined with a headless job, `--render-still` not with
+`--render-sequence`, and `--timeline` (a still's pose) not with `--render-sequence`. An
+unknown argument, a missing value or a malformed one (`--time soon`, `--size big`) prints
+the error and exits with code 2.
 
 Without `--size` the render size is the window size (1920 x 1080 unless `BHR_SIZE` says
 otherwise). `BHR_RENDER_SIZE`, if set, takes precedence over both.

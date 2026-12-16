@@ -60,6 +60,7 @@ find_package(GTest REQUIRED)
 find_package(OpenEXR CONFIG REQUIRED)
 find_package(Threads REQUIRED)
 find_package(Stb REQUIRED)   # stb_image / stb_image_write headers (Assets)
+find_package(CLI11 CONFIG REQUIRED)   # command-line parsing (header-only; .cpp files only)
 # nativefiledialog-extended (native file dialogs, used by the App's sky panel).
 # Optional: when absent (e.g. it couldn't be vcpkg-built on this host), the App's
 # native dialogs are unavailable but the rest of the tree — FlareLab, the
