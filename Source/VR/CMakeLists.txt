@@ -6,6 +6,8 @@
 # still builds: only the simulated headset is available (BHR_HAVE_OPENVR unset).
 add_library(VR STATIC
     VRSystem.cpp
+    VRSystemInput.cpp
+    VRSystemOverlay.cpp
 )
 target_include_directories(VR PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(VR PUBLIC
