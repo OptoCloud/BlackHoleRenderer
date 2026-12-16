@@ -5,7 +5,7 @@
 #                   fixed-width type (not sizeof(T), not a parameter list such as f(int),
 #                   not the discard (void)x);
 #   new-delete      a raw `new T` / `delete p` (not `= delete`);
-#   printf-family   sprintf / snprintf / vsnprintf (std::format or std::format_to_n instead);
+#   printf-family   sprintf / snprintf / vsnprintf (fmt::format, or FormatTo from Utils/Format.h, instead);
 #   c-array         a C array declared as a member or local, `T x[N];` / `T x[] = {...}`;
 #   define          a #define that is not an include guard;
 #   plain-enum      `enum E` rather than `enum class E`;
@@ -196,6 +196,6 @@ if [ "$mode" = update ]; then
 fi
 
 if [ "$status" -ne 0 ]; then
-    echo "A count rose: write the modern form (static_cast, std::array, std::format_to_n, enum class, using, RAII); tools/check-modern.sh --list <category> shows the files." >&2
+    echo "A count rose: write the modern form (static_cast, std::array, fmt instead of sprintf, enum class, using, RAII); tools/check-modern.sh --list <category> shows the files." >&2
 fi
 exit "$status"

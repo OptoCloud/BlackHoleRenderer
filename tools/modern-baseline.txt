@@ -2,7 +2,7 @@
 # modernise, then run tools/check-modern.sh --update. Do not raise them.
 c-cast	4
 new-delete	1
-printf-family	78
+printf-family	0
 c-array	179
 define	34
 plain-enum	3
