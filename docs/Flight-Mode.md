@@ -65,7 +65,7 @@ While the pause menu (Escape) is open the ship stands still. While the Adjustmen
 | Mouse authority | 0.5..12 | 4 | Spin gained from mouse movement. |
 | Stop ship | | | Zero speed and spin at once. |
 | HUD reference | | Disk plane | Disk plane, or The hole (like a planet). |
-| Distance units, Speed units | | Auto | Units of the HUD and the status bar. Physical units follow from the hole's mass (Objects page, "Hole mass log10(M/Msun)"). |
+| Distance units, Speed units | | Auto | Units of the HUD and the status bar. Physical units follow from the hole's mass (Objects page, "Hole mass log10(M/Msun)"). Distances: M, m, km, AU, light-years, parsecs, kpc, Mpc, Gpc; Auto shows M within 1000 M of the hole, then m, km, AU, light-years below 1 LY, then pc, kpc, Mpc and Gpc in steps of 1000. |
 
 The settings from Gravity to Mouse authority are disabled while flight mode is off. A
 readout shows the speed (as a fraction of c with gamma near light speed) and the ship

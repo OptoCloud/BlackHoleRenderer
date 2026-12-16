@@ -14,7 +14,8 @@
 
 namespace bhr::units {
 
-enum class Dist : int { Auto = 0, Geometric, Metre, Kilometre, AU, LightYear, Parsec, Count };
+enum class Dist : int { Auto = 0, Geometric, Metre, Kilometre, AU, LightYear, Parsec, Kiloparsec, Megaparsec,
+                       Gigaparsec, Count };   // append only: saved settings store the index
 enum class Speed : int { Auto = 0, C, KmPerS, MPerS, KmPerH, Count };
 
 constexpr double kC          = 299792458.0;          // m/s
@@ -26,12 +27,15 @@ constexpr double kGeomMetres = 1476.6250;            // G M_sun / c^2 in metres
 // Labels for the settings combo boxes (index = enum value).
 inline const char* const* DistNames()
 {
-    static const char* const n[] = {"Auto", "M (GM/c^2 of the hole)", "m", "km", "AU", "light-years", "parsecs"};
+    static const char* const n[] = {"Auto", "M (GM/c^2 of the hole)", "m", "km", "AU", "light-years", "parsecs",
+                                     "kiloparsecs", "megaparsecs", "gigaparsecs"};
+    static_assert(sizeof(n) / sizeof(n[0]) == static_cast<size_t>(Dist::Count), "one label per unit");
     return n;
 }
 inline const char* const* SpeedNames()
 {
     static const char* const n[] = {"Auto", "c", "km/s", "m/s", "km/h"};
+    static_assert(sizeof(n) / sizeof(n[0]) == static_cast<size_t>(Speed::Count), "one label per unit");
     return n;
 }
 
@@ -41,12 +45,13 @@ inline double MetresPerM(double log10SolarMass) { return kGeomMetres * std::pow(
 struct Value
 {
     double      v;      // in `unit`
-    const char* unit;   // short label: "M", "m", "km", "AU", "LY", "pc", "c", "km/s", "m/s", "km/h"
+    const char* unit;   // short label: "M", "m", "km", "AU", "LY", "pc", "kpc", "Mpc", "Gpc", "c", "km/s", "m/s", "km/h"
     double      scale;  // metres (or m/s) per unit; v = input / scale. 0 for geometric M
 };
 
 // A distance given in M, shown in `u`. Auto keeps M close to the hole (below 1000 M, where
-// the physics reads in M) and otherwise picks the physical unit that gives a readable number.
+// the physics reads in M) and otherwise picks the physical unit that gives a readable number:
+// LY below 1 LY (about 0.3 pc), then pc, kpc, Mpc and Gpc in steps of 1000.
 inline Value ToDist(double inM, double metresPerM, Dist u)
 {
     const double m = inM * metresPerM;
@@ -57,8 +62,11 @@ inline Value ToDist(double inM, double metresPerM, Dist u)
         else if (a < 1e3)                u = Dist::Metre;
         else if (a < 0.01 * kAU)         u = Dist::Kilometre;
         else if (a < 0.1 * kLightYear)   u = Dist::AU;
-        else if (a < 1e6 * kLightYear)   u = Dist::LightYear;
-        else                             u = Dist::Parsec;
+        else if (a < kLightYear)         u = Dist::LightYear;
+        else if (a < 1e3 * kParsec)      u = Dist::Parsec;
+        else if (a < 1e6 * kParsec)      u = Dist::Kiloparsec;
+        else if (a < 1e9 * kParsec)      u = Dist::Megaparsec;
+        else                             u = Dist::Gigaparsec;
     }
     switch (u)
     {
@@ -67,6 +75,9 @@ inline Value ToDist(double inM, double metresPerM, Dist u)
     case Dist::AU:          return {m / kAU, "AU", kAU};
     case Dist::LightYear:   return {m / kLightYear, "LY", kLightYear};
     case Dist::Parsec:      return {m / kParsec, "pc", kParsec};
+    case Dist::Kiloparsec:  return {m / (1e3 * kParsec), "kpc", 1e3 * kParsec};
+    case Dist::Megaparsec:  return {m / (1e6 * kParsec), "Mpc", 1e6 * kParsec};
+    case Dist::Gigaparsec:  return {m / (1e9 * kParsec), "Gpc", 1e9 * kParsec};
     default:                return {inM, "M", 0.0};
     }
 }

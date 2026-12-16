@@ -2164,7 +2164,7 @@ void Application::DrawUI()
                 ImGui::Combo("Distance units", &m_hud.distUnit, units::DistNames(), static_cast<int>(units::Dist::Count));
                 ImGui::SetItemTooltip("HUD and status bar distances. M = GM/c^2 of the hole (the scene's own unit);\n"
                                       "physical units follow from the hole's mass (Companion star page). Auto keeps M\n"
-                                      "within 1000 M of the hole, then km, AU, light-years, parsecs.");
+                                      "within 1000 M of the hole, then km, AU, light-years, then pc, kpc, Mpc, Gpc.");
                 ImGui::Combo("Speed units", &m_hud.speedUnit, units::SpeedNames(), static_cast<int>(units::Speed::Count));
                 ImGui::SetItemTooltip("HUD speeds. Auto: c from 1 %% of light speed, else km/s, else m/s.");
             }

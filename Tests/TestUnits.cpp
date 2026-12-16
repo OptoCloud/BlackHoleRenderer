@@ -32,9 +32,58 @@ TEST(Units, AutoDistanceLadder)
     EXPECT_STREQ(ToDist(12.0, mpm, Dist::Auto).unit, "M");               // near the hole: M
     EXPECT_STREQ(ToDist(5000.0, mpm, Dist::Auto).unit, "AU");            // 3e13 m = 197 AU
     EXPECT_STREQ(ToDist(0.5 * kLightYear / mpm, mpm, Dist::Auto).unit, "LY");
-    EXPECT_STREQ(ToDist(2e6 * kLightYear / mpm, mpm, Dist::Auto).unit, "pc");
+    EXPECT_STREQ(ToDist(2e6 * kLightYear / mpm, mpm, Dist::Auto).unit, "kpc");   // 613 kpc
     // A stellar-mass hole: 2000 M = 3000 km.
     EXPECT_STREQ(ToDist(2000.0, MetresPerM(0.0), Dist::Auto).unit, "km");
+}
+
+// Each Auto step sits at a power of 1000 above the parsec (and pc starts at 1 LY): just below
+// a boundary gives the smaller unit, just above it the larger one.
+TEST(Units, AutoDistanceBoundaries)
+{
+    const double mpm = MetresPerM(6.6);
+    const auto unitAt = [&](double metres) { return ToDist(metres / mpm, mpm, Dist::Auto).unit; };
+    const double lo = 1.0 - 1e-9, hi = 1.0 + 1e-9;
+    EXPECT_STREQ(unitAt(lo * kLightYear), "LY");
+    EXPECT_STREQ(unitAt(hi * kLightYear), "pc");
+    EXPECT_STREQ(unitAt(lo * 1e3 * kParsec), "pc");
+    EXPECT_STREQ(unitAt(hi * 1e3 * kParsec), "kpc");
+    EXPECT_STREQ(unitAt(lo * 1e6 * kParsec), "kpc");
+    EXPECT_STREQ(unitAt(hi * 1e6 * kParsec), "Mpc");
+    EXPECT_STREQ(unitAt(lo * 1e9 * kParsec), "Mpc");
+    EXPECT_STREQ(unitAt(hi * 1e9 * kParsec), "Gpc");
+    EXPECT_STREQ(unitAt(1e3 * 1e9 * kParsec), "Gpc");   // no unit above Gpc
+    EXPECT_STREQ(unitAt(-2e4 * kParsec), "kpc");        // the magnitude decides
+    // The universe scale that used to read 3.1e+08 pc now reads 310 Mpc.
+    const Value v = ToDist(3.1e8 * kParsec / mpm, mpm, Dist::Auto);
+    EXPECT_STREQ(v.unit, "Mpc");
+    EXPECT_NEAR(v.v, 310.0, 310.0 * 1e-12);
+}
+
+TEST(Units, ParsecMultiples)
+{
+    const double mpm = MetresPerM(6.6);
+    const struct { Dist u; double pc; const char* label; const char* name; } rows[] = {
+        {Dist::Parsec, 1.0, "pc", "parsecs"},
+        {Dist::Kiloparsec, 1e3, "kpc", "kiloparsecs"},
+        {Dist::Megaparsec, 1e6, "Mpc", "megaparsecs"},
+        {Dist::Gigaparsec, 1e9, "Gpc", "gigaparsecs"},
+    };
+    for (const auto& r : rows)
+    {
+        const double inM = 2.5 * r.pc * kParsec / mpm;
+        const Value q = ToDist(inM, mpm, r.u);
+        EXPECT_STREQ(q.unit, r.label);
+        EXPECT_NEAR(q.v, 2.5, 2.5 * 1e-12) << r.label;
+        EXPECT_NEAR(q.scale, r.pc * kParsec, r.pc * kParsec * 1e-15) << r.label;
+        // Round trip: the value times the unit factor is the distance in metres again.
+        EXPECT_NEAR(q.v * q.scale / mpm, inM, inM * 1e-12) << r.label;
+        EXPECT_STREQ(DistNames()[static_cast<int>(r.u)], r.name);
+    }
+    // The saved indices of the older units did not move.
+    EXPECT_EQ(static_cast<int>(Dist::Parsec), 6);
+    EXPECT_EQ(static_cast<int>(Dist::Count), 10);
+    EXPECT_STREQ(DistNames()[static_cast<int>(Dist::LightYear)], "light-years");
 }
 
 TEST(Units, Speeds)
