@@ -90,7 +90,7 @@ public:
     [[nodiscard]] uint32_t    LastApproximations() const { return m_approx; }
 
 private:
-    enum Pass
+    enum class Pass
     {
         kOptics, kSmear, kHits, kBright, kDown, kUp, kLensLoad, kFft, kFftMul, kLensStore,
         kFlare, kComposite, kLink, kVhs, kPassCount
@@ -122,7 +122,7 @@ private:
     VkImageView    m_input = VK_NULL_HANDLE;
     uint32_t       m_approx = 0;
 
-    std::array<PassData, kPassCount> m_pass;
+    std::array<PassData, static_cast<size_t>(Pass::kPassCount)> m_pass;
     std::map<std::tuple<int, VkImageView, VkImageView>, VkDescriptorSet> m_sets;
 
     // Images (RGBA16F, GENERAL). Full size: optics, hits, smear, tmp, out; half: bloom

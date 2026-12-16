@@ -88,7 +88,7 @@ void GpuPostChain::Init(const GpuPostContext& ctx, VkExtent2D maxExtent, VkImage
     VkDevice dev = ctx.device;
     VmaAllocator al = ctx.allocator;
 
-    for (int i = 0; i < kPassCount; ++i)
+    for (size_t i = 0; i < m_pass.size(); ++i)
     {
         const std::string path = ctx.shaderDir + "/Post/" + kPassFile[i] + ".spv";
         m_pass[i].cp.Create(dev, ctx.cache, path.c_str(), 1);
@@ -230,7 +230,7 @@ VkDescriptorSet GpuPostChain::Set(Pass pass, VkImageView src, VkImageView dst)
     if (auto it = m_sets.find(key); it != m_sets.end())
         return it->second;
 
-    const PassData& pd = m_pass[pass];
+    const PassData& pd = m_pass[static_cast<size_t>(pass)];
     VkDescriptorSet set = m_ctx.descriptors->Allocate(m_ctx.device, pd.cp.SetLayout(0));
 
     std::vector<VkDescriptorImageInfo>  imgs;
@@ -269,7 +269,7 @@ VkDescriptorSet GpuPostChain::Set(Pass pass, VkImageView src, VkImageView dst)
         {
             if (view == VK_NULL_HANDLE)
                 throw std::logic_error(std::string("GpuPostChain: no image for binding ") + std::to_string(b.binding)
-                                       + " of " + kPassFile[pass]);
+                                       + " of " + kPassFile[static_cast<size_t>(pass)]);
             imgs.push_back({VK_NULL_HANDLE, view, VK_IMAGE_LAYOUT_GENERAL});
             writes.push_back(MakeImageWrite(set, b.binding, b.descriptorType, &imgs.back()));
         }
@@ -277,7 +277,7 @@ VkDescriptorSet GpuPostChain::Set(Pass pass, VkImageView src, VkImageView dst)
         {
             if (buf == VK_NULL_HANDLE)
                 throw std::logic_error(std::string("GpuPostChain: no buffer for binding ") + std::to_string(b.binding)
-                                       + " of " + kPassFile[pass]);
+                                       + " of " + kPassFile[static_cast<size_t>(pass)]);
             bufs.push_back({buf, 0, VK_WHOLE_SIZE});
             writes.push_back(MakeBufferWrite(set, b.binding, b.descriptorType, &bufs.back()));
         }
@@ -290,7 +290,7 @@ VkDescriptorSet GpuPostChain::Set(Pass pass, VkImageView src, VkImageView dst)
 void GpuPostChain::Dispatch(VkCommandBuffer cmd, Pass pass, VkImageView src, VkImageView dst,
                             const void* push, uint32_t gx, uint32_t gy, uint32_t gz)
 {
-    const PassData& pd = m_pass[pass];
+    const PassData& pd = m_pass[static_cast<size_t>(pass)];
     const VkDescriptorSet set = Set(pass, src, dst);
     pd.cp.Bind(cmd, &set, 1);
     if (pd.cp.pushBytes > 0)
@@ -309,7 +309,7 @@ void GpuPostChain::RecordFft(VkCommandBuffer cmd, uint32_t n, uint32_t lines, ui
     Push p{};
     p.n = n; p.logN = Log2(n); p.elemStride = elemStride; p.lineStride = lineStride;
     p.chanStride = chanStride; p.sign = sign;
-    Dispatch(cmd, kFft, VK_NULL_HANDLE, VK_NULL_HANDLE, &p, lines, 3, 1);
+    Dispatch(cmd, Pass::kFft, VK_NULL_HANDLE, VK_NULL_HANDLE, &p, lines, 3, 1);
     CmdComputeBarrier(cmd);
 }
 
@@ -481,17 +481,17 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
 
     if (opticsPass)
     {
-        Dispatch(cmd, kOptics, VK_NULL_HANDLE, m_optics.GetView(), nullptr, gw, gh, 1);
+        Dispatch(cmd, Pass::kOptics, VK_NULL_HANDLE, m_optics.GetView(), nullptr, gw, gh, 1);
         CmdComputeBarrier(cmd);
     }
     if (smear)
     {
-        Dispatch(cmd, kSmear, stress, VK_NULL_HANDLE, nullptr, Groups(static_cast<uint32_t>(w), 64), 1, 1);
+        Dispatch(cmd, Pass::kSmear, stress, VK_NULL_HANDLE, nullptr, Groups(static_cast<uint32_t>(w), 64), 1, 1);
         CmdComputeBarrier(cmd);
     }
     if (hits)
     {
-        Dispatch(cmd, kHits, stress, m_hits.GetView(), nullptr, gw, gh, 1);
+        Dispatch(cmd, Pass::kHits, stress, m_hits.GetView(), nullptr, gw, gh, 1);
         CmdComputeBarrier(cmd);
     }
 
@@ -500,19 +500,19 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
         const uint32_t nx = static_cast<uint32_t>(grid.nx), ny = static_cast<uint32_t>(grid.ny);
         Push p{};
         p.srcW = w; p.srcH = h; p.dstW = mw; p.dstH = mh;
-        Dispatch(cmd, kLensLoad, bloomSrc, VK_NULL_HANDLE, &p, Groups(nx, 16), Groups(ny, 16), 3);
+        Dispatch(cmd, Pass::kLensLoad, bloomSrc, VK_NULL_HANDLE, &p, Groups(nx, 16), Groups(ny, 16), 3);
         CmdComputeBarrier(cmd);
         // Forward: the image rows (the rest of the grid is zero), then every column.
         RecordFft(cmd, nx, static_cast<uint32_t>(mh), 1, nx, nx * ny, -1);
         RecordFft(cmd, ny, nx, nx, 1, nx * ny, -1);
         Push m{};
         m.n = nx * ny * 3;
-        Dispatch(cmd, kFftMul, VK_NULL_HANDLE, VK_NULL_HANDLE, &m, Groups(m.n, 1024), 1, 1);
+        Dispatch(cmd, Pass::kFftMul, VK_NULL_HANDLE, VK_NULL_HANDLE, &m, Groups(m.n, 1024), 1, 1);
         CmdComputeBarrier(cmd);
         // Inverse: every column, then only the rows the image needs.
         RecordFft(cmd, ny, nx, nx, 1, nx * ny, +1);
         RecordFft(cmd, nx, static_cast<uint32_t>(mh), 1, nx, nx * ny, +1);
-        Dispatch(cmd, kLensStore, VK_NULL_HANDLE, m_bloom[0].GetView(), &p,
+        Dispatch(cmd, Pass::kLensStore, VK_NULL_HANDLE, m_bloom[0].GetView(), &p,
                  Groups(static_cast<uint32_t>(mw), 8), Groups(static_cast<uint32_t>(mh), 8), 1);
         CmdComputeBarrier(cmd);
     }
@@ -526,20 +526,20 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
         }
         Push p{};
         p.srcW = w; p.srcH = h; p.dstW = lw[0]; p.dstH = lh[0];
-        Dispatch(cmd, kBright, bloomSrc, m_bloom[0].GetView(), &p,
+        Dispatch(cmd, Pass::kBright, bloomSrc, m_bloom[0].GetView(), &p,
                  Groups(static_cast<uint32_t>(lw[0]), 8), Groups(static_cast<uint32_t>(lh[0]), 8), 1);
         CmdComputeBarrier(cmd);
         for (int l = 1; l < kBloomLevels; ++l)
         {
             p.srcW = lw[l - 1]; p.srcH = lh[l - 1]; p.dstW = lw[l]; p.dstH = lh[l];
-            Dispatch(cmd, kDown, m_bloom[l - 1].GetView(), m_bloom[l].GetView(), &p,
+            Dispatch(cmd, Pass::kDown, m_bloom[l - 1].GetView(), m_bloom[l].GetView(), &p,
                      Groups(static_cast<uint32_t>(lw[l]), 8), Groups(static_cast<uint32_t>(lh[l]), 8), 1);
             CmdComputeBarrier(cmd);
         }
         for (int c = kBloomLevels - 1; c >= 1; --c)
         {
             p.srcW = lw[c]; p.srcH = lh[c]; p.dstW = lw[c - 1]; p.dstH = lh[c - 1];
-            Dispatch(cmd, kUp, m_bloom[c].GetView(), m_bloom[c - 1].GetView(), &p,
+            Dispatch(cmd, Pass::kUp, m_bloom[c].GetView(), m_bloom[c - 1].GetView(), &p,
                      Groups(static_cast<uint32_t>(lw[c - 1]), 8), Groups(static_cast<uint32_t>(lh[c - 1]), 8), 1);
             CmdComputeBarrier(cmd);
         }
@@ -547,7 +547,7 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
 
     if (s.flareEnable)
     {
-        Dispatch(cmd, kFlare, VK_NULL_HANDLE, VK_NULL_HANDLE, nullptr,
+        Dispatch(cmd, Pass::kFlare, VK_NULL_HANDLE, VK_NULL_HANDLE, nullptr,
                  Groups(static_cast<uint32_t>(mw), 8), Groups(static_cast<uint32_t>(mh), 8), 1);
         CmdComputeBarrier(cmd);
     }
@@ -555,11 +555,11 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
     // With VHS the graded image goes to a free full-size image (the hits are consumed by
     // the bloom by now) and the VHS display stage writes the output.
     const VkImageView graded = !vhs ? m_out.GetView() : link ? m_hits.GetView() : m_tmp.GetView();
-    Dispatch(cmd, kComposite, stress, link ? m_tmp.GetView() : graded, nullptr, gw, gh, 1);
+    Dispatch(cmd, Pass::kComposite, stress, link ? m_tmp.GetView() : graded, nullptr, gw, gh, 1);
     CmdComputeBarrier(cmd);
     if (link)
     {
-        Dispatch(cmd, kLink, m_tmp.GetView(), graded, nullptr, gw, gh, 1);
+        Dispatch(cmd, Pass::kLink, m_tmp.GetView(), graded, nullptr, gw, gh, 1);
         CmdComputeBarrier(cmd);
     }
     if (vhs)
@@ -578,7 +578,7 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
             p.n = st;
             p.elemStride = gen;
             p.lineStride = gx;
-            Dispatch(cmd, kVhs, graded, m_out.GetView(), &p, gx, Groups(groups, gx), 1);
+            Dispatch(cmd, Pass::kVhs, graded, m_out.GetView(), &p, gx, Groups(groups, gx), 1);
             CmdComputeBarrier(cmd);
         };
         stage(kVhsStSource, 0);
