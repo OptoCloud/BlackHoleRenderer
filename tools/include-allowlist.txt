@@ -4,6 +4,5 @@
 imgui	Source/App/Application.cpp
 imgui	Source/App/ApplicationVR.cpp
 imgui	Source/App/KeyBindings.h
-imgui	Source/App/Present.cpp
 imgui	Source/LabHost/LabHost.cpp
 imgui	Tests/TestGuiLayout.cpp

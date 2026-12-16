@@ -1,20 +1,20 @@
 // Render mode (R): set up, trace and grade a full-quality render.
 
 #include "App/AppUtil.h"
-#include "App/Application.h"
+#include "App/State/JobRunner.h"
+#include "App/State/SettingRanges.h"
 #include "App/Ui/Panels.h"
-#include "VR/VRSystem.h"
+#include "App/Ui/UiCommands.h"
 #include "App/Ui/UiHelpers.h"
+#include "App/Ui/UiState.h"
+#include "App/Ui/UiView.h"
+#include "BlackHole/BlackHoleParams.h"
 #include "UI/UiKit.h"
 
 #include <imgui.h>
 
-#define GLFW_INCLUDE_NONE
-#include <GLFW/glfw3.h>
-
 #include <algorithm>
 #include <cstdio>
-#include <filesystem>
 #include <string>
 
 namespace bhr {
@@ -24,55 +24,18 @@ namespace bhr {
 // While it is open the camera and every scene control are locked (RenderLocked),
 // so nothing can change the picture between the render and its grade.
 // ============================================================================
-void Application::EnterRenderStudio()
-{
-    if (m_shell.ui == UiState::Render || JobActive() || m_vr->IsActive())
-        return;
-    m_player.playing = false;
-    m_player.recording = false;
-    m_shellUi.studioStep = StudioStep::Setup;
-    m_shellUi.studioStatus.clear();
-    SetUiState(UiState::Render);
-}
-
-void Application::StartStudioRender()
-{
-    BeginJobRenderSize();               // offscreen at the chosen size (no-op for "window size")
-    m_post.cpuEnabled = false;
-    m_post.dirty = true;
-    m_mode.renderMode = RenderMode::Full;
-    m_tile.Restart();
-    m_shellUi.studioStatus.clear();
-    m_shellUi.studioStep = StudioStep::Rendering;
-}
-
-void Application::StopStudioRender()
-{
-    m_mode.renderMode = RenderMode::Progressive;
-    m_post.cpuEnabled = false;
-    EndJobRenderSize();
-    m_live.sparse.Invalidate();
-    m_shellUi.studioStep = StudioStep::Setup;
-}
-
-void Application::ExitRenderStudio()
-{
-    if (m_shell.ui != UiState::Render)
-        return;
-    StopStudioRender();
-    SetUiState(UiState::Fly);
-}
-
-void Application::DrawRenderStudio()
+void DrawRenderStudio(const UiView& v, ShellUiState& shellUi, const ModeState& modeIn, FullQuality& fullQuality, JobRunner& jobs,
+                      BlackHoleParams& p, StartupUI& startup, const HudState& hud, PostState& post, float& ditherStrength,
+                      UiCommands& cmds)
 {
     ImGuiViewport* vp = ImGui::GetMainViewport();
     const float sc = ui::Scale();
     const float w = std::min(440.0f * sc, vp->Size.x * 0.9f);
     ui::BeginDocked("##renderstudio", ImVec2(vp->Pos.x + vp->Size.x - w, vp->Pos.y), ImVec2(w, vp->Size.y));
 
-    if (m_shellUi.studioStep == StudioStep::Rendering && m_mode.renderMode == RenderMode::Full && m_tile.IsComplete()
-        && m_mode.lastEffectiveMode == RenderMode::Full && glfwGetTime() - m_hud.traceStart > 0.2)
-        m_shellUi.studioStep = StudioStep::Post;
+    if (shellUi.studioStep == StudioStep::Rendering && modeIn.renderMode == RenderMode::Full && v.traceComplete
+        && modeIn.lastEffectiveMode == RenderMode::Full && v.now - hud.traceStart > 0.2)
+        shellUi.studioStep = StudioStep::Post;
 
     ui::Caption("Render mode");
     const char* exitLabel = "Exit (Esc)";
@@ -81,7 +44,7 @@ void Application::DrawRenderStudio()
     if (ImGui::SmallButton(exitLabel))
     {
         ImGui::End();
-        ExitRenderStudio();
+        (void)cmds.Push(cmd::ExitRenderStudio{});
         return;
     }
     // Steps.
@@ -90,7 +53,7 @@ void Application::DrawRenderStudio()
         for (int i = 0; i < 3; ++i)
         {
             if (i > 0) ImGui::SameLine(0.0f, 18.0f * sc);
-            const bool cur = static_cast<int>(m_shellUi.studioStep) == i;
+            const bool cur = static_cast<int>(shellUi.studioStep) == i;
             ImGui::PushFont(ui::GetFonts().bold, 0.0f);
             ImGui::TextColored(cur ? ui::Accent() : ui::Dim(), "%s", names[i]);
             ImGui::PopFont();
@@ -101,19 +64,18 @@ void Application::DrawRenderStudio()
     ImGui::TextDisabled("Camera and scene controls are locked until you exit.");
     ImGui::Spacing();
 
-    switch (m_shellUi.studioStep)
+    switch (shellUi.studioStep)
     {
         case StudioStep::Setup:
         {
-            DrawJobSizeControl(m_jobs);
-            QualityCombo("Quality", m_mode.fullQuality, "Draft (fp64, 1 ray per pixel)", "Final (fp64, supersampled)");
+            DrawJobSizeControl(jobs);
+            QualityCombo("Quality", fullQuality, "Draft (fp64, 1 ray per pixel)", "Final (fp64, supersampled)");
 
             // Settings that decide how carefully the picture is traced, not what it shows:
             // they do not call for another look at the preview before rendering.
             ImGui::SeparatorText("Sampling and accuracy");
             {
-                BlackHoleParams& p = TracedBody();
-                ImGui::BeginDisabled(m_mode.fullQuality == FullQuality::Draft);
+                ImGui::BeginDisabled(fullQuality == FullQuality::Draft);
                 int ssaa = p.ssaaSamples;
                 if (ImGui::SliderInt("Sub-pixel samples", &ssaa, 1, 16))
                     p.ssaaSamples = ssaa;
@@ -134,79 +96,77 @@ void Application::DrawRenderStudio()
                     p.influenceMul = inf;
                 ImGui::SetItemTooltip("Rays are integrated out to this radius, then continue straight.");
             }
-            bool analytic = m_tile.GetAnalyticMode();
+            bool analytic = v.tileAnalytic;
             if (ImGui::Checkbox("Analytic shadow (closed-form Kerr)", &analytic))
-                m_tile.SetAnalyticMode(analytic);
+                (void)cmds.Push(cmd::SetAnalyticShadow{analytic});
 
             ImGui::SeparatorText("Pacing");
-            BudgetSlider("Chunk budget", m_jobs.liveBudgetMs, kLiveBudgetMs);
+            BudgetSlider("Chunk budget", jobs.liveBudgetMs, kLiveBudgetMs);
             ImGui::SetItemTooltip("GPU time per frame while tracing. Smaller keeps the window responsive, larger finishes sooner.");
             ImGui::Spacing();
             if (ui::AccentButton("Start render", ImVec2(170.0f * sc, 34.0f * sc)))
-                StartStudioRender();
+                (void)cmds.Push(cmd::StartStudioRender{});
             break;
         }
         case StudioStep::Rendering:
         {
-            const double p = m_tile.GetProgress();
-            const double elapsed = glfwGetTime() - m_hud.traceStart;
-            const auto ext = m_renderer.GetRenderExtent();
-            ui::Readout("%u x %u, %s", ext.width, ext.height, m_mode.fullQuality == FullQuality::Draft ? "draft" : "final");
+            const double pr = v.traceProgress;
+            const double elapsed = v.now - hud.traceStart;
+            ui::Readout("%u x %u, %s", v.renderW, v.renderH, fullQuality == FullQuality::Draft ? "draft" : "final");
             char overlay[48];
-            std::snprintf(overlay, sizeof(overlay), "%.1f %%", p * 100.0);
-            ImGui::ProgressBar(static_cast<float>(p), ImVec2(-FLT_MIN, 0.0f), overlay);
-            if (p > 0.02 && elapsed > 1.0)
+            std::snprintf(overlay, sizeof(overlay), "%.1f %%", pr * 100.0);
+            ImGui::ProgressBar(static_cast<float>(pr), ImVec2(-FLT_MIN, 0.0f), overlay);
+            if (pr > 0.02 && elapsed > 1.0)
             {
-                const double eta = elapsed * (1.0 - p) / p;
+                const double eta = elapsed * (1.0 - pr) / pr;
                 ui::Readout("Elapsed %s   about %s left", FormatMinSec(elapsed).c_str(), FormatMinSec(eta).c_str());
             }
             else
                 ui::Readout("Elapsed %s", FormatMinSec(elapsed).c_str());
             ImGui::Spacing();
             if (ui::DangerButton("Cancel", ImVec2(120.0f * sc, 0)))
-                StopStudioRender();
+                (void)cmds.Push(cmd::StopStudioRender{});
             break;
         }
         case StudioStep::Post:
         {
-            const auto ext = m_renderer.GetRenderExtent();
-            ui::Readout("%u x %u, %s, traced in %.1f s", ext.width, ext.height,
-                        m_mode.fullQuality == FullQuality::Draft ? "draft" : "final", m_tile.GetTraceSeconds());
+            ui::Readout("%u x %u, %s, traced in %.1f s", v.renderW, v.renderH,
+                        fullQuality == FullQuality::Draft ? "draft" : "final", v.traceSeconds);
 
             ImGui::SeparatorText("View");
             const char* debugs[] = {"Color", "Hit mask", "Step count", "Closest approach", "SSAA samples", "Escape direction"};
-            int dbgIdx = static_cast<int>(m_tile.GetDebugView());
+            int dbgIdx = v.tileDebugView;
             if (ImGui::Combo("Layer", &dbgIdx, debugs, IM_ARRAYSIZE(debugs)))
-                m_tile.SetDebugView(static_cast<TileRenderer::DebugView>(dbgIdx));
-            float ev = m_tile.GetExposureEV();
+                (void)cmds.Push(cmd::SetTileDebugView{dbgIdx});
+            float ev = v.tileExposureEV;
             if (ImGui::SliderFloat("Exposure EV", &ev, -4.0f, 4.0f))
-                m_tile.SetExposureEV(ev);
+                (void)cmds.Push(cmd::SetTileExposure{ev});
             ImGui::SetItemTooltip("%s", "Also the exposure of the live preview and the VR eyes when post FX are off\n"
                                         "(same Reinhard curve, without the bloom).");
-            DitherSlider();
-            float bloom = m_tile.GetBloomIntensity();
+            DitherSlider(ditherStrength);
+            float bloom = v.tileBloom;
             if (ImGui::SliderFloat("Bloom", &bloom, 0.0f, 4.0f))
-                m_tile.SetBloomIntensity(bloom);
+                (void)cmds.Push(cmd::SetTileBloom{bloom});
 
             ImGui::SeparatorText("Save");
-            ImGui::InputTextWithHint("File", "renders/<date_time>.exr", m_startup.stillOut, sizeof(m_startup.stillOut));
+            ImGui::InputTextWithHint("File", "renders/<date_time>.exr", startup.stillOut, sizeof(startup.stillOut));
             if (ui::AccentButton("Save EXR", ImVec2(130.0f * sc, 0)))
             {
-                const std::string path = ResolveOutPath(TrimPath(m_startup.stillOut), "renders", ".exr");
+                const std::string path = ResolveOutPath(TrimPath(startup.stillOut), "renders", ".exr");
                 EnsureParentDir(path);
-                m_shellUi.studioStatus = WriteCaptureExr(path, BuildScreenshotMetadata()) ? "Saved " + path : "Could not write " + path;
+                (void)cmds.Push(cmd::SaveStudioExr{path});   // reports to studioStatus
             }
             ImGui::SetItemTooltip("Linear beauty plus the data layers; the grade below is added as a 'post' layer when it is on.\n"
                                   "The raw render is never altered.");
             ImGui::SameLine();
             if (ImGui::Button("New render"))
-                StopStudioRender();
-            if (!m_shellUi.studioStatus.empty())
-                ImGui::TextWrapped("%s", m_shellUi.studioStatus.c_str());
+                (void)cmds.Push(cmd::StopStudioRender{});
+            if (!shellUi.studioStatus.empty())
+                ImGui::TextWrapped("%s", shellUi.studioStatus.c_str());
 
             ImGui::SeparatorText("Post-process");
             ImGui::BeginChild("##grade", ImVec2(0, 0));
-            DrawPostProcessPanel();
+            DrawPostProcessPanel(v, post, cmds);
             ImGui::EndChild();
             break;
         }

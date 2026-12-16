@@ -38,6 +38,10 @@ struct UiView
     uint64_t traceTotalPixels  = 0;
     uint64_t traceTracedPixels = 0;
     bool     previewSettled   = false;  // the preview stopped tracing (nothing changed)
+    bool     tileAnalytic     = false;  // the full render's closed-form shadow mode
+    int      tileDebugView    = 0;      // TileRenderer::DebugView
+    float    tileExposureEV   = 0.0f;   // the full render's display exposure and bloom
+    float    tileBloom        = 0.0f;
     uint32_t renderW = 0, renderH = 0;  // the traced image
     bool     renderOffscreen  = false;  // a render size that is not the window's
     const std::unordered_map<std::string, float>* passMs = nullptr;   // GPU pass timings

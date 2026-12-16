@@ -90,6 +90,11 @@ void Application::ExecUiCommands()
             m_shellUi.studioStatus = WriteCaptureExr(c.path, BuildScreenshotMetadata()) ? "Saved " + c.path
                                                                                         : "Could not write " + c.path;
         },
+        [&](const cmd::SetAnalyticShadow& c) { m_tile.SetAnalyticMode(c.on); },
+        [&](const cmd::SetTileDebugView& c)  { m_tile.SetDebugView(static_cast<TileRenderer::DebugView>(c.view)); },
+        [&](const cmd::SetTileExposure& c)   { m_tile.SetExposureEV(c.ev); },
+        [&](const cmd::SetTileBloom& c)      { m_tile.SetBloomIntensity(c.intensity); },
+        [&](const cmd::PostEdited&)          { m_live.livePostValid = false; },
         [&](const cmd::EnterRender& c)       { enterRender(c); },
         [&](const cmd::SaveScenario& c)      { saveScenario(c); },
         [&](const cmd::LoadScenario& c)      { loadScenario(c); },

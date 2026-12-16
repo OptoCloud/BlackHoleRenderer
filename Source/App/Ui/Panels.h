@@ -13,6 +13,7 @@ namespace bhr {
 
 struct UiView;
 struct HudState;
+struct ShellUiState;
 struct StartupUI;
 struct DesktopInput;
 class  KeyBindings;
@@ -58,6 +59,22 @@ void DrawPauseMenu(const UiView& v, shell::State& shellState, StartupUI& startup
                    DesktopInput& input, UiCommands& cmds);
 // A pause submenu's body: 1 scenario files (save, load, recent), 2 presets, 3 overlays.
 void DrawScenarioPanel(const UiView& v, int part, StartupUI& startup, HudState& hud, const KeyBindings& binds, UiCommands& cmds);
+
+// ---- Render mode (App/Ui/RenderStudio.cpp) ----
+// Set up, trace and grade a full-quality render. modeIn is read, fullQuality edited.
+void DrawRenderStudio(const UiView& v, ShellUiState& shellUi, const ModeState& modeIn, FullQuality& fullQuality, JobRunner& jobs,
+                      BlackHoleParams& p, StartupUI& startup, const HudState& hud, PostState& post, float& ditherStrength,
+                      UiCommands& cmds);
+
+// ---- The grade (App/Ui/PostPanels.cpp) ----
+// Every post control on post.settings; true on a change (post.dirty set, PostEdited pushed).
+bool DrawPostSettingsControls(const UiView& v, PostState& post, UiCommands& cmds);
+// Render mode's CPU grade of the finished frame.
+void DrawPostProcessPanel(const UiView& v, PostState& post, UiCommands& cmds);
+// The "Post FX" group: the per-frame GPU grade (preview and VR), not the CPU export grade.
+void DrawLivePostPanel(const UiView& v, PostState& post, UiCommands& cmds);
+// The output dither (Renderer page, render mode next to the exposure); true on a change.
+bool DitherSlider(float& strength);
 
 // Frame counter and graphs (F3).
 void DrawStatsOverlay(const UiView& v, const HudState& hud);

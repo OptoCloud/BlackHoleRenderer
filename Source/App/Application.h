@@ -115,7 +115,6 @@ private:
     void DrawSkyPanel();
     void DrawSkyFileRow(char* buf, size_t bufSize, const std::vector<std::string>& recent, const char* hint,
                         void (Application::*reload)(const std::string&));
-    void DrawPostProcessPanel();
     // The one reload path the four below share; `load` builds the cubemap (empty = the
     // procedural sky). False when it threw (the procedural sky is then in place).
     bool ReloadSky(const std::function<void()>& load, const std::string& what);
@@ -173,8 +172,6 @@ private:
     CameraData BuildVREyeCamera(int eye, VkExtent2D activeExtent) const;
     void RecenterVR();
     void DrawVRPanel();
-    // The "Post FX" tab in VR: the per-frame GPU grade (GpuPostChain), not the CPU export grade.
-    void DrawVRPostPanel();
     SparseRenderer::InitInfo MakeVREyeInfo(int eye);
     // Hand controllers: fly the rig, toggle the menu, recenter, and point at the
     // in-headset panel (the ray becomes the GUI mouse). Runs once per VR frame.
@@ -206,7 +203,6 @@ private:
     void ExitRenderStudio();
     void StartStudioRender();
     void StopStudioRender();        // back to the realtime preview, render size restored
-    void DrawRenderStudio();
     GpuPostContext PostContext();
     bool SaveShownView(const std::string& path, const std::string& metadata);   // what the GPU post chains are built with
     void InitLivePost();            // GPU post FX for the realtime preview
@@ -214,7 +210,6 @@ private:
     // the output dither (LiveView::ditherStrength, BHR_DITHER); pictureChanged advances its seed.
     void PresentView(RenderMode effective, bool pictureChanged);
     [[nodiscard]] float DitherStrength() const;   // the setting, or BHR_DITHER when set
-    bool DitherSlider();            // the GUI control (Renderer page, render mode next to the exposure)
     // Fast screenshot (F12): what is on screen right now, written at once. No full render.
     void QuickScreenshot();
 
@@ -380,8 +375,6 @@ private:
     SkyUIState m_skyUI;                 // the Sky panel (App/SkyUi.h)
 
     PostState m_post;                   // settings, drivers, CPU grade (App/State/PostState.h)
-    // Draws every post control on `m_post.settings`; returns true on a change.
-    bool DrawPostSettingsControls();
 
     // ---- VR state ----------------------------------------------------------
     static constexpr float kVRMinFps = 24.0f;   // hard floor the governor defends

@@ -869,16 +869,5 @@ void Application::DrawVRPanel()
     ImGui::TextWrapped("VR uses the fast preview tracer. The full-quality render is desktop-only.");
 }
 
-void Application::DrawVRPostPanel()
-{
-    ImGui::TextWrapped("Post FX on the GPU every frame, on the preview and in VR. The same settings grade "
-        "the finished render (render mode) and the PostProcessor.");
-    ImGui::Separator();
-
-    ImGui::Checkbox("Enable post FX", &m_post.livePostEnabled);
-    ImGui::BeginDisabled(!m_post.livePostEnabled);
-    DrawPostSettingsControls();
-    ImGui::EndDisabled();
-}
 
 } // namespace bhr

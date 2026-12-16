@@ -37,6 +37,11 @@ struct ExitRenderStudio  {};
 struct StartStudioRender {};
 struct StopStudioRender  {};
 struct SaveStudioExr     { std::string path; };      // the finished render, every channel
+struct SetAnalyticShadow { bool on = false; };
+struct SetTileDebugView  { int view = 0; };          // TileRenderer::DebugView
+struct SetTileExposure   { float ev = 0.0f; };
+struct SetTileBloom      { float intensity = 0.0f; };
+struct PostEdited        {};                         // the grade changed: the live post chain re-grades
 
 // Scenarios, presets and the shell.
 // The main menu's selection (preset, last session or file), then fly; or then start a job
@@ -83,7 +88,8 @@ struct ReloadSkyCubeFaces  { std::array<std::string, 6> faces; };
 using UiCommand = std::variant<std::monostate,
     cmd::StartStillJob, cmd::StartSequenceJob, cmd::FinishJob, cmd::StartQuickRender,
     cmd::EnterRenderStudio, cmd::ExitRenderStudio, cmd::StartStudioRender, cmd::StopStudioRender,
-    cmd::SaveStudioExr,
+    cmd::SaveStudioExr, cmd::SetAnalyticShadow, cmd::SetTileDebugView, cmd::SetTileExposure, cmd::SetTileBloom,
+    cmd::PostEdited,
     cmd::EnterRender, cmd::SaveScenario, cmd::LoadScenario, cmd::ApplyPreset, cmd::SetUiState,
     cmd::ApplyShell, cmd::ExitToMenu, cmd::Quit, cmd::Relaunch, cmd::ShowToast,
     cmd::SetFlightMode, cmd::StopShip, cmd::LevelShip, cmd::FlyToStar, cmd::RecenterVR,

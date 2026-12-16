@@ -569,120 +569,7 @@ void Application::DrawSkyPanel()
     }
 }
 
-void Application::DrawPostProcessPanel()
-{
-    ImGui::TextWrapped("Grades the converged frame with the shared PostProcessCore "
-        "(same code as the offline PostProcessor / EXR). CPU path: re-grades once "
-        "per convergence in the Normal view; while moving, the live GPU tonemap shows.");
-    ImGui::Separator();
 
-    bool ch = false;
-    ch |= ImGui::Checkbox("Enable CPU post-process", &m_post.cpuEnabled);
-    ImGui::BeginDisabled(!m_post.cpuEnabled);
-    ch |= DrawPostSettingsControls();
-    ImGui::EndDisabled();
-    if (ch) m_post.dirty = true;
-}
-
-bool Application::DrawPostSettingsControls()
-{
-    bool ch = false;
-    auto& s = m_post.settings;
-
-    const char* tonemaps[] = {"None", "Reinhard", "ACES", "AgX"};
-    int tm = static_cast<int>(s.tonemap);
-    if (ImGui::Combo("Tonemap", &tm, tonemaps, IM_ARRAYSIZE(tonemaps)))
-    { s.tonemap = static_cast<post::TonemapOperator>(tm); ch = true; }
-    ch |= ImGui::SliderFloat("Exposure EV", &s.exposureEV, -4.0f, 4.0f);
-    ch |= ImGui::SliderFloat("Extra gamma", &s.gamma,      1.0f, 3.0f);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("1.0 is correct: the sRGB swapchain already applies the display curve. Anything above 1 is a deliberate lift on top of it.");
-
-    ImGui::SeparatorText("Bloom");
-    ch |= ui::BloomControls(s);
-    ImGui::SeparatorText("Lens");
-    ch |= ui::LensDirtControls(s);
-
-    ImGui::SeparatorText("Lens flare (physically-based)");
-    ch |= ImGui::Checkbox   ("Flare",           &s.flareEnable);
-    ch |= ImGui::SliderFloat("Flare intensity", &s.flareIntensity, 0.0f, 1.0f);
-
-    ImGui::TextDisabled("Aperture (iris)");
-    ch |= ImGui::SliderInt  ("Blades",          &s.apertureBlades,    0,   16);
-    ch |= ImGui::SliderFloat("Rotation",        &s.apertureRotation, -3.1416f, 3.1416f);
-    ch |= ImGui::SliderFloat("Roundness",       &s.apertureRoundness, 0.0f, 1.0f);
-    ch |= ImGui::SliderFloat("Blade curvature", &s.apertureCurvature, 0.0f, 1.0f);
-
-    ImGui::TextDisabled("Diffraction starburst");
-    ch |= ImGui::Checkbox   ("Diffraction",     &s.diffractionEnable);
-    ch |= ImGui::SliderFloat("Streak size",     &s.diffractionScale,    0.05f, 1.5f);
-    ch |= ImGui::SliderFloat("Streak strength", &s.diffractionStrength, 0.0f, 4.0f);
-
-    ImGui::TextDisabled("Ghosts");
-    ch |= ImGui::Checkbox   ("Ghosts",          &s.ghostsEnable);
-    ch |= ui::GhostSourceControl(s);
-    ch |= ImGui::SliderFloat("Ghost strength",  &s.ghostStrength,   0.0f, 2.0f);
-    ch |= ImGui::SliderFloat("Coating tint",    &s.ghostDispersion, 0.0f, 2.0f);
-    ch |= ImGui::SliderFloat("Anamorphic streak", &s.anamorphicStreak, 0.0f, 4.0f);
-    ch |= ImGui::SliderFloat("Streak length",   &s.streakLength,    0.05f, 2.0f);
-
-    ImGui::TextDisabled("Light sources");
-    ch |= ImGui::Checkbox   ("Auto point sources", &s.autoSourcesEnable);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Off: flares come only from the explicit point lights. On: also detect unresolved (<=2 px) point sources; extended light never flares.");
-    ch |= ImGui::SliderFloat("Source threshold",&s.sourceThreshold, 0.0f, 20.0f);
-    ch |= ImGui::SliderInt  ("Auto sources",    &s.maxAutoSources,  0, post::kMaxFlareEmitters);
-    // Explicit point lights: add the current brightest cluster, or position by hand.
-    ui::Readout("Point lights: %d", s.flareLightCount);
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Add at center") && s.flareLightCount < post::kMaxFlareLights)
-    {
-        int i = s.flareLightCount++;
-        s.flareLightUV[i]    = Vec2(0.5f, 0.5f);
-        s.flareLightColor[i] = Vec3(10.0f);
-        ch = true;
-    }
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Clear") && s.flareLightCount > 0) { s.flareLightCount = 0; ch = true; }
-    for (int i = 0; i < s.flareLightCount; ++i)
-    {
-        ImGui::PushID(i);
-        ch |= ImGui::SliderFloat2("uv",  &s.flareLightUV[i].x, 0.0f, 1.0f);
-        ch |= ImGui::ColorEdit3  ("col", &s.flareLightColor[i].x,
-                                  ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float);
-        ImGui::PopID();
-    }
-
-    ImGui::SeparatorText("Film grain");
-    ch |= ImGui::Checkbox   ("Grain",          &s.grainEnable);
-    ch |= ImGui::SliderFloat("Strength",       &s.grainStrength, 0.0f, 0.3f);
-    ch |= ImGui::SliderFloat("Clump",          &s.grainClump,    1.0f, 4.0f);
-    ch |= ImGui::SliderFloat("Grain chroma",   &s.grainChroma,   0.0f, 1.0f);
-
-    ImGui::SeparatorText("Camera");
-    ch |= ui::CameraRealismControls(s);
-
-    // Effect system: every effect as enable + max + response to the drivers, the
-    // one-time events, and the drivers themselves.
-    if (ImGui::CollapsingHeader("Effects and drivers", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        ch |= ui::PostEffectsControls(s, &m_post.frameIn);
-        ch |= ui::PostEventsControls(s, &m_post.frameIn);
-        ch |= ui::PostDriversControls(m_post.manualDrivers, m_post.manualOverride, CurrentTelemetry() != nullptr,
-                                      &m_post.frameIn, s.driverMapping);
-    }
-    // The cos^4 falloff follows this camera's lens.
-    const float fovDeg = static_cast<float>(m_scene.camera.GetFovY() * 180.0 / PI);
-    if (s.vignette > 0.0f && std::fabs(s.vignetteFovYDeg - fovDeg) > 1e-3f)
-    {
-        s.vignetteFovYDeg = fovDeg;
-        ch = true;
-    }
-    if (ch)
-    {
-        m_post.dirty = true;
-        m_live.livePostValid = false;
-    }
-    return ch;
-}
 
 SparseRenderer::InitInfo Application::MakeSparseInfo(VkExtent2D extent, VkImage out, VkImageView outView)
 {
@@ -1680,7 +1567,8 @@ void Application::DrawPanels(const UiView& view)
     DrawHud(view, m_hud, m_shell, m_panel, m_timeline, m_player, m_flight, m_uiCmds);
     if (m_shell.ui == UiState::Render)
     {
-        DrawRenderStudio();
+        DrawRenderStudio(view, m_shellUi, m_mode, m_mode.fullQuality, m_jobs, TracedBody(), m_startup, m_hud, m_post,
+                         m_live.ditherStrength, m_uiCmds);
         DrawJobOverlay(view, m_jobs, m_uiCmds);
         return;
     }
@@ -1743,7 +1631,7 @@ void Application::DrawPanels(const UiView& view)
             ImGui::SetItemTooltip("The preview reaches one ray per pixel and would then trace the same picture again "
                                   "every frame. With this on the GPU rests until the camera or a setting changes.");
             if (m_live.previewSettled) { ImGui::SameLine(); ImGui::TextDisabled("idle"); }
-            DitherSlider();
+            DitherSlider(m_live.ditherStrength);
 
             ImGui::SeparatorText("Distance");
             ImGui::Checkbox("Drop the hole when it no longer changes the picture", &m_mode.farCull);
@@ -2233,7 +2121,7 @@ void Application::DrawPanels(const UiView& view)
         if (BeginPanelGroup("Post FX"))
         {
             // Realtime GPU post FX. The CPU grade of a finished frame lives in render mode.
-            DrawVRPostPanel();
+            DrawLivePostPanel(view, m_post, m_uiCmds);
             EndPanelGroup();
         }
 

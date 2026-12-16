@@ -6,8 +6,6 @@
 #include "Application.h"
 #include "PostProcessCore/OutputDither.h"
 
-#include <imgui.h>
-
 #include <cstdint>
 #include <optional>
 
@@ -58,17 +56,5 @@ void Application::PresentView(RenderMode effective, bool pictureChanged)
     m_renderer.PresentStorageImage(params);
 }
 
-bool Application::DitherSlider()
-{
-    ImGui::BeginDisabled(EnvDither().has_value());
-    const bool changed = ImGui::SliderFloat("Dither", &m_live.ditherStrength, 0.0f, post::kDitherStrengthMax,
-                                            m_live.ditherStrength > 0.0f ? "%.2f LSB" : "off");
-    ImGui::EndDisabled();
-    ImGui::SetItemTooltip("%s", EnvDither() ? "Set by BHR_DITHER for this run."
-                                            : "Noise of this many 8-bit steps added before the picture is rounded for the screen\n"
-                                              "(and the VR eyes), so dark gradients do not band. 1 is the standard amount; 0 is off.\n"
-                                              "Saved EXR files and screenshots are never dithered.");
-    return changed;
-}
 
 } // namespace bhr

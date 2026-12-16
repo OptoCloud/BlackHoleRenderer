@@ -34,6 +34,7 @@ add_executable(BlackHoleRenderer
     Ui/JobControls.cpp
     Ui/MainMenu.cpp
     Ui/PauseScreens.cpp
+    Ui/PostPanels.cpp
     Ui/RenderStudio.cpp
     Ui/SidePanel.cpp
     Ui/StatsOverlay.cpp

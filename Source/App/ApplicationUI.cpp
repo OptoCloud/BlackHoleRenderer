@@ -58,6 +58,50 @@ void Application::DrawUI(bool jobOverlayOnly)
     ExecUiCommands();
 }
 
+// ============================================================================
+// Render mode (R): set up, trace and grade a full-quality render.
+// While it is open the camera and every scene control are locked (RenderLocked),
+// so nothing can change the picture between the render and its grade.
+// ============================================================================
+void Application::EnterRenderStudio()
+{
+    if (m_shell.ui == UiState::Render || JobActive() || m_vr->IsActive())
+        return;
+    m_player.playing = false;
+    m_player.recording = false;
+    m_shellUi.studioStep = StudioStep::Setup;
+    m_shellUi.studioStatus.clear();
+    SetUiState(UiState::Render);
+}
+
+void Application::StartStudioRender()
+{
+    BeginJobRenderSize();               // offscreen at the chosen size (no-op for "window size")
+    m_post.cpuEnabled = false;
+    m_post.dirty = true;
+    m_mode.renderMode = RenderMode::Full;
+    m_tile.Restart();
+    m_shellUi.studioStatus.clear();
+    m_shellUi.studioStep = StudioStep::Rendering;
+}
+
+void Application::StopStudioRender()
+{
+    m_mode.renderMode = RenderMode::Progressive;
+    m_post.cpuEnabled = false;
+    EndJobRenderSize();
+    m_live.sparse.Invalidate();
+    m_shellUi.studioStep = StudioStep::Setup;
+}
+
+void Application::ExitRenderStudio()
+{
+    if (m_shell.ui != UiState::Render)
+        return;
+    StopStudioRender();
+    SetUiState(UiState::Fly);
+}
+
 // The GUI's snapshot of the frame (App/Ui/UiView.h), gathered once before the panels draw.
 UiView Application::MakeUiView() const
 {
@@ -76,6 +120,10 @@ UiView Application::MakeUiView() const
     v.traceTotalPixels  = m_tile.GetTotalPixels();
     v.traceTracedPixels = m_tile.GetTracedPixels();
     v.previewSettled  = m_live.previewSettled;
+    v.tileAnalytic    = m_tile.GetAnalyticMode();
+    v.tileDebugView   = static_cast<int>(m_tile.GetDebugView());
+    v.tileExposureEV  = m_tile.GetExposureEV();
+    v.tileBloom       = m_tile.GetBloomIntensity();
     const VkExtent2D ext = m_renderer.GetRenderExtent();
     v.renderW = ext.width;
     v.renderH = ext.height;
