@@ -19,7 +19,7 @@
 // pipeline preview -> raw -> postprocessed: the app presents after each stage so
 // the grade resolves visibly (bloom pyramid -> composite+tonemap -> grain).
 
-#include "PostProcessCore/PostProcessCore.h"
+#include "PostProcessCore/PostSettings.h"
 
 #include <cstdint>
 
@@ -60,7 +60,7 @@ public:
     virtual void StageGrain(const PostProcessSettings& settings)     = 0;
 
     // Camera stress & failure (POST-PROCESSING ONLY, PostProcessor CLI; see the
-    // "Camera stress" block in PostProcessCore.h). Neither touches InputBuffer().
+    // "Camera stress" block in PostFrameBuilders.h). Neither touches InputBuffer().
     //   StageSensorHits    - radiation hits into a PRIVATE copy of the input that
     //                        feeds the bloom pyramid (so hits bloom). Run before
     //                        StageBloom. No-op when stressRadiation <= 0 or bloom

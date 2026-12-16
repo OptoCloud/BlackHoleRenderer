@@ -1,4 +1,5 @@
 #include "PostProcessCore/Vhs.h"
+#include "PostProcessCore/PostKernels.h"
 
 #include "Utils/ThreadPool.h"
 

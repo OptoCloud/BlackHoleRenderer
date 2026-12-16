@@ -12,7 +12,7 @@
 // sequence. A frame graded with no sequence (PostFrameAlone) estimates its history: peak =
 // the value, integral = kPostAloneSeconds x the value (the old "dose = 8 x radiation" rule).
 
-#include "PostProcessCore/PostProcessCore.h"
+#include "PostProcessCore/PostSettings.h"
 
 #include <nlohmann/json_fwd.hpp>
 

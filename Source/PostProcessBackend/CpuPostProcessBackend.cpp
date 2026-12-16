@@ -1,8 +1,8 @@
 #include "PostProcessBackend/CpuPostProcessBackend.h"
+#include "PostProcessCore/PostKernels.h"
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 
 #include "PostProcessCore/LensBloom.h"
 #include "PostProcessCore/Vhs.h"

@@ -4,7 +4,7 @@
 // tracer, its settle / hold bookkeeping, and the GPU post chains over the preview and over
 // the full render. GPU objects (not CPU-testable); the decisions about them are elsewhere.
 
-#include "PostProcessCore/PostProcessCore.h"
+#include "PostProcessCore/PostSettings.h"
 #include "PostProcessGpu/GpuPostChain.h"
 #include "Progressive/SparseRenderer.h"
 #include "Renderer/DisplayPass.h"

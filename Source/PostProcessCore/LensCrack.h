@@ -53,7 +53,7 @@
 #include <vector>
 
 #include "PostProcessCore/Fft.h"
-#include "PostProcessCore/PostProcessCore.h"
+#include "PostProcessCore/PostFrameBuilders.h"
 
 namespace bhr::post {
 

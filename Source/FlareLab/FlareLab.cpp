@@ -22,7 +22,8 @@
 #include "UI/BloomControls.h"
 #include "Renderer/Buffer.h"
 #include "PostProcessBackend/CpuPostProcessBackend.h"
-#include "PostProcessCore/PostProcessCore.h"
+#include "PostProcessCore/PostFrameBuilders.h"
+#include "PostProcessCore/PostKernels.h"
 #include "FlareLab/FlareScene.h"
 #include "Utils/Log.h"
 

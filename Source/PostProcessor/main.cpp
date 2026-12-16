@@ -19,7 +19,7 @@
 #include "Assets/ImageWriter.h"
 #include "PostProcessBackend/CpuPostProcessBackend.h"
 #include "PostProcessCore/PostEffects.h"
-#include "PostProcessCore/PostProcessCore.h"
+#include "PostProcessCore/PostFrameBuilders.h"
 #include "PostProcessCore/PostSettingsJson.h"
 #include "Utils/ThreadPool.h"
 #include "PostProcessGpu/GpuPostChain.h"

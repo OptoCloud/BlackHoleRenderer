@@ -5,7 +5,7 @@
 // a host Half4 image and reads the result back. Used by PostProcessor --gpu and the
 // GpuPost drift tests.
 
-#include "PostProcessCore/PostProcessCore.h"
+#include "PostProcessCore/PostSettings.h"
 #include "Renderer/DisplayParams.h"
 
 #include <memory>

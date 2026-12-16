@@ -1,6 +1,6 @@
 // Post/PostCompat.hlsli - the common subset of C++ and HLSL that PostShared.hlsli is
-// written in. Included by DXC (the GPU post chain) and by C++ (PostProcessCore.h, inside
-// namespace bhr::post, after <glm>, <cmath>, Utils/Half.h).
+// written in. Included by DXC (the GPU post chain) and by C++ (PostSettings.h and
+// PostKernels.h, inside namespace bhr::post, after <glm>, <cmath>, Utils/Half.h).
 //
 // Rules for code written against this layer:
 //   - vector types float2/float3/float4, uint; build vectors with F2/F3/F4 (HLSL has no

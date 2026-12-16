@@ -9,7 +9,7 @@
 #include "Post/PostComposite.hlsli"
 
 // --------------------------------------------------------------------------
-// Camera style (GlitchStyle::Camera). Block comment in PostProcessCore.h.
+// Camera style (GlitchStyle::Camera). Block comment in PostFrameBuilders.h.
 // --------------------------------------------------------------------------
 PP_CONST int   kCamWatchdog    = 48;
 PP_CONST float kCamDefocus     = 0.0055f;

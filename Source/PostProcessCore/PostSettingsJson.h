@@ -15,7 +15,7 @@
 // drivers, PostEffects.h). The effect system's responses and events are stored as
 // "fxResponse" and "events" objects (PostEffectTypes.h names).
 
-#include "PostProcessCore/PostProcessCore.h"
+#include "PostProcessCore/PostSettings.h"
 
 #include <nlohmann/json_fwd.hpp>
 

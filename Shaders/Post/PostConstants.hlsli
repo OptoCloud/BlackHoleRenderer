@@ -24,7 +24,7 @@ PP_CONST uint kGlitchPhysical  = 1u;
 PP_CONST uint kGlitchCamera    = 2u;
 
 // --------------------------------------------------------------------------
-// Lens flare constants (see the flare block in PostProcessCore.h for the energy model).
+// Lens flare constants (see the flare block in PostSettings.h for the energy model).
 // --------------------------------------------------------------------------
 PP_CONST int   kFlarePsfDim      = 512;  // square RGB diffraction PSF
 PP_CONST int   kMaxFlareGhosts   = 64;   // ghost-table capacity

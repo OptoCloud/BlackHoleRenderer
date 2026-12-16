@@ -4,7 +4,7 @@
 // post panel and FlareLab so both show the same model choice and the same sliders.
 // Header-only: needs ImGui and PostProcessCore, nothing else.
 
-#include "PostProcessCore/PostProcessCore.h"
+#include "PostProcessCore/PostSettings.h"
 
 #include <imgui.h>
 

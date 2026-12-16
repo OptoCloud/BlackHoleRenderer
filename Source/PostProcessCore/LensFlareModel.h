@@ -4,7 +4,7 @@
 // lens flare. Everything here depends ONLY on the aperture/lens settings (not the
 // frame), so it is built once and reused until those settings change. The result
 // (an RGB diffraction PSF + a ghost table) is uploaded by each backend and then
-// consumed per-pixel by the BHR_HD functions in PostProcessCore.h.
+// consumed per-pixel by the shared functions of PostKernels.h (Post/PostFlare.hlsli).
 //
 // Two precomputes, matching the two physical mechanisms:
 //   * PSF   — Fraunhofer diffraction of the aperture: |FFT(aperture)|^2, sampled
@@ -16,7 +16,7 @@
 //
 // Host-only (uses <vector>, FFT, std::complex). NOT compiled into device code.
 
-#include "PostProcessCore/PostProcessCore.h"
+#include "PostProcessCore/PostSettings.h"
 
 #include <cstdint>
 #include <vector>

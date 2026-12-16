@@ -11,7 +11,7 @@ pixels; the GUI's grade is saved the same way.
 ## Where post-processing runs
 
 All of them grade one settings object (`PostProcessSettings` in
-`Source/PostProcessCore/PostProcessCore.h`), resolved per frame against the drivers (see
+`Source/PostProcessCore/PostSettings.h`), resolved per frame against the drivers (see
 [Effects, drivers and events](#effects-drivers-and-events)), so they cannot drift.
 
 | Where | Runs on | Used for |

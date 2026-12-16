@@ -1,9 +1,9 @@
 #include "PostProcessCore/LensFlareModel.h"
+#include "PostProcessCore/PostKernels.h"
 #include "PostProcessCore/Fft.h"
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 
 namespace bhr::post {
 

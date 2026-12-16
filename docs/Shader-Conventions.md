@@ -67,7 +67,7 @@ drift apart:
   `f` suffix on every float literal, no swizzles, no `out` parameters, no
   `asuint` / `asfloat`, functions marked `SKY_FN`, only intrinsics that exist in both
   HLSL and glm.
-- `Post/PostShared.hlsli` (host: `Source/PostProcessCore/PostProcessCore.h`), written
+- `Post/PostShared.hlsli` (host: `Source/PostProcessCore/PostKernels.h`; the settings and the uploaded structs alone: `PostSettings.h`, `PostFrameBuilders.h`), written
   against the common subset in `Post/PostCompat.hlsli`. It only includes the parts, one
   header per effect (`PostTonemap`, `PostBloom`, `PostFlare`, `PostStress`,
   `PostComposite`, `PostCamera`, `PostGrain`, `PostFftSources`, `PostVhs`), over

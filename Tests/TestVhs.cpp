@@ -7,6 +7,7 @@
 #include "PostProcessBackend/CpuPostProcessBackend.h"
 #include "PostProcessCore/PostSettingsJson.h"
 #include "PostProcessCore/Vhs.h"
+#include "PostProcessCore/PostKernels.h"
 
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>

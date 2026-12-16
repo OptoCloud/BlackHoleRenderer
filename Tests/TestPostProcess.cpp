@@ -5,7 +5,7 @@
 #include "PostProcessBackend/CpuPostProcessBackend.h"
 #include "PostProcessCore/LensFlareModel.h"
 #include "PostProcessCore/LensCrack.h"
-#include "PostProcessCore/PostProcessCore.h"
+#include "PostProcessCore/PostKernels.h"
 #include "PostProcessCore/PostSettingsJson.h"
 
 #include <nlohmann/json.hpp>

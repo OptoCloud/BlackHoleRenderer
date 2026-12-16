@@ -10,7 +10,7 @@
 #include "Post/PostFrameTypes.hlsli"
 
 // --------------------------------------------------------------------------
-// Camera stress & failure: hashes and per-pixel effects (block comment in PostProcessCore.h).
+// Camera stress & failure: hashes and per-pixel effects (block comment in PostFrameBuilders.h).
 // --------------------------------------------------------------------------
 PP_FN uint StressHash(uint x)
 {

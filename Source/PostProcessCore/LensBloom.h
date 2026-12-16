@@ -5,7 +5,7 @@
 // the CPU backend and the GPU chain (which uploads the spectrum and runs the per-frame
 // FFTs on the GPU). The per-texel source is LensBloomSourceTexel in Post/PostShared.hlsli.
 
-#include "PostProcessCore/PostProcessCore.h"
+#include "PostProcessCore/PostSettings.h"
 #include "PostProcessCore/Fft.h"
 #include "PostProcessCore/LensFlareModel.h"
 

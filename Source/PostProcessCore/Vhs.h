@@ -10,7 +10,11 @@
 // work buffer layout. RunVhsCpu is the CPU reference: the same stage functions on the
 // thread pool, in the order the GPU chain dispatches them.
 
-#include "PostProcessCore/PostProcessCore.h"
+#include "PostProcessCore/PostSettings.h"
+
+namespace bhr::post {
+#include "Post/PostVhsFrame.hlsli"   // VhsFrame, the stage ids
+} // namespace bhr::post
 
 #include <cstddef>
 #include <vector>

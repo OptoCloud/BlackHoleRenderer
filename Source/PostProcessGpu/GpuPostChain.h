@@ -27,7 +27,7 @@
 #include "PostProcessCore/Fft.h"
 #include "PostProcessCore/LensCrack.h"
 #include "PostProcessCore/LensFlareModel.h"
-#include "PostProcessCore/PostProcessCore.h"
+#include "PostProcessCore/PostFrameBuilders.h"
 
 #include <vk_mem_alloc.h>
 #include <vulkan/vulkan.h>

@@ -5,7 +5,7 @@
 
 #include "PostProcessBackend/CpuPostProcessBackend.h"
 #include "PostProcessCore/PostEffects.h"
-#include "PostProcessCore/PostProcessCore.h"
+#include "PostProcessCore/PostSettings.h"
 
 #include <cstdint>
 

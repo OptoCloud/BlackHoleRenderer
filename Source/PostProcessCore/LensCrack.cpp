@@ -1,4 +1,5 @@
 #include "PostProcessCore/LensCrack.h"
+#include "PostProcessCore/PostKernels.h"
 
 #include <algorithm>
 #include <cmath>
