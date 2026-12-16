@@ -59,6 +59,21 @@ struct SidePanelState
     std::string page = "Renderer";      // the page shown when nothing is searched
 };
 
+// The shell's own pages: which main-menu page shows, and where render mode is.
+struct ShellUiState
+{
+    MenuPage    menuPage   = MenuPage::Home;
+    StudioStep  studioStep = StudioStep::Setup;
+    std::string studioStatus;
+};
+
+// File fields that are not part of a scenario panel: the scene mesh import.
+struct FilesUiState
+{
+    char        meshPath[512] = {};
+    std::string meshStatus;
+};
+
 // The Timeline group's file fields (App/Ui/TimelineUi.cpp and the main menu's render-job page).
 struct TimelineUiState
 {

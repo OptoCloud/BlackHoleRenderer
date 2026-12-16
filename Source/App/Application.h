@@ -316,14 +316,13 @@ private:
     // m_startup.status set) when the selected scenario could not be loaded.
     bool EnterRender();
 
-    StudioStep m_studioStep  = StudioStep::Setup;
-    std::string m_studioStatus;
-    MenuPage   m_menuPage    = MenuPage::Home;
     bool       m_skipStartup = false;
     bool       m_relaunch    = false;
     VRRequest  m_relaunchVR  = VRRequest::Off;
     GuiTexture m_menuBg;                 // main-menu background still
     StartupUI      m_startup;
+    ShellUiState   m_shellUi;            // main-menu page, render-mode step (App/Ui/UiState.h)
+    FilesUiState   m_files;              // scene-mesh path field (App/Ui/UiState.h)
     HudState       m_hud;
     SidePanelState m_panel;
 
@@ -410,8 +409,6 @@ private:
     bool DrawPostSettingsControls();
     void UpdatePostResolved(long frameNo);
     void EnsurePostTrack();
-    char        m_meshPath[512] = {};
-    std::string m_meshStatus;
 
     // ---- VR state ----------------------------------------------------------
     static constexpr float kVRMinFps = 24.0f;   // hard floor the governor defends

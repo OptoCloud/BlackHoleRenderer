@@ -28,8 +28,8 @@ void Application::EnterRenderStudio()
         return;
     m_player.playing = false;
     m_player.recording = false;
-    m_studioStep = StudioStep::Setup;
-    m_studioStatus.clear();
+    m_shellUi.studioStep = StudioStep::Setup;
+    m_shellUi.studioStatus.clear();
     SetUiState(UiState::Render);
 }
 
@@ -40,8 +40,8 @@ void Application::StartStudioRender()
     m_post.dirty = true;
     m_mode.renderMode = RenderMode::Full;
     m_tile.Restart();
-    m_studioStatus.clear();
-    m_studioStep = StudioStep::Rendering;
+    m_shellUi.studioStatus.clear();
+    m_shellUi.studioStep = StudioStep::Rendering;
 }
 
 void Application::StopStudioRender()
@@ -50,7 +50,7 @@ void Application::StopStudioRender()
     m_post.cpuEnabled = false;
     EndJobRenderSize();
     m_live.sparse.Invalidate();
-    m_studioStep = StudioStep::Setup;
+    m_shellUi.studioStep = StudioStep::Setup;
 }
 
 void Application::ExitRenderStudio()
@@ -68,9 +68,9 @@ void Application::DrawRenderStudio()
     const float w = std::min(440.0f * sc, vp->Size.x * 0.9f);
     ui::BeginDocked("##renderstudio", ImVec2(vp->Pos.x + vp->Size.x - w, vp->Pos.y), ImVec2(w, vp->Size.y));
 
-    if (m_studioStep == StudioStep::Rendering && m_mode.renderMode == RenderMode::Full && m_tile.IsComplete()
+    if (m_shellUi.studioStep == StudioStep::Rendering && m_mode.renderMode == RenderMode::Full && m_tile.IsComplete()
         && m_mode.lastEffectiveMode == RenderMode::Full && glfwGetTime() - m_hud.traceStart > 0.2)
-        m_studioStep = StudioStep::Post;
+        m_shellUi.studioStep = StudioStep::Post;
 
     ui::Caption("Render mode");
     const char* exitLabel = "Exit (Esc)";
@@ -88,7 +88,7 @@ void Application::DrawRenderStudio()
         for (int i = 0; i < 3; ++i)
         {
             if (i > 0) ImGui::SameLine(0.0f, 18.0f * sc);
-            const bool cur = static_cast<int>(m_studioStep) == i;
+            const bool cur = static_cast<int>(m_shellUi.studioStep) == i;
             ImGui::PushFont(ui::GetFonts().bold, 0.0f);
             ImGui::TextColored(cur ? ui::Accent() : ui::Dim(), "%s", names[i]);
             ImGui::PopFont();
@@ -99,7 +99,7 @@ void Application::DrawRenderStudio()
     ImGui::TextDisabled("Camera and scene controls are locked until you exit.");
     ImGui::Spacing();
 
-    switch (m_studioStep)
+    switch (m_shellUi.studioStep)
     {
         case StudioStep::Setup:
         {
@@ -191,15 +191,15 @@ void Application::DrawRenderStudio()
             {
                 const std::string path = ResolveOutPath(TrimPath(m_startup.stillOut), "renders", ".exr");
                 EnsureParentDir(path);
-                m_studioStatus = WriteCaptureExr(path, BuildScreenshotMetadata()) ? "Saved " + path : "Could not write " + path;
+                m_shellUi.studioStatus = WriteCaptureExr(path, BuildScreenshotMetadata()) ? "Saved " + path : "Could not write " + path;
             }
             ImGui::SetItemTooltip("Linear beauty plus the data layers; the grade below is added as a 'post' layer when it is on.\n"
                                   "The raw render is never altered.");
             ImGui::SameLine();
             if (ImGui::Button("New render"))
                 StopStudioRender();
-            if (!m_studioStatus.empty())
-                ImGui::TextWrapped("%s", m_studioStatus.c_str());
+            if (!m_shellUi.studioStatus.empty())
+                ImGui::TextWrapped("%s", m_shellUi.studioStatus.c_str());
 
             ImGui::SeparatorText("Post-process");
             ImGui::BeginChild("##grade", ImVec2(0, 0));

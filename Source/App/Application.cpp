@@ -360,13 +360,13 @@ std::string Application::LoadSceneMesh(const std::string& pathIn)
 
         LOG_INFO("Scene mesh loaded: {} ({} triangles, {} BVH nodes, depth {})",
                  path, bvh.tris.size(), bvh.nodes.size(), bvh.maxDepth);
-        m_meshStatus = std::to_string(bvh.tris.size()) + " triangles, " + std::to_string(bvh.nodes.size()) + " BVH nodes";
+        m_files.meshStatus = std::to_string(bvh.tris.size()) + " triangles, " + std::to_string(bvh.nodes.size()) + " BVH nodes";
         return "";
     }
     catch (const std::exception& e)
     {
         LOG_INFO("Scene mesh load FAILED ({}): {}", path, e.what());
-        m_meshStatus = std::string("FAILED: ") + e.what();
+        m_files.meshStatus = std::string("FAILED: ") + e.what();
         return e.what();
     }
 }
@@ -1978,16 +1978,16 @@ void Application::DrawUI()
             ImGui::SetItemTooltip("%s", "A solid shape placed in the curved scene: lensed, occluded by the disk, lit by the sun and the disk's glow.");
             const char* shapes[] = {"Sphere", "Box", "Torus", "Capsule", "Imported mesh"};
             ImGui::Combo("Shape", &p.objShape, shapes, 5);
-            ImGui::InputText("Mesh file", m_meshPath, sizeof(m_meshPath));
+            ImGui::InputText("Mesh file", m_files.meshPath, sizeof(m_files.meshPath));
             if (ImGui::SmallButton("Browse mesh..."))
             {
                 const std::string picked = OpenMeshFileDialog();
-                if (!picked.empty()) { std::snprintf(m_meshPath, sizeof(m_meshPath), "%s", picked.c_str()); LoadSceneMesh(picked); }
+                if (!picked.empty()) { std::snprintf(m_files.meshPath, sizeof(m_files.meshPath), "%s", picked.c_str()); LoadSceneMesh(picked); }
             }
             ImGui::SameLine();
-            if (ImGui::SmallButton("Load mesh") && m_meshPath[0]) LoadSceneMesh(m_meshPath);
+            if (ImGui::SmallButton("Load mesh") && m_files.meshPath[0]) LoadSceneMesh(m_files.meshPath);
             ImGui::SetItemTooltip("%s", ".obj, .gltf or .glb. Geometry only (no textures yet). The model is centred and scaled to the object size.");
-            if (!m_meshStatus.empty()) ImGui::TextWrapped("%s", m_meshStatus.c_str());
+            if (!m_files.meshStatus.empty()) ImGui::TextWrapped("%s", m_files.meshStatus.c_str());
             if (p.objShape == 4) ImGui::TextDisabled("While the camera moves the preview shows a sphere; the mesh appears in the final render.");
             ImGui::SliderFloat("Object size (M)", &p.objHalfSizeM, 0.1f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
             ImGui::SetItemTooltip("%s", "Half-size in M. This is a PROP scale: 1 M at Sgr A* is ~6 million km. Real solid bodies are far below a pixel here.");

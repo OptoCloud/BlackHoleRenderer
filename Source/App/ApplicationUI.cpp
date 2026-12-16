@@ -29,7 +29,7 @@ void Application::SetUiState(UiState s)
     if (s == UiState::Fly)
         m_hud.hintUntil = glfwGetTime() + 5.0;
     if (s == UiState::Startup)
-        m_menuPage = MenuPage::Home;
+        m_shellUi.menuPage = MenuPage::Home;
 }
 
 void Application::ApplyShell(const shell::State& next)

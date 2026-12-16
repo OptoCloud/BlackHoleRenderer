@@ -82,7 +82,7 @@ void Application::DrawMainMenu()
                                         | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
     bool startNow = false;
     auto item = [&](const char* label, MenuPage page, bool action = false) -> bool {
-        const bool sel = !action && m_menuPage == page;
+        const bool sel = !action && m_shellUi.menuPage == page;
         ImGui::PushFont(fonts.title, 23.0f);
         if (sel) ImGui::PushStyleColor(ImGuiCol_Text, ui::Accent());
         ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(1, 1, 1, 0.035f));
@@ -94,7 +94,7 @@ void Application::DrawMainMenu()
         if (sel)
             ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x - 8.0f * sc, p.y + 8.0f * sc), ImVec2(p.x - 5.0f * sc, p.y + 32.0f * sc),
                                                       ImGui::GetColorU32(ui::Accent()));
-        if (clicked && !action) m_menuPage = page;
+        if (clicked && !action) m_shellUi.menuPage = page;
         return clicked;
     };
     ImGui::Indent(10.0f * sc);
@@ -115,7 +115,7 @@ void Application::DrawMainMenu()
     ImGui::PopStyleVar(2);
 
     // ---- Page ----------------------------------------------------------------
-    if (m_menuPage != MenuPage::Home)
+    if (m_shellUi.menuPage != MenuPage::Home)
     {
         const float pageX = o.x + margin + menuW + 14.0f * sc;
         const float pageW = std::min(560.0f * sc, o.x + d.x - pageX - 24.0f * sc);
@@ -124,7 +124,7 @@ void Application::DrawMainMenu()
         ImGui::SetNextWindowBgAlpha(0.93f);
         ImGui::Begin("##menupage", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize
                                             | ImGuiWindowFlags_NoSavedSettings);
-        switch (m_menuPage)
+        switch (m_shellUi.menuPage)
         {
             case MenuPage::New:
             {
