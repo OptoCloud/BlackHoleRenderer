@@ -73,6 +73,13 @@ PostProcessor --sequence <in_dir> <out_dir> [options]
 - `--png PATH` also writes an 8-bit PNG of the graded layer, dithered before the rounding
   (triangular noise of one 8-bit step, seeded by `--frame`; `BHR_DITHER=0` turns it off, see
   [Output dither](Running.md#output-dither)). The EXR layers are never dithered.
+- `PostProcessor --help` lists every option with its description and default (generated
+  from the parser); with no arguments it prints the same list and exits with code 1.
+- Options and the two paths may come in any order. A repeated option keeps its last value
+  (`--flare-light` adds a light each time). Values are checked: a malformed number, an
+  unknown name (`--tonemap filmic`) or a missing value is an error. Clamped options
+  (`--jobs`, `--crack-shear`, the VHS ranges, the non-negative strengths) take an
+  out-of-range value as the nearest limit.
 - Exit codes: 0 success, 1 any error (bad arguments, unreadable input, write failure),
   2 `--gpu` found no usable GPU or failed.
 
