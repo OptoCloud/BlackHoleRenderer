@@ -9,6 +9,7 @@ add_executable(BlackHoleTests
     TestTetrad.cpp
     TestPostProcess.cpp
     TestPostEffects.cpp
+    TestPostPlan.cpp
     TestSkyGen.cpp
     TestMeshBvh.cpp
     TestTimeline.cpp
