@@ -2,10 +2,10 @@
 // trace, grade and display pass, the copy into the compositor's images, the desktop mirror,
 // the submit, the stats log and the eye capture.
 
-#include "Application.h"
+#include "App/Application.h"
 #include "App/AppParts.h"
-#include "Frame/FramePrepare.h"
-#include "Frame/FramePresent.h"
+#include "App/Frame/FramePrepare.h"
+#include "App/Frame/FramePresent.h"
 #include "Trace/TracedBodyGpu.h"
 #include "UI/ImGuiBackend.h"
 #include "VR/VRSystem.h"

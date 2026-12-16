@@ -1,6 +1,6 @@
 // Window and capture: borderless full screen (F11), the display choice and the quick screenshot.
 
-#include "Capture.h"
+#include "App/Capture.h"
 #include "App/State/LiveView.h"
 #include "App/State/WindowPacing.h"
 #include "App/Ui/DisplayChoices.h"

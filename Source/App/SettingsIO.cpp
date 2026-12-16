@@ -1,7 +1,7 @@
 // Settings that belong to the user, not to a scenario (user/settings.json): the table of
 // rows, load, save and the debounced autosave; and the start-up environment overrides.
 
-#include "SettingsIO.h"
+#include "App/SettingsIO.h"
 #include "App/FlightModel.h"
 #include "App/ScenarioIO.h"
 #include "App/State/DesktopInput.h"

@@ -1,15 +1,15 @@
 // Scenario files (camera, scene, render and sky settings in one JSON file), the built-in
 // presets, the recent-files list and the last session.
 
-#include "Application.h"
-#include "State/Ship.h"
+#include "App/Application.h"
+#include "App/State/Ship.h"
 #include "App/AppParts.h"
 #include "UI/ImGuiBackend.h"
 #include "VR/VRSystem.h"
-#include "AppUtil.h"
-#include "Presets.h"
-#include "ScenarioIO.h"
-#include "Timeline.h"
+#include "App/AppUtil.h"
+#include "App/Presets.h"
+#include "App/ScenarioIO.h"
+#include "App/Timeline.h"
 #include "App/Ui/UiHelpers.h"
 #include "Utils/Log.h"
 

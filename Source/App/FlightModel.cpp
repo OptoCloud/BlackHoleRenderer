@@ -1,4 +1,4 @@
-#include "FlightModel.h"
+#include "App/FlightModel.h"
 
 #include "Physics/Ship.h"
 #include "Utils/Log.h"

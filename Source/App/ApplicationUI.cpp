@@ -4,11 +4,11 @@
 // writes in SettingsIO.cpp and ScenarioIO.cpp, and the per-tab panel contents next to
 // their features in Application.cpp.
 
-#include "Application.h"
+#include "App/Application.h"
 #include "App/AppParts.h"
 #include "App/Ui/Panels.h"
-#include "Capture.h"
-#include "State/Ship.h"
+#include "App/Capture.h"
+#include "App/State/Ship.h"
 #include "App/Ui/UiHelpers.h"
 #include "Physics/KerrSchild.h"
 #include "VR/VRSystem.h"

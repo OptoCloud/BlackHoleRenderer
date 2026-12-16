@@ -1,4 +1,4 @@
-#include "KeyBindings.h"
+#include "App/KeyBindings.h"
 
 #include "UI/UiKit.h"
 #include "Utils/Log.h"

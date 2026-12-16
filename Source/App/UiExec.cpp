@@ -1,11 +1,11 @@
 // The GUI's side effects: every command the panels pushed this frame (App/Ui/UiCommands.h)
 // runs here, in push order, at one fixed point right after the GUI.
 
-#include "Application.h"
-#include "State/Ship.h"
+#include "App/Application.h"
+#include "App/State/Ship.h"
 #include "App/AppParts.h"
-#include "AppUtil.h"
-#include "Presets.h"
+#include "App/AppUtil.h"
+#include "App/Presets.h"
 #include "App/Ui/UiHelpers.h"
 #include "Utils/Log.h"
 

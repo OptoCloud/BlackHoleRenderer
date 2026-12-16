@@ -1,7 +1,7 @@
 // The calibration cache (calibration.json): learned ms per trace unit per cost class, per
 // GPU / resolution / quality, so a job's first frames are already full size.
 
-#include "Calibration.h"
+#include "App/Calibration.h"
 #include "BlackHole/BlackHoleParams.h"
 #include "Trace/TileRenderer.h"
 #include "BlackHole/UnitCosts.h"

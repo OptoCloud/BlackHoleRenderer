@@ -4,12 +4,12 @@
 // the frame-rate governor, compositor submission, the desktop mirror and the
 // "VR" UI tab. VRSystem hides the runtime (SteamVR or the simulated headset).
 
-#include "Application.h"
-#include "State/Ship.h"
+#include "App/Application.h"
+#include "App/State/Ship.h"
 #include "App/AppParts.h"
 #include "Trace/TracedBodyGpu.h"
 #include "FlatSpace/SkyRenderer.h"
-#include "Frame/TracerDeps.h"
+#include "App/Frame/TracerDeps.h"
 #include "UI/ImGuiBackend.h"
 #include "VR/VRSystem.h"
 #include "Utils/Env.h"

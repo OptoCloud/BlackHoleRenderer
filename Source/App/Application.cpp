@@ -1,4 +1,4 @@
-#include "Application.h"
+#include "App/Application.h"
 #include "App/AppParts.h"
 #include "App/Ui/Panels.h"
 #include "Trace/TracedBodyGpu.h"
@@ -14,13 +14,13 @@
 #include "Utils/Log.h"
 #include "Utils/Env.h"
 #include "Renderer/VkHelpers.h"
-#include "AppUtil.h"
-#include "Frame/FarProbe.h"
-#include "Frame/FramePacing.h"
-#include "Frame/TracerDeps.h"
-#include "Calibration.h"
-#include "Capture.h"
-#include "State/Ship.h"
+#include "App/AppUtil.h"
+#include "App/Frame/FarProbe.h"
+#include "App/Frame/FramePacing.h"
+#include "App/Frame/TracerDeps.h"
+#include "App/Calibration.h"
+#include "App/Capture.h"
+#include "App/State/Ship.h"
 
 #include <nlohmann/json.hpp>
 #include <glm/gtc/packing.hpp>
