@@ -27,6 +27,7 @@ add_executable(BlackHoleTests
     TestUniverseNearStars.cpp
     TestUniverseObjectId.cpp
     TestUniverseLevelSelect.cpp
+    TestUniverseActiveSet.cpp
     TestFlightModel.cpp
     TestUnits.cpp
     TestUserSettings.cpp
