@@ -28,11 +28,16 @@ constexpr VkFormat kFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 
 // Byte layout of the uploaded structs: the DX structured-buffer layout DXC gives them
 // (checked against the SPIR-V offsets when this was written; a mismatch would read
-// garbage on the GPU, so any change to these structs must keep the asserts true).
-static_assert(sizeof(PostFrameGpu) == 1340, "PostFrameGpu layout (Post/PostGpu.hlsli)");
-static_assert(offsetof(PostFrameGpu, cf) == 292 && offsetof(PostFrameGpu, lf) == 876
-              && offsetof(PostFrameGpu, w) == 1260, "PostFrameGpu member offsets");
-static_assert(sizeof(FlareEmitter) == 28 && sizeof(FlareGhost) == 36, "flare struct strides");
+// garbage on the GPU, so any change to these structs must keep the asserts true). The
+// array stride must also be a multiple of the struct's Vulkan alignment (8 with a float2,
+// 16 with a float3) and every float2 8-aligned, or the module breaks the storage-buffer
+// layout rules (VUID-VkShaderModuleCreateInfo-pCode-08737; spirv-val reports it).
+static_assert(sizeof(PostFrameGpu) == 1344 && sizeof(PostFrameGpu) % 8 == 0, "PostFrameGpu layout (Post/PostGpu.hlsli)");
+static_assert(offsetof(PostFrameGpu, o) == 216 && offsetof(PostFrameGpu, o.axis) % 8 == 0
+              && offsetof(PostFrameGpu, cf) == 296 && offsetof(PostFrameGpu, lf) == 880
+              && offsetof(PostFrameGpu, w) == 1264, "PostFrameGpu member offsets");
+static_assert(sizeof(FlareEmitter) == 32 && offsetof(FlareEmitter, uv) == 16, "FlareEmitter stride 32, uv 8-aligned");
+static_assert(sizeof(FlareGhost) == 48 && offsetof(FlareGhost, tint) == 0, "FlareGhost stride 48, tint first");
 static_assert(kCrackBinsGpu == kCrackBins, "crack bins (Post/PostGpu.hlsli vs LensCrack.h)");
 
 // What the live chain runs (PlanFrame approximates the rest, LastApproximations): no HDR

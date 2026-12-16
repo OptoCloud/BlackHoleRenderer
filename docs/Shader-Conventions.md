@@ -37,6 +37,15 @@ rebuilding) on [Building](Building.md); the GPU test harness on [Testing](Testin
   matches `TileTransport`'s).
 - Declare a push-constant struct in the entry-point file itself and mirror it by hand in
   C++. Sharing the struct through an include has miscompiled in DXC.
+- A struct read from a `StructuredBuffer` and mirrored in C++ (the post chain's
+  `PostFrameGpu`, `FlareEmitter`, `FlareGhost`) gets the tight DX layout from
+  `-fvk-use-dx-layout`, but Vulkan's storage-buffer rules still apply: every `float2` at an
+  offset that is a multiple of 8, no `float3` crossing a 16-byte boundary, and the array
+  stride (the struct size) a multiple of the struct's alignment (8 with a `float2`, 16 with
+  a `float3`). Order the members (vectors first) and pad by hand, and `static_assert` the
+  size and offsets in C++. A violation compiles and runs, but the validation layer reports
+  `VUID-VkShaderModuleCreateInfo-pCode-08737`; `spirv-val --target-env vulkan1.3 x.spv`
+  finds it without a device.
 
 ## Coordinates and precision
 

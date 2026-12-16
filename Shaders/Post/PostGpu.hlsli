@@ -15,12 +15,15 @@
 PP_CONST int kPostFftMaxN = 4096;   // longest FFT line (groupshared: 32 KB of float2)
 PP_CONST int kCrackBinsGpu = 8;     // LensCrack.h kCrackBins (static_assert in GpuPostChain.cpp)
 
-// Uploaded once per Record (vkCmdUpdateBuffer, < 64 KB). Scalars only (4-byte aligned),
-// so C++ and the DX structured-buffer layout agree.
+// Uploaded once per Record (vkCmdUpdateBuffer, < 64 KB). Scalars and float2 only, so C++
+// and the DX structured-buffer layout agree; Vulkan's storage-buffer rules also want every
+// float2 at a multiple of 8 and the size a multiple of 8 (CamOptics holds one), hence pad0.
+// GpuPostChain.cpp asserts the size and offsets.
 struct PostFrameGpu
 {
     PostParams  p;
     SensorUpset up;
+    uint        pad0;   // CamOptics (float2 axis) at a multiple of 8
     CamOptics   o;
     CamFrame    cf;
     LinkFrame   lf;
