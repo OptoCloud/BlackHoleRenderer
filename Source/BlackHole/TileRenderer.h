@@ -26,6 +26,7 @@ namespace bhr {
 class DescriptorAllocator;
 class PipelineCache;
 class BlackHoleRenderer;
+struct BlackHoleParams;
 class SkyRenderer;
 
 // --------------------------------------------------------------------------
@@ -65,6 +66,7 @@ public:
         VkImage              outputImage;
         VkImageView          outputImageView;
         BlackHoleRenderer*   blackHoleRenderer;
+        const BlackHoleParams* params;            // the traced body's, owned by the scene; must outlive the renderer
         SkyRenderer*         skyRenderer;
     };
 
@@ -253,6 +255,8 @@ private:
     VkExtent2D   m_extent{};
 
     BlackHoleRenderer* m_bh  = nullptr;
+    const BlackHoleParams* m_params = nullptr;   // InitInfo::params
+    [[nodiscard]] const BlackHoleParams& Params() const { return *m_params; }
     SkyRenderer*       m_sky = nullptr;
 
 

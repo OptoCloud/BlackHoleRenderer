@@ -10,11 +10,9 @@
 namespace bhr {
 
 // --------------------------------------------------------------------------
-// BlackHoleRenderer: owns the persistent UBO for a single black hole.
-//
-// Deliberately minimal: a CPU parameter block, a VMA-managed uniform
-// buffer, and the Upload() paths the renderers call every frame before
-// dispatching geodesic work.
+// BlackHoleRenderer: the GPU side of a black hole: its uniform buffer and the
+// scene object's mesh buffers. It does not own the hole's parameters: the
+// scene does (App/State/Scene.h), and hands them to Upload / Record.
 // --------------------------------------------------------------------------
 class BlackHoleRenderer
 {
@@ -25,23 +23,15 @@ public:
     BlackHoleRenderer(const BlackHoleRenderer&) = delete;
     BlackHoleRenderer& operator=(const BlackHoleRenderer&) = delete;
 
-    void Init(VmaAllocator allocator);
+    void Init(VmaAllocator allocator, const BlackHoleParams& initial);
     void Shutdown(VmaAllocator allocator);
 
-    /// Upload the current CPU params to the GPU UBO.
-    void Upload(VmaAllocator allocator);
-    // Upload an arbitrary parameter set (e.g. the draft-quality copy) without
-    // touching Params().
+    // Write `params` to the GPU UBO from the host (set-up, and code that waits for the
+    // GPU anyway).
     void Upload(VmaAllocator allocator, const BlackHoleParams& params);
     // The per-frame path: the same write recorded into `cmd` (CmdUpdateUniform), so a
-    // frame still in flight keeps reading its own parameters. Host Upload is for
-    // set-up and for code that waits for the GPU anyway.
-    void Record(VkCommandBuffer cmd);
+    // frame still in flight keeps reading its own parameters.
     void Record(VkCommandBuffer cmd, const BlackHoleParams& params);
-
-    // CPU-side parameters, editable by ImGui.
-    BlackHoleParams& Params() { return m_params; }
-    [[nodiscard]] const BlackHoleParams& Params() const { return m_params; }
 
     // GPU resources.
     [[nodiscard]] VkBuffer     GetUBO() const { return m_ubo.GetBuffer(); }
@@ -61,7 +51,6 @@ public:
     [[nodiscard]] size_t       GetMeshTriangleCount() const { return m_meshTriCount; }
 
 private:
-    BlackHoleParams m_params;
     Buffer          m_ubo;
     Buffer          m_meshNodes, m_meshTris;
     VkDeviceSize    m_meshNodeBytes = 0, m_meshTriBytes = 0;

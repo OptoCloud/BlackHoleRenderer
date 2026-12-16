@@ -599,7 +599,7 @@ bool Application::RenderVRFrame(long frameNo)
     VkCommandBuffer  cmd    = m_renderer.GetCurrentCmd();
     // Recorded into the frame (like the desktop path), not a host write: correct even
     // without the queue-idle wait above.
-    m_blackHole.Record(cmd);
+    m_blackHole.Record(cmd, TracedBody());
     const VkExtent2D active = m_vrs.activeExtent;
     auto&            stamps = m_renderer.GetTimestampsMut();
 

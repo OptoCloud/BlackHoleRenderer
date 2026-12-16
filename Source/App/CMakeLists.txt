@@ -8,6 +8,7 @@ add_library(AppCore STATIC
     State/CameraMotion.cpp
     State/ModeState.cpp
     State/PostState.cpp
+    State/Scene.cpp
     State/TimelinePlayer.cpp
     PlaybackStrip.cpp
 )

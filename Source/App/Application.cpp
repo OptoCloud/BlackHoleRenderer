@@ -137,7 +137,7 @@ void Application::Init()
     s_scrollApp = this;
     m_input.prevScrollCb = glfwSetScrollCallback(m_window.GetHandle(), &Application::ScrollCallback);
 
-    m_blackHole.Init(m_renderer.GetAllocator());
+    m_blackHole.Init(m_renderer.GetAllocator(), TracedBody());
     m_nearStars.Init(m_renderer.GetAllocator(), m_renderer.GetDevice());
     m_nearStarsOn = !EnvFlag("BHR_NO_NEAR_STARS");
     {
@@ -696,6 +696,7 @@ TileRenderer::InitInfo Application::MakeTileInfo(VkExtent2D extent)
     info.outputImage          = m_renderer.GetStorageImage();
     info.outputImageView      = m_renderer.GetStorageImageView();
     info.blackHoleRenderer    = &m_blackHole;
+    info.params               = &TracedBody();
     info.skyRenderer          = &m_sky;
     return info;
 }
@@ -2743,14 +2744,10 @@ bool Application::PrepareTrace(RenderMode effective)
     const BlackHoleParams& cur = TracedBody();
     if (effective != RenderMode::SkyOnly || cur.skyProcedural)
     {
+        BlackHoleParams up = cur;
         if (draft)
-        {
-            BlackHoleParams dp = TracedBody();
-            dp.ssaaSamples = 1;
-            m_blackHole.Record(m_renderer.GetCurrentCmd(), dp);
-        }
-        else
-            m_blackHole.Record(m_renderer.GetCurrentCmd());
+            up.ssaaSamples = 1;
+        m_blackHole.Record(m_renderer.GetCurrentCmd(), up);
     }
     return bhChanged;
 }

@@ -57,8 +57,6 @@ struct PushTonemap
 };
 static_assert(sizeof(PushTonemap) == 32, "PushTonemap layout mismatch");
 
-
-
 } // namespace
 
 void TileRenderer::Init(const InitInfo& info)
@@ -69,6 +67,7 @@ void TileRenderer::Init(const InitInfo& info)
     m_outputImage = info.outputImage;
     m_outputView  = info.outputImageView;
     m_bh          = info.blackHoleRenderer;
+    m_params      = info.params;
     m_sky         = info.skyRenderer;
 
     m_cameraUBO.Create(info.gpu.allocator, sizeof(CameraData),
@@ -254,7 +253,7 @@ int TileRenderer::UnitCostClass(uint32_t x0, uint32_t y0, uint32_t width, uint32
     // Straight-line impact parameter of the unit's rays about the hole: the
     // closest any of its (unbent) rays passes to the centre. Bending only matters
     // near the hole, so this ranks units by cost well enough to size a frame.
-    const auto&  p    = m_bh->Params();
+    const auto&  p    = Params();
     const DVec3  c    = p.center;
     const DVec3  o    = DVec3(camData.positionWS);
     const double M    = std::max(p.mass, 1e-9);
@@ -685,7 +684,7 @@ void TileRenderer::TraceUnits(VkCommandBuffer cmd, const CameraData& camData)
 
     CollectTimestamps();
 
-    const int ssaa = std::clamp(m_ssaaOverride > 0 ? m_ssaaOverride : m_bh->Params().ssaaSamples, 1, 16);
+    const int ssaa = std::clamp(m_ssaaOverride > 0 ? m_ssaaOverride : Params().ssaaSamples, 1, 16);
     const uint32_t quality    = static_cast<uint32_t>(ssaa);
     const uint32_t batchWidth = std::max(8u, (256u / std::max(1u, quality / 4u)) & ~7u);
     m_unitPixels     = batchWidth * 8u;
@@ -826,9 +825,9 @@ void TileRenderer::RecordComposite(VkCommandBuffer cmd, const CameraData& camDat
 
     CompositeKey key;
     key.out = m_outputImage; key.w = w; key.h = h; key.debugView = (uint32_t) m_debugView;
-    key.maxSteps = (uint32_t) m_bh->Params().maxSteps; key.ssaa = (uint32_t) std::max(1, m_bh->Params().ssaaSamples);
+    key.maxSteps = (uint32_t) Params().maxSteps; key.ssaa = (uint32_t) std::max(1, Params().ssaaSamples);
     key.exposureEV = m_exposureEV; key.bloom = m_bloomIntensity;
-    key.influence = (float) m_bh->Params().InfluenceRadius(); key.skipNormal = m_skipNormalComposite;
+    key.influence = (float) Params().InfluenceRadius(); key.skipNormal = m_skipNormalComposite;
     if (m_complete && m_compositeValid && key == m_compositeKey)
         return;                         // the image on screen is already this composite
     m_compositeKey   = key;
@@ -855,10 +854,10 @@ void TileRenderer::RecordComposite(VkCommandBuffer cmd, const CameraData& camDat
     tm.height         = h;
     tm.debugView      = (uint32_t) m_debugView;
     tm.exposureEV     = m_exposureEV;
-    tm.maxStepBudget  = (uint32_t) m_bh->Params().maxSteps;
+    tm.maxStepBudget  = (uint32_t) Params().maxSteps;
     tm.bloomIntensity = m_bloomIntensity;
-    tm.maxClosestR    = (float) m_bh->Params().InfluenceRadius();
-    tm.maxSsaaSamples = (uint32_t) std::max(1, m_bh->Params().ssaaSamples);
+    tm.maxClosestR    = (float) Params().InfluenceRadius();
+    tm.maxSsaaSamples = (uint32_t) std::max(1, Params().ssaaSamples);
     m_tonemap.Push(cmd, tm);
     vkCmdDispatch(cmd, (w + 7) / 8, (h + 7) / 8, 1);
 }

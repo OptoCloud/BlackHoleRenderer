@@ -79,8 +79,8 @@ public:
 
 private:
     // The parameters of the body being traced (today: the home hole).
-    [[nodiscard]] BlackHoleParams&       TracedBody()       { return m_blackHole.Params(); }
-    [[nodiscard]] const BlackHoleParams& TracedBody() const { return m_blackHole.Params(); }
+    [[nodiscard]] BlackHoleParams&       TracedBody()       { return m_scene.HomeHole(); }
+    [[nodiscard]] const BlackHoleParams& TracedBody() const { return m_scene.HomeHole(); }
 
     void Init();
     void InitSparseRenderer();

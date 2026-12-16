@@ -5,12 +5,12 @@
 
 namespace bhr {
 
-void BlackHoleRenderer::Init(VmaAllocator allocator)
+void BlackHoleRenderer::Init(VmaAllocator allocator, const BlackHoleParams& initial)
 {
     m_ubo.Create(allocator, sizeof(GpuBlackHole),
                  VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                  VMA_MEMORY_USAGE_CPU_TO_GPU);
-    Upload(allocator);
+    Upload(allocator, initial);
     SetMesh(allocator, mesh::MakePlaceholder());
 }
 
@@ -39,22 +39,12 @@ void BlackHoleRenderer::SetMesh(VmaAllocator allocator, const mesh::MeshBvh& bvh
     m_meshTris.Unmap(allocator);
 }
 
-void BlackHoleRenderer::Upload(VmaAllocator allocator)
-{
-    Upload(allocator, m_params);
-}
-
 void BlackHoleRenderer::Upload(VmaAllocator allocator, const BlackHoleParams& params)
 {
     const GpuBlackHole gpu = ToGpu(params);
     void* mapped = m_ubo.Map(allocator);
     std::memcpy(mapped, &gpu, sizeof(GpuBlackHole));
     m_ubo.Unmap(allocator);
-}
-
-void BlackHoleRenderer::Record(VkCommandBuffer cmd)
-{
-    Record(cmd, m_params);
 }
 
 void BlackHoleRenderer::Record(VkCommandBuffer cmd, const BlackHoleParams& params)

@@ -28,6 +28,7 @@ add_executable(BlackHoleTests
     TestUniverseObjectId.cpp
     TestUniverseLevelSelect.cpp
     TestUniverseActiveSet.cpp
+    TestScene.cpp
     TestFlightModel.cpp
     TestUnits.cpp
     TestUserSettings.cpp
