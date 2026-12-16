@@ -1,6 +1,7 @@
 // Post/PostLensLoad.hlsl - lens-PSF bloom: the half-res exposed source into the FFT grid
 // (channel-major, nx*ny per channel, zero outside the dstW x dstH image), g_Src -> g_Fft.
 #include "Post/PostGpu.hlsli"
+#include "Post/PostFftSources.hlsli"
 
 [numthreads(16, 16, 1)]
 void main(uint3 id : SV_DispatchThreadID)

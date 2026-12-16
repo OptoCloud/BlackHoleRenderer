@@ -1,6 +1,7 @@
 // Post/PostFlare.hlsl - the half-res flare layer: diffraction starburst, anamorphic streak
 // and point ghosts of the frame's emitters, -> g_Flare.
 #include "Post/PostGpu.hlsli"
+#include "Post/PostFlare.hlsli"
 
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)

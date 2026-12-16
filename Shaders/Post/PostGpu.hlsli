@@ -2,12 +2,15 @@
 // entry shaders (Shaders/Post/Post*.hlsl) share: the per-frame block the host uploads (also
 // compiled by C++, so the layout is typed once), and in HLSL the one binding table every
 // post shader declares from. A shader uses some of the bindings; DXC strips the rest and the
-// host writes only the bindings the reflected layout still has. Pure ASCII.
+// host writes only the bindings the reflected layout still has. It holds the types only: each
+// entry shader includes the effect headers it runs (Post/PostBloom.hlsli, ...), so an edit to
+// one effect rebuilds only the shaders that use it. Pure ASCII.
 
 #ifndef POST_GPU_HLSLI
 #define POST_GPU_HLSLI
 
-#include "Post/PostShared.hlsli"
+#include "Post/PostFrameTypes.hlsli"
+#include "Post/PostVhsFrame.hlsli"
 
 PP_CONST int kPostFftMaxN = 4096;   // longest FFT line (groupshared: 32 KB of float2)
 PP_CONST int kCrackBinsGpu = 8;     // LensCrack.h kCrackBins (static_assert in GpuPostChain.cpp)

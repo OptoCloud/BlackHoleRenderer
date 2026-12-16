@@ -3,6 +3,10 @@
 // readout failure, each rounded to half as the CPU backend's Half4 buffers are between its
 // stages. g_Src (the stress source) -> g_Dst.
 #include "Post/PostGpu.hlsli"
+#include "Post/PostStress.hlsli"
+#include "Post/PostComposite.hlsli"
+#include "Post/PostCamera.hlsli"
+#include "Post/PostGrain.hlsli"
 
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)

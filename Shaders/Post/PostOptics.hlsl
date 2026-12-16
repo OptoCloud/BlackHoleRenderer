@@ -1,6 +1,7 @@
 // Post/PostOptics.hlsl - Camera style: the image the failing optics form (defocus,
 // astigmatism, rolling shutter, cracked front element: direct light only), g_Input -> g_Dst.
 #include "Post/PostGpu.hlsli"
+#include "Post/PostCamera.hlsli"
 
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)

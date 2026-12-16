@@ -10,7 +10,8 @@ of the chain, after the tone map, film grain and the camera and link failures. I
 the display-referred picture (what a camera's video output would carry) and returns the
 played-back picture at the same size. It runs on the CPU (the reference) and in the GPU
 post chain (live Post FX, VR, `PostProcessor --gpu`), from one shared implementation:
-`Shaders/Post/PostVhs.hlsli`, with the host side in `Source/PostProcessCore/Vhs.{h,cpp}`.
+`Shaders/Post/PostVhs.hlsli` (constants and `VhsFrame` in `PostVhsFrame.hlsli`, stages 0-3 in
+`PostVhsRecord.hlsli`, stages 4-14 in `PostVhsPlayback.hlsli`), with the host side in `Source/PostProcessCore/Vhs.{h,cpp}`.
 
 ## Quick start
 

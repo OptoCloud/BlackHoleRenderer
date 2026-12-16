@@ -68,7 +68,13 @@ drift apart:
   `asuint` / `asfloat`, functions marked `SKY_FN`, only intrinsics that exist in both
   HLSL and glm.
 - `Post/PostShared.hlsli` (host: `Source/PostProcessCore/PostProcessCore.h`), written
-  against the common subset in `Post/PostCompat.hlsli`.
+  against the common subset in `Post/PostCompat.hlsli`. It only includes the parts, one
+  header per effect (`PostTonemap`, `PostBloom`, `PostFlare`, `PostStress`,
+  `PostComposite`, `PostCamera`, `PostGrain`, `PostFftSources`, `PostVhs`), over
+  `PostConstants`, `PostCommon` and `PostFrameTypes` (the uploaded per-frame structs). A
+  GPU entry shader includes `Post/PostGpu.hlsli` (types and bindings) and only the effect
+  headers it runs, so an effect edit rebuilds only its shaders. A new part includes what
+  it uses and is added to `PostShared.hlsli`.
 - `Post/PostDither.hlsli` (host: `Source/PostProcessCore/OutputDither.h`), the output
   dither of `Composite/PreviewDisplay.hlsl` and of the 8-bit PNG writer, on the same subset.
 - `BlackHole/Codes.hlsli` and `Tests/TestCodes.hlsli`: plain `#define`s only.

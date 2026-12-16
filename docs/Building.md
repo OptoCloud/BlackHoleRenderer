@@ -167,8 +167,9 @@ git push origin vX.Y.Z
 
 ## Shader build notes
 
-- Every shader depends on every `.hlsl` / `.hlsli` file, so editing an include rebuilds
-  all shaders.
+- Include dependencies come from DXC: each shader is compiled twice, once with `-MF` to
+  write its `#include` list as a depfile (`build/ShaderDeps/`), once to SPIR-V. Editing an
+  include rebuilds only the shaders that include it (a VHS stage only `Post/PostVhs.spv`).
 - Only single-config Debug builds compile shaders with `-Zi -Od`; every other build uses
   `-O3` (the `.spv` files are shared by all configurations of a multi-config build).
 - There is no shader hot reload: an HLSL change needs a rebuild and a restart.

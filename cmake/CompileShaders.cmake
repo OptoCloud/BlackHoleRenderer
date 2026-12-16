@@ -10,12 +10,10 @@ message(STATUS "Found DXC: ${DXC_EXECUTABLE}")
 set(SHADER_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Shaders")
 set(SHADER_OUTPUT_DIR "${CMAKE_BINARY_DIR}/Shaders")
 
-# Every shader depends on EVERY shader source. DXC is not asked for a depfile, so
-# without this an edit to an #include-d file (GeodesicKS.hlsl, SkyModel.hlsli, ...)
-# silently left the entry points that consume it stale. Coarse (any edit rebuilds
-# all ~25 shaders, a few seconds) but never wrong.
-file(GLOB_RECURSE ALL_SHADER_SOURCES CONFIGURE_DEPENDS
-     "${SHADER_SOURCE_DIR}/*.hlsl" "${SHADER_SOURCE_DIR}/*.hlsli")
+# Include dependencies come from DXC itself: a first run with -MF writes the shader's
+# #include list as a depfile (DXC then writes no SPIR-V) and the second run compiles. So an
+# edit to an included header (GeodesicKS.hlsl, Post/PostBloom.hlsli, ...) rebuilds exactly
+# the entry points that include it, also when an #include line is added or removed.
 
 function(compile_hlsl_compute SOURCE_FILE ENTRY_POINT)
     cmake_path(RELATIVE_PATH SOURCE_FILE BASE_DIRECTORY "${SHADER_SOURCE_DIR}" OUTPUT_VARIABLE REL_PATH)
@@ -45,10 +43,16 @@ function(compile_hlsl_compute SOURCE_FILE ENTRY_POINT)
         list(APPEND DXC_FLAGS -O3)
     endif()
 
+    # Outside the Shaders output folder, which is copied next to the programs.
+    set(DEP_FILE "${CMAKE_BINARY_DIR}/ShaderDeps/${SPV_REL}.d")
+    get_filename_component(DEP_DIR "${DEP_FILE}" DIRECTORY)
+    file(MAKE_DIRECTORY "${DEP_DIR}")
     add_custom_command(
         OUTPUT "${OUTPUT_FILE}"
+        COMMAND ${DXC_EXECUTABLE} ${DXC_FLAGS} -MF "${DEP_FILE}" "${SOURCE_FILE}"
         COMMAND ${DXC_EXECUTABLE} ${DXC_FLAGS} "${SOURCE_FILE}"
-        DEPENDS "${SOURCE_FILE}" ${ALL_SHADER_SOURCES}
+        DEPENDS "${SOURCE_FILE}"
+        DEPFILE "${DEP_FILE}"
         COMMENT "Compiling HLSL: ${REL_PATH}"
         VERBATIM
     )

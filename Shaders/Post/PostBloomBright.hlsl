@@ -1,6 +1,7 @@
 // Post/PostBloomBright.hlsl - bloom level 0: bright pass + Karis 13-tap downsample of the
 // exposed source, g_Src (srcW x srcH) -> g_Dst (dstW x dstH).
 #include "Post/PostGpu.hlsli"
+#include "Post/PostBloom.hlsli"
 
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)

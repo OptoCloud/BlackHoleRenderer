@@ -3,6 +3,7 @@
 // lineStride = groups per row of the 2D dispatch). Thread shape per stage: VhsStageThreads.
 // The source stage reads g_Src (the graded display image), the display stage writes g_Dst.
 #include "Post/PostGpu.hlsli"
+#include "Post/PostVhs.hlsli"
 
 [numthreads(64, 1, 1)]
 void main(uint3 gid : SV_GroupID, uint3 lid : SV_GroupThreadID)
