@@ -11,7 +11,6 @@
 // --------------------------------------------------------------------------
 // Camera style (GlitchStyle::Camera). Block comment in PostProcessCore.h.
 // --------------------------------------------------------------------------
-PP_CONST int   kCamMaxFrags    = 16;
 PP_CONST int   kCamWatchdog    = 48;
 PP_CONST float kCamDefocus     = 0.0055f;
 PP_CONST float kCamAstig       = 0.0130f;
@@ -43,16 +42,6 @@ PP_FN float CamDamage(float dose)
 {
     return 1.0f - pexp(-pfmax(dose, 0.0f) / 5.0f);
 }
-
-// A pixel's view through the cracked element: the fragments in its footprint, each with
-// its own image shift and area share, and the share of the light reaching the sensor.
-struct CamCrackSample
-{
-    int    n PP_INIT(0);
-    float2 shift[kCamMaxFrags] PP_INIT({});
-    float  w[kCamMaxFrags] PP_INIT({});
-    float  direct PP_INIT(1.0f);
-};
 
 // Crack field lookup (LensCrackField on the host; buffers on the GPU). weight: qw*qh*
 // kCamMaxFrags, scatter: qw*qh*nBins, shifts: kCamMaxFrags.

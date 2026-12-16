@@ -201,4 +201,16 @@ struct VhsFrame
                           // so 1 (skipped) for an encoded image and 1/2.2 for a linear one.
 };
 
+// Thread counts of each stage.
+PP_FN uint VhsStageThreads(PP_BUF(VhsFrame) F, uint stage)
+{
+    const uint rows = uint(2 * F[0].L), N = uint(F[0].N);
+    if (stage == kVhsStRecLoops || stage == kVhsStLoops || stage == kVhsStLoops2) return 2u;
+    if (stage == kVhsStRecord || stage == kVhsStSynth || stage == kVhsStRfFilter || stage == kVhsStLuma
+        || stage == kVhsStChroma) return rows;
+    if (stage == kVhsStDoc) return 2u * N;
+    if (stage == kVhsStDisplay) return uint(F[0].w) * uint(F[0].h);
+    return rows * N;
+}
+
 #endif // POST_VHS_FRAME_HLSLI

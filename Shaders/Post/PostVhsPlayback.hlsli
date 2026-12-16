@@ -409,16 +409,4 @@ PP_FN float3 VhsDisplayPixel(PP_RWBUF(float) V, PP_BUF(VhsFrame) F, int x, int y
     return F[0].inExp != 1.0f ? ppow(c, F3(1.0f / F[0].inExp)) : c;
 }
 
-// Thread counts of each stage.
-PP_FN uint VhsStageThreads(PP_BUF(VhsFrame) F, uint stage)
-{
-    const uint rows = uint(2 * F[0].L), N = uint(F[0].N);
-    if (stage == kVhsStRecLoops || stage == kVhsStLoops || stage == kVhsStLoops2) return 2u;
-    if (stage == kVhsStRecord || stage == kVhsStSynth || stage == kVhsStRfFilter || stage == kVhsStLuma
-        || stage == kVhsStChroma) return rows;
-    if (stage == kVhsStDoc) return 2u * N;
-    if (stage == kVhsStDisplay) return uint(F[0].w) * uint(F[0].h);
-    return rows * N;
-}
-
 #endif // POST_VHS_PLAYBACK_HLSLI

@@ -1,7 +1,8 @@
 // Post/PostFrameTypes.hlsli - the per-frame blocks the host builds once per frame and the
 // GPU receives in PostFrameGpu (PostGpu.hlsli): the physical style's sensor registers
 // (SensorUpset) and link (LinkFrame), the camera style's optics (CamOptics) and frame
-// (CamFrame). The effects that read them are PostStress.hlsli and PostCamera.hlsli.
+// (CamFrame); and the crack field sample (CamCrackSample) the host's LensCrack builds too.
+// The effects that read them are PostStress.hlsli and PostCamera.hlsli.
 // Part of the shared post-process source (PostShared.hlsli includes every part), compiled
 // by C++ and DXC; rules in PostCompat.hlsli. Pure ASCII.
 
@@ -12,6 +13,7 @@
 
 PP_CONST int kLinkMaxDrops  = 6;
 PP_CONST int kLinkMaxSlices = 8;
+PP_CONST int   kCamMaxFrags    = 16;
 PP_CONST int   kCamMaxBlocks   = 12;
 
 // The register state of the camera this frame (one per frame, built on the host).
@@ -123,6 +125,16 @@ struct CamFrame
     CamBlock blk[kCamMaxBlocks];
     float    bloomLen PP_INIT(0.0f); // blooming spill length, px
     uint     hasSmear PP_INIT(0u);   // the blooming spill image is valid
+};
+
+// A pixel's view through the cracked element: the fragments in its footprint, each with
+// its own image shift and area share, and the share of the light reaching the sensor.
+struct CamCrackSample
+{
+    int    n PP_INIT(0);
+    float2 shift[kCamMaxFrags] PP_INIT({});
+    float  w[kCamMaxFrags] PP_INIT({});
+    float  direct PP_INIT(1.0f);
 };
 
 #endif // POST_FRAME_TYPES_HLSLI
