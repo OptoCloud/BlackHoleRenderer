@@ -24,10 +24,10 @@ void Application::ToggleFullscreen()
         return;
     }
     GLFWwindow* win = m_window.GetHandle();
-    if (!m_fullscreen)
+    if (!m_pacing.fullscreen)
     {
-        glfwGetWindowPos(win, &m_windowedRect[0], &m_windowedRect[1]);
-        glfwGetWindowSize(win, &m_windowedRect[2], &m_windowedRect[3]);
+        glfwGetWindowPos(win, &m_pacing.windowedRect[0], &m_pacing.windowedRect[1]);
+        glfwGetWindowSize(win, &m_pacing.windowedRect[2], &m_pacing.windowedRect[3]);
         // The monitor the window is mostly on.
         int count = 0;
         GLFWmonitor** mons = glfwGetMonitors(&count);
@@ -39,8 +39,8 @@ void Application::ToggleFullscreen()
             glfwGetMonitorPos(mons[i], &mx, &my);
             const GLFWvidmode* vm = glfwGetVideoMode(mons[i]);
             if (!vm) continue;
-            const long ox = std::max(0, std::min(m_windowedRect[0] + m_windowedRect[2], mx + vm->width) - std::max(m_windowedRect[0], mx));
-            const long oy = std::max(0, std::min(m_windowedRect[1] + m_windowedRect[3], my + vm->height) - std::max(m_windowedRect[1], my));
+            const long ox = std::max(0, std::min(m_pacing.windowedRect[0] + m_pacing.windowedRect[2], mx + vm->width) - std::max(m_pacing.windowedRect[0], mx));
+            const long oy = std::max(0, std::min(m_pacing.windowedRect[1] + m_pacing.windowedRect[3], my + vm->height) - std::max(m_pacing.windowedRect[1], my));
             if (ox * oy > bestArea) { bestArea = ox * oy; best = mons[i]; }
         }
         const GLFWvidmode* mode = best ? glfwGetVideoMode(best) : nullptr;
@@ -49,16 +49,16 @@ void Application::ToggleFullscreen()
         glfwGetMonitorPos(best, &mx, &my);
         glfwSetWindowAttrib(win, GLFW_DECORATED, GLFW_FALSE);
         glfwSetWindowMonitor(win, nullptr, mx, my, mode->width, mode->height, GLFW_DONT_CARE);
-        m_fullscreen = true;
+        m_pacing.fullscreen = true;
     }
     else
     {
         glfwSetWindowAttrib(win, GLFW_DECORATED, GLFW_TRUE);
-        glfwSetWindowMonitor(win, nullptr, m_windowedRect[0], m_windowedRect[1], m_windowedRect[2], m_windowedRect[3], GLFW_DONT_CARE);
+        glfwSetWindowMonitor(win, nullptr, m_pacing.windowedRect[0], m_pacing.windowedRect[1], m_pacing.windowedRect[2], m_pacing.windowedRect[3], GLFW_DONT_CARE);
         // Getting the frame back makes Windows pick a size of its own; state ours again.
-        glfwSetWindowSize(win, m_windowedRect[2], m_windowedRect[3]);
-        glfwSetWindowPos(win, m_windowedRect[0], m_windowedRect[1]);
-        m_fullscreen = false;
+        glfwSetWindowSize(win, m_pacing.windowedRect[2], m_pacing.windowedRect[3]);
+        glfwSetWindowPos(win, m_pacing.windowedRect[0], m_pacing.windowedRect[1]);
+        m_pacing.fullscreen = false;
     }
 }
 

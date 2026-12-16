@@ -116,7 +116,7 @@ void Application::Init()
     {
         glfwSetWindowAttrib(m_window.GetHandle(), GLFW_FLOATING, GLFW_TRUE);
         glfwFocusWindow(m_window.GetHandle());
-        m_startOnTop = true;
+        m_pacing.startOnTop = true;
     }
 
     // The start-up screen can draw as soon as the swapchain exists, before the first pipeline.
@@ -141,7 +141,7 @@ void Application::Init()
     {
         double cap = 0.0;
         if (EnvNumber("BHR_FPS_CAP", cap, 0.0, 1000.0))
-            m_fpsCap = static_cast<int>(cap);
+            m_pacing.fpsCap = static_cast<int>(cap);
     }
     m_renderer.SetSkyBlackHoleBuffer(m_blackHole.GetUBO(), BlackHoleRenderer::GetUBOSize());
 
@@ -154,10 +154,10 @@ void Application::Init()
     InitSparseRenderer();
     InitTileRenderer();
     boot::End();
-    if (m_startOnTop)
+    if (m_pacing.startOnTop)
     {
         glfwSetWindowAttrib(m_window.GetHandle(), GLFW_FLOATING, GLFW_FALSE);   // keep the focus, drop the top-most
-        m_startOnTop = false;
+        m_pacing.startOnTop = false;
     }
     if (m_vr.IsActive())
         InitVR();
@@ -1103,10 +1103,10 @@ void Application::MainLoop()
         // Render lock: the window cannot be resized while the render is locked.
         {
             const bool locked = RenderLocked();
-            if (locked != m_lockApplied)
+            if (locked != m_pacing.lockApplied)
             {
                 glfwSetWindowAttrib(m_window.GetHandle(), GLFW_RESIZABLE, locked ? GLFW_FALSE : GLFW_TRUE);
-                m_lockApplied = locked;
+                m_pacing.lockApplied = locked;
             }
         }
 
@@ -1644,14 +1644,14 @@ void Application::LevelShip() { m_flight.Level(m_camera, m_blackHole.Params()); 
 // have their own duty cycle) or VR (the compositor paces it).
 void Application::LimitFrameRate()
 {
-    if (m_fpsCap <= 0 || JobActive() || m_vr.IsActive())
+    if (m_pacing.fpsCap <= 0 || JobActive() || m_vr.IsActive())
     {
-        m_lastFrameEnd = std::chrono::steady_clock::now();
+        m_pacing.lastFrameEnd = std::chrono::steady_clock::now();
         return;
     }
     using clock = std::chrono::steady_clock;
-    const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(1.0 / m_fpsCap));
-    const auto target = m_lastFrameEnd + period;
+    const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(1.0 / m_pacing.fpsCap));
+    const auto target = m_pacing.lastFrameEnd + period;
     auto now = clock::now();
     if (now < target)
     {
@@ -1662,7 +1662,7 @@ void Application::LimitFrameRate()
             std::this_thread::yield();
         now = target;
     }
-    m_lastFrameEnd = now;     // not target + period: after a stall, do not run a burst to catch up
+    m_pacing.lastFrameEnd = now;     // not target + period: after a stall, do not run a burst to catch up
 }
 
 void Application::SyncNav()

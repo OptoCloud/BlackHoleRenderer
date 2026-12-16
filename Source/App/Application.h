@@ -36,6 +36,7 @@
 #include "State/ModeState.h"
 #include "State/PostState.h"
 #include "State/TimelinePlayer.h"
+#include "State/WindowPacing.h"
 
 #include <array>
 #include <chrono>
@@ -221,9 +222,6 @@ private:
     ImGuiKey Key(Action a) const { return m_binds.Key(a); }
     void DrawKeybindsEditor();      // the editor, and bookkeeping for a press it took
     void ToggleFullscreen();        // borderless full screen on the window's monitor, and back
-    bool m_fullscreen = false;
-    bool m_startOnTop = false;      // top-most while starting up, so the window is not left behind the launcher
-    int  m_windowedRect[4] = {100, 100, 1920, 1080};   // x, y, w, h to return to
 
     // ---- Flight mode (opt-in): thruster-like input; gravity on the ship is a second opt-in ----
     // Keys push the ship instead of moving it, so speed and spin persist. Units: lengths in
@@ -233,8 +231,6 @@ private:
     FlightModel m_flight;           // settings + ship state (App/FlightModel.h)
     UniverseNav m_nav;              // the camera's tiered, exact position (App/UniverseNav.h)
     double      m_navScale = 0.0;   // metres per world unit the nav was configured with
-    int         m_fpsCap = 60;                  // live frame limit, 0 = off (BHR_FPS_CAP, Options page)
-    std::chrono::steady_clock::time_point m_lastFrameEnd = std::chrono::steady_clock::now();
     void LimitFrameRate();
     bool        m_nearStarsOn = true;   // BHR_NO_NEAR_STARS=1 turns the generated near stars off
     NearStarStream m_nearStars;     // generated stars around the camera, for the starfield shaders
@@ -341,7 +337,6 @@ private:
     // resize. Exposure, bloom, debug view and post FX stay live.
     bool        RenderLocked() const;
     const char* LockReason() const;
-    bool m_lockApplied  = false;   // window-resizable state currently applied
 
     // ---- Full-render quality (App/RenderJob.h) --------------------------------
     FullQuality EffectiveQuality() const;
@@ -393,6 +388,7 @@ private:
     static Application* s_scrollApp;      // the callback's way to the application (not the GLFW user pointer)
 
     Window            m_window;
+    WindowPacing      m_pacing;      // full screen, frame limit (App/State/WindowPacing.h)
     SkyRenderer       m_sky;
     Renderer          m_renderer;
     BlackHoleRenderer m_blackHole;

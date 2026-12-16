@@ -207,9 +207,9 @@ void Application::DrawMainMenu()
                     static const char* const capNames[] = {"Off (vsync only)", "30 fps", "60 fps", "120 fps", "240 fps"};
                     int ci = 2;
                     for (int i = 0; i < IM_ARRAYSIZE(caps); ++i)
-                        if (caps[i] == m_fpsCap) ci = i;
+                        if (caps[i] == m_pacing.fpsCap) ci = i;
                     if (ImGui::Combo("Frame limit", &ci, capNames, IM_ARRAYSIZE(capNames)))
-                        m_fpsCap = caps[ci];
+                        m_pacing.fpsCap = caps[ci];
                     ImGui::SetItemTooltip("Caps the live view. Vsync alone lets a fast monitor run the GPU flat out;\n"
                                           "a limit keeps it cooler and quieter. Same as BHR_FPS_CAP.");
                 }
@@ -371,14 +371,14 @@ void Application::ApplyDisplayChoice()
     if (c.w < 0)
     {
         if (!mode) return;
-        if (!m_fullscreen)
+        if (!m_pacing.fullscreen)
         {
-            glfwGetWindowPos(win, &m_windowedRect[0], &m_windowedRect[1]);
-            glfwGetWindowSize(win, &m_windowedRect[2], &m_windowedRect[3]);
+            glfwGetWindowPos(win, &m_pacing.windowedRect[0], &m_pacing.windowedRect[1]);
+            glfwGetWindowSize(win, &m_pacing.windowedRect[2], &m_pacing.windowedRect[3]);
         }
         glfwSetWindowAttrib(win, GLFW_DECORATED, GLFW_FALSE);
         glfwSetWindowMonitor(win, nullptr, mx, my, mode->width, mode->height, GLFW_DONT_CARE);
-        m_fullscreen = true;
+        m_pacing.fullscreen = true;
     }
     else
     {
@@ -388,7 +388,7 @@ void Application::ApplyDisplayChoice()
         glfwSetWindowMonitor(win, nullptr, x, y, c.w, c.h, GLFW_DONT_CARE);
         glfwSetWindowSize(win, c.w, c.h);
         glfwSetWindowPos(win, x, y);
-        m_fullscreen = false;
+        m_pacing.fullscreen = false;
     }
     m_startup.display = 0;   // applied; "keep" from now on
 }
