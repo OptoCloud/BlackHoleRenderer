@@ -25,5 +25,6 @@ target_link_libraries(ParticleLab PRIVATE
     Platform
     Physics
     ParticleBackend
+    Assets             # the PNG writer
     imgui::imgui
 )

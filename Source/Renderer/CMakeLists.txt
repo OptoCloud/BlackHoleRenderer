@@ -29,6 +29,7 @@ target_link_libraries(Renderer PUBLIC
     unofficial::spirv-reflect
     Utils
     Platform
+    Scene              # CameraData.h (the camera UBO)
     Assets
     OpenEXR::OpenEXR
 )

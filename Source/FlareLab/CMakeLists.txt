@@ -19,5 +19,7 @@ target_link_libraries(FlareLab PRIVATE
     Renderer
     Platform
     PostProcessBackend
+    Assets             # the PNG writer
+    UI                 # BloomControls.h
     imgui::imgui
 )

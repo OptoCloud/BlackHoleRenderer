@@ -19,7 +19,7 @@ add_library(AppCore STATIC
     PlaybackStrip.cpp
 )
 target_include_directories(AppCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
-target_link_libraries(AppCore PUBLIC Utils Scene Physics Universe PostProcessBackend nlohmann_json::nlohmann_json)
+target_link_libraries(AppCore PUBLIC Utils Scene Physics Universe BlackHole PostProcessBackend nlohmann_json::nlohmann_json)
 
 add_executable(BlackHoleRenderer
     Main.cpp
