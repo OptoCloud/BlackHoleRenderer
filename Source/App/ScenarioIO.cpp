@@ -2,6 +2,8 @@
 // presets, the recent-files list and the last session.
 
 #include "Application.h"
+#include "State/Ship.h"
+#include "App/AppParts.h"
 #include "UI/ImGuiBackend.h"
 #include "VR/VRSystem.h"
 #include "AppUtil.h"
@@ -59,15 +61,6 @@ int         PresetCount() { return static_cast<int>(std::size(kPresets)); }
 const char* PresetName(int i) { return kPresets[std::clamp(i, 0, PresetCount() - 1)].name; }
 const char* PresetNote(int i) { return kPresets[std::clamp(i, 0, PresetCount() - 1)].note; }
 
-// A preset or a scenario puts the camera somewhere new: the ship stops there (flight mode stays
-// as it was) and the tiered position starts over from the camera. Without this a ship state gone
-// bad survived the load and pulled the camera straight back.
-void Application::RestartShipAt(const DVec3& rel)
-{
-    m_flight.Stop();
-    m_scene.nav.Place(rel);
-}
-
 void Application::ApplyPreset(int i)
 {
     const Preset& pr = kPresets[std::clamp(i, 0, PresetCount() - 1)];
@@ -84,10 +77,10 @@ void Application::ApplyPreset(int i)
     m_scene.camera.SetDistance(pr.distance);
     m_scene.camera.SetElevation(pr.elevation);
     m_scene.camera.SetAzimuth(0.0);
-    RestartShipAt(m_scene.camera.GetWorldPosition() - p.center);
+    RestartShipAt(m_flight, m_scene, m_scene.camera.GetWorldPosition() - p.center);
     m_player.sampleHasTelemetry = false;
-    m_live.sparse.Invalidate();
-    m_tile.Restart();
+    m_live->sparse.Invalidate();
+    m_tile->Restart();
 }
 
 bool Application::SaveScenario(const std::string& path, std::string& err) const
@@ -121,26 +114,26 @@ bool Application::SaveScenario(const std::string& path, std::string& err) const
         // A running job forces Full; store the mode it will restore.
         r["mode"]               = static_cast<int>(RenderMode::Progressive);   // kept for old readers; not used on load
         r["fullQuality"]        = static_cast<int>(m_mode.fullQuality);
-        r["progressiveQuality"] = static_cast<int>(m_live.sparse.GetQuality());
-        r["exposureEV"]         = m_tile.GetExposureEV();
-        r["bloom"]              = m_tile.GetBloomIntensity();
-        r["analyticShadow"]     = m_tile.GetAnalyticMode();
+        r["progressiveQuality"] = static_cast<int>(m_live->sparse.GetQuality());
+        r["exposureEV"]         = m_tile->GetExposureEV();
+        r["bloom"]              = m_tile->GetBloomIntensity();
+        r["analyticShadow"]     = m_tile->GetAnalyticMode();
         root["render"] = r;
 
         // Realtime post FX: part of how the scenario looks.
         root["livePost"] = PostToJson(m_post.livePostEnabled, m_post.settings);
 
         json sky = json::object();
-        sky["layout"]   = static_cast<int>(m_skyUI.layout);
-        sky["equirect"] = m_skyUI.equirectPath;
-        sky["merged"]   = m_skyUI.mergedCubePath;
+        sky["layout"]   = static_cast<int>(m_gui->sky.layout);
+        sky["equirect"] = m_gui->sky.equirectPath;
+        sky["merged"]   = m_gui->sky.mergedCubePath;
         json faces = json::array();
-        for (const auto& f : m_skyUI.facePaths) faces.push_back(std::string(f));
+        for (const auto& f : m_gui->sky.facePaths) faces.push_back(std::string(f));
         sky["faces"] = faces;
         root["sky"] = sky;
 
-        root["timeline"] = m_timelineUi.path.data();
-        root["mesh"]     = m_files.meshPath.data();
+        root["timeline"] = m_gui->timelineUi.path.data();
+        root["mesh"]     = m_gui->files.meshPath.data();
 
         const std::filesystem::path fp(path);
         if (fp.has_parent_path())
@@ -200,27 +193,27 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
             if (c.value("mode", std::string("orbit")) != "freefly")
                 m_scene.camera.SwitchToOrbit();
         }
-        RestartShipAt(m_scene.camera.GetWorldPosition() - p.center);
+        RestartShipAt(m_flight, m_scene, m_scene.camera.GetWorldPosition() - p.center);
 
         if (auto it = root.find("livePost"); it != root.end() && it->is_object())
         {
             PostFromJson(*it, m_post.livePostEnabled, m_post.settings);
-            m_live.livePostValid   = false;
+            m_live->livePostValid   = false;
             m_post.dirty       = true;
         }
         if (auto it = root.find("render"); it != root.end() && it->is_object())
         {
             const json& r = *it;
             m_mode.fullQuality    = static_cast<FullQuality>(std::clamp(r.value("fullQuality", static_cast<int>(m_mode.fullQuality)), 0, 1));
-            m_live.sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(
-                std::clamp(r.value("progressiveQuality", static_cast<int>(m_live.sparse.GetQuality())), 0, 3)));
-            m_tile.SetExposureEV(r.value("exposureEV", m_tile.GetExposureEV()));
-            m_tile.SetBloomIntensity(r.value("bloom", m_tile.GetBloomIntensity()));
-            m_tile.SetAnalyticMode(r.value("analyticShadow", m_tile.GetAnalyticMode()));
+            m_live->sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(
+                std::clamp(r.value("progressiveQuality", static_cast<int>(m_live->sparse.GetQuality())), 0, 3)));
+            m_tile->SetExposureEV(r.value("exposureEV", m_tile->GetExposureEV()));
+            m_tile->SetBloomIntensity(r.value("bloom", m_tile->GetBloomIntensity()));
+            m_tile->SetAnalyticMode(r.value("analyticShadow", m_tile->GetAnalyticMode()));
         }
 
         if (auto it = root.find("timeline"); it != root.end() && it->is_string())
-            CopyTo(m_timelineUi.path, it->get<std::string>());
+            CopyTo(m_gui->timelineUi.path, it->get<std::string>());
 
         // Sky source and mesh: reload only when the file names one that differs from
         // what is loaded (both are slow).
@@ -231,56 +224,56 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
             const std::string eq = sk.value("equirect", std::string());
             const std::string mg = sk.value("merged", std::string());
             if (layout == SkyLayout::Equirectangular && !eq.empty()
-                && (m_skyUI.layout != layout || eq != m_skyUI.equirectPath))
+                && (m_gui->sky.layout != layout || eq != m_gui->sky.equirectPath))
             {
-                CopyTo(m_skyUI.equirectPath, eq);
-                m_skyUI.layout = layout;
+                CopyTo(m_gui->sky.equirectPath, eq);
+                m_gui->sky.layout = layout;
                 ReloadSkyEquirect(eq);
             }
             else if (layout == SkyLayout::MergedCube && !mg.empty()
-                     && (m_skyUI.layout != layout || mg != m_skyUI.mergedCubePath))
+                     && (m_gui->sky.layout != layout || mg != m_gui->sky.mergedCubePath))
             {
-                CopyTo(m_skyUI.mergedCubePath, mg);
-                m_skyUI.layout = layout;
+                CopyTo(m_gui->sky.mergedCubePath, mg);
+                m_gui->sky.layout = layout;
                 ReloadSkyMergedCube(mg);
             }
             else if (layout == SkyLayout::CubeFaces && sk.contains("faces") && sk["faces"].is_array()
                      && sk["faces"].size() == 6)
             {
                 std::array<std::string, 6> faces;
-                bool differs = m_skyUI.layout != layout, complete = true;
+                bool differs = m_gui->sky.layout != layout, complete = true;
                 for (size_t i = 0; i < 6; ++i)
                 {
                     faces[i] = sk["faces"][i].get<std::string>();
                     complete = complete && !faces[i].empty();
-                    differs = differs || faces[i] != m_skyUI.facePaths[i];
+                    differs = differs || faces[i] != m_gui->sky.facePaths[i];
                 }
                 if (complete && differs)
                 {
                     for (size_t i = 0; i < 6; ++i)
-                        CopyTo(m_skyUI.facePaths[i], faces[i]);
-                    m_skyUI.layout = layout;
+                        CopyTo(m_gui->sky.facePaths[i], faces[i]);
+                    m_gui->sky.layout = layout;
                     ReloadSkyCubeFaces(faces);
                 }
             }
-            else if (layout == SkyLayout::Procedural && m_skyUI.layout != SkyLayout::Procedural)
+            else if (layout == SkyLayout::Procedural && m_gui->sky.layout != SkyLayout::Procedural)
             {
-                m_skyUI.layout = layout;
+                m_gui->sky.layout = layout;
                 ReloadSkyProcedural();
             }
         }
         if (auto it = root.find("mesh"); it != root.end() && it->is_string())
         {
             const std::string mesh = it->get<std::string>();
-            if (!mesh.empty() && mesh != m_files.meshPath.data())
+            if (!mesh.empty() && mesh != m_gui->files.meshPath.data())
             {
-                CopyTo(m_files.meshPath, mesh);
+                CopyTo(m_gui->files.meshPath, mesh);
                 LoadSceneMesh(mesh);
             }
         }
 
-        m_live.sparse.Invalidate();
-        m_tile.Restart();
+        m_live->sparse.Invalidate();
+        m_tile->Restart();
         m_camMotion.havePrev = false;
         return true;
     }
@@ -295,8 +288,8 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
 void Application::InitScenarios()
 {
     std::error_code ec;
-    m_startup.hasLastSession = std::filesystem::exists(kLastSession, ec);
-    m_startup.kind = m_startup.hasLastSession ? 1 : 0;
+    m_gui->startup.hasLastSession = std::filesystem::exists(kLastSession, ec);
+    m_gui->startup.kind = m_gui->startup.hasLastSession ? 1 : 0;
     try
     {
         std::ifstream in(kRecentFile, std::ios::binary);
@@ -306,8 +299,8 @@ void Application::InitScenarios()
             if (root.contains("recent") && root["recent"].is_array())
                 for (const auto& e : root["recent"])
                     if (e.is_string() && std::filesystem::exists(e.get<std::string>(), ec)
-                        && m_startup.recents.size() < kMaxRecent)
-                        m_startup.recents.push_back(e.get<std::string>());
+                        && m_gui->startup.recents.size() < kMaxRecent)
+                        m_gui->startup.recents.push_back(e.get<std::string>());
         }
     }
     catch (const std::exception& e)
@@ -317,14 +310,14 @@ void Application::InitScenarios()
     // The main-menu background (a still rendered ahead of time). Only needed when
     // the menu can show.
     if (m_jobs.headless.kind == HeadlessRequest::Kind::None)
-        m_menuBg = m_imgui->LoadTexture(kMenuImage);
+        m_gui->menuBg = m_imgui->LoadTexture(kMenuImage);
 }
 
 void Application::AddRecent(const std::string& path)
 {
     if (path.empty() || path == kLastSession)
         return;
-    auto& r = m_startup.recents;
+    auto& r = m_gui->startup.recents;
     PushRecent(r, path, kMaxRecent);
     try
     {

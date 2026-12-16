@@ -17,6 +17,7 @@ add_executable(BlackHoleTests
     TestFarTier.cpp
     TestModeState.cpp
     TestFrameView.cpp
+    TestShipState.cpp
     TestChangeWatch.cpp
     TestTimelinePlayer.cpp
     TestPostState.cpp

@@ -3,6 +3,7 @@
 // structs they edit and the command queue (App/Ui/Panels.h).
 
 #include "App/Ui/Panels.h"
+#include "App/Ui/Gui.h"
 #include "App/FarTier.h"
 #include "App/FlightModel.h"
 #include "App/KeyBindings.h"
@@ -38,71 +39,72 @@ void DrawNearestStars(const Scene& scene, const universe::NearStarField& field, 
 void DrawGui(const UiView& view, const GuiRefs& g, UiCommands& cmds)
 {
     using shell::UiState;
+    Gui& gui = g.gui;
     if (g.shell.ui == UiState::Startup)
     {
-        DrawMainMenu(view, {g.startup, g.shellUi, g.timelineUi, g.hud, g.jobs, g.pacing, g.mode.fullQuality, g.body, g.binds,
-                            g.input, g.menuBg}, cmds);
+        DrawMainMenu(view, {gui.startup, gui.shellUi, gui.timelineUi, gui.hud, g.jobs, g.pacing, g.mode.fullQuality, g.body, gui.binds,
+                            g.input, gui.menuBg}, cmds);
         return;
     }
-    DrawHud(view, g.hud, g.shell, g.panel, g.timeline, g.player, g.flight, cmds);
+    DrawHud(view, gui.hud, g.shell, gui.panel, g.timeline, g.player, g.flight, cmds);
     if (g.shell.ui == UiState::Render)
     {
-        DrawRenderStudio(view, g.shellUi, g.mode, g.mode.fullQuality, g.jobs, g.body, g.startup, g.hud, g.post,
+        DrawRenderStudio(view, gui.shellUi, g.mode, g.mode.fullQuality, g.jobs, g.body, gui.startup, gui.hud, g.post,
                          g.preview.ditherStrength, cmds);
         DrawJobOverlay(view, g.jobs, cmds);
         return;
     }
-    if (!BeginSidePanel(view, g.panel, g.shell, g.startup, g.hud, g.binds, g.input, cmds))
+    if (!BeginSidePanel(view, gui.panel, g.shell, gui.startup, gui.hud, gui.binds, g.input, cmds))
     {
         DrawJobOverlay(view, g.jobs, cmds);
         return;
     }
 
     // One scrolling column of collapsible groups (the search box filters them).
-    if (BeginPanelGroup(g.panel, "Renderer"))
+    if (BeginPanelGroup(gui.panel, "Renderer"))
     {
         DrawRendererGroup(view, g.mode, g.preview, g.farTier, g.jobs, cmds);
         EndPanelGroup();
     }
-    if (BeginPanelGroup(g.panel, "Black Hole", "Black Hole|Disk|Objects|Sky|Camera"))
+    if (BeginPanelGroup(gui.panel, "Black Hole", "Black Hole|Disk|Objects|Sky|Camera"))
     {
-        DrawBlackHoleGroup(view, g.panel, g.body, g.files, cmds);
+        DrawBlackHoleGroup(view, gui.panel, g.body, gui.files, cmds);
         EndPanelGroup();
     }
-    if (BeginPanelGroup(g.panel, "Flight"))
+    if (BeginPanelGroup(gui.panel, "Flight"))
     {
-        DrawFlightGroup(view, g.flight, g.hud, g.scene, g.body, g.stars, cmds);
+        DrawFlightGroup(view, g.flight, gui.hud, g.scene, g.body, g.stars, cmds);
         EndPanelGroup();
     }
-    if (view.vrActive && BeginPanelGroup(g.panel, "VR"))   // only with a headset, real or simulated
+    if (view.vrActive && BeginPanelGroup(gui.panel, "VR"))   // only with a headset, real or simulated
     {
         DrawVrPanel(view, g.vr, g.vrGov, g.post, cmds);
         EndPanelGroup();
     }
-    if (BeginPanelGroup(g.panel, "Camera"))
+    if (BeginPanelGroup(gui.panel, "Camera"))
     {
         DrawCameraGroup(view, g.scene, g.body, g.timeline, g.player);
         EndPanelGroup();
     }
-    if (BeginPanelGroup(g.panel, "Timeline"))
+    if (BeginPanelGroup(gui.panel, "Timeline"))
     {
-        DrawTimelinePanel(view, g.timeline, g.player, g.timelineUi, g.post, g.mode, g.jobs, g.body, cmds);
+        DrawTimelinePanel(view, g.timeline, g.player, gui.timelineUi, g.post, g.mode, g.jobs, g.body, cmds);
         EndPanelGroup();
     }
-    if (BeginPanelGroup(g.panel, "Sky"))
+    if (BeginPanelGroup(gui.panel, "Sky"))
     {
         ImGui::BeginDisabled(view.renderLocked);
-        DrawSkyPanel(g.sky, cmds);
+        DrawSkyPanel(gui.sky, cmds);
         ImGui::EndDisabled();
         EndPanelGroup();
     }
-    if (BeginPanelGroup(g.panel, "Post FX"))
+    if (BeginPanelGroup(gui.panel, "Post FX"))
     {
         // Realtime GPU post FX. The CPU grade of a finished frame lives in render mode.
         DrawLivePostPanel(view, g.post, cmds);
         EndPanelGroup();
     }
-    if (BeginPanelGroup(g.panel, "Stats"))
+    if (BeginPanelGroup(gui.panel, "Stats"))
     {
         DrawStatsGroup(view);
         EndPanelGroup();

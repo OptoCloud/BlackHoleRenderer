@@ -3,6 +3,7 @@
 // the submit, the stats log and the eye capture.
 
 #include "Application.h"
+#include "App/AppParts.h"
 #include "Frame/FramePrepare.h"
 #include "Frame/FramePresent.h"
 #include "BlackHole/BlackHoleRenderer.h"
@@ -46,12 +47,12 @@ void Application::UpdateVRQuality()
     // StepGovernor). The previous frame's timestamps are complete here: the loop is serial.
     if (cost.wallMs > 0.0f)
         cost.timed = m_vrGov.lastSubmitted
-                  && m_renderer.GetTimestamps().SlotSpanMs(m_renderer.GetDevice(), m_vrGov.lastSlot, cost.gpuMs);
+                  && m_renderer->GetTimestamps().SlotSpanMs(m_renderer->GetDevice(), m_vrGov.lastSlot, cost.gpuMs);
     // BHR_VR_BUDGET=<0..1> pins the budget (governor off): for measuring cost.
     if (double pin = 0.0; EnvNumber("BHR_VR_BUDGET", pin))
         cost.pinnedBudget = pin;
-    if (const auto size = StepGovernor(m_vrGov, cost, {m_vrs.eyeExtent.width, m_vrs.eyeExtent.height}))
-        m_vrs.activeExtent = {size->width, size->height};
+    if (const auto size = StepGovernor(m_vrGov, cost, {m_vrs->eyeExtent.width, m_vrs->eyeExtent.height}))
+        m_vrs->activeExtent = {size->width, size->height};
 }
 
 bool Application::RenderVRFrame(long frameNo)
@@ -72,44 +73,44 @@ bool Application::RenderVRFrame(long frameNo)
     // Whether overlapping frames would judder against the compositor's pacing cannot be
     // checked without a headset; until it is, the wait stays.
     m_vr->WaitGetPoses();
-    m_renderer.WaitQueueIdle();
+    m_renderer->WaitQueueIdle();
     const double recordStart = NowSeconds();     // the CPU part of this frame's cost starts here
     UpdateVRQuality();
 
-    if (!m_vrs.recentered)
+    if (!m_vrs->recentered)
         RecenterVR();
     if (!m_flight.on)                    // saved settings may have switched it off: the headset flies on thrusters
         m_flight.SetEnabled(true);
     UpdateVRControls();
     SyncCameraVelocity();
-    UpdateUniverseNav(m_scene, TracedBody(), m_nearStars, m_nearStarsOn);                 // star parallax and the near stars follow the headset too
+    UpdateUniverseNav(m_scene, TracedBody(), *m_nearStars, m_nearStarsOn);                 // star parallax and the near stars follow the headset too
 
-    if (!m_renderer.BeginFrame())
+    if (!m_renderer->BeginFrame())
     {
         m_vrGov.lastSubmitted = false;
-        if (m_renderer.WasResized())
+        if (m_renderer->WasResized())
             HandleResize();
         return true;
     }
-    m_vrGov.lastSlot = m_renderer.FrameIndex();
+    m_vrGov.lastSlot = m_renderer->FrameIndex();
 
-    VkCommandBuffer  cmd    = m_renderer.GetCurrentCmd();
+    VkCommandBuffer  cmd    = m_renderer->GetCurrentCmd();
     // Recorded into the frame (like the desktop path), not a host write: correct even
     // without the queue-idle wait above.
     m_blackHole->Record(cmd, TracedBody());
-    const VkExtent2D active = m_vrs.activeExtent;
+    const VkExtent2D active = m_vrs->activeExtent;
     const bool postOn = RecordVrEyes(cmd, active);
 
     CopyVrEyesToSubmit(cmd, active);
-    const VkExtent2D window = m_renderer.GetSwapchainExtent();
+    const VkExtent2D window = m_renderer->GetSwapchainExtent();
     MirrorVrEyes(active, window);
 
     m_imgui->NewFrame();
     DrawUI();
-    m_imgui->Render(cmd, m_renderer.GetCurrentImageView(), window);
+    m_imgui->Render(cmd, m_renderer->GetCurrentImageView(), window);
     RenderVRPanel(cmd, window);
 
-    m_renderer.EndFrame();
+    m_renderer->EndFrame();
     m_vrGov.cpuMs         = static_cast<float>((NowSeconds() - recordStart) * 1000.0);
     m_vrGov.lastSubmitted = true;
 
@@ -131,38 +132,38 @@ bool Application::RenderVRFrame(long frameNo)
 // display pass then copies the graded image).
 bool Application::RecordVrEyes(VkCommandBuffer cmd, VkExtent2D active)
 {
-    auto& stamps = m_renderer.GetTimestampsMut();
+    auto& stamps = m_renderer->GetTimestampsMut();
 
     stamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, "VRBegin");
     // Both eyes' trace dispatches are recorded back to back (no barrier between)
     // so the GPU overlaps them: see SparseRenderer::RenderBegin.
     for (int eye = 0; eye < 2; ++eye)
     {
-        m_vrs.sparse[eye].SetActiveExtent(active.width, active.height);
+        m_vrs->sparse[eye].SetActiveExtent(active.width, active.height);
         // With the weak-field split on, far rays are always drawn and the near
         // density thins the integrated ones; with it off, every ray is integrated
         // and the plain sample density has to do the thinning.
-        m_vrs.sparse[eye].SetFixedDensity(m_vrGov.density);
-        m_vrs.sparse[eye].SetNearDensity(m_vrGov.density);
-        m_vrs.sparse[eye].SetWeakFieldImpact(m_vrs.set.weakFieldM);
-        m_vrs.sparse[eye].SetPreviewSteps(static_cast<uint32_t>(std::max(m_vrs.set.maxSteps, 8)));
-        m_vrs.sparse[eye].RenderBegin(cmd, BuildVREyeCamera(eye, active), /*cameraMoved=*/true);
+        m_vrs->sparse[eye].SetFixedDensity(m_vrGov.density);
+        m_vrs->sparse[eye].SetNearDensity(m_vrGov.density);
+        m_vrs->sparse[eye].SetWeakFieldImpact(m_vrs->set.weakFieldM);
+        m_vrs->sparse[eye].SetPreviewSteps(static_cast<uint32_t>(std::max(m_vrs->set.maxSteps, 8)));
+        m_vrs->sparse[eye].RenderBegin(cmd, BuildVREyeCamera(eye, active), /*cameraMoved=*/true);
     }
     for (int eye = 0; eye < 2; ++eye)
-        m_vrs.sparse[eye].RenderTrace(cmd);
+        m_vrs->sparse[eye].RenderTrace(cmd);
     stamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, "VR trace");
     for (int eye = 0; eye < 2; ++eye)
-        m_vrs.sparse[eye].RenderEnd(cmd);
+        m_vrs->sparse[eye].RenderEnd(cmd);
     stamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, "VR resolve");
 
     // Optional post-FX: grade each eye's HDR into its post image, which then
     // takes the HDR image's place as the source of everything below.
     const bool postOn = m_post.livePostEnabled;
-    ++m_vrs.frameCounter;
+    ++m_vrs->frameCounter;
     if (postOn)
     {
         for (int eye = 0; eye < 2; ++eye)
-            m_vrs.post[eye].Record(cmd, active, m_post.resolved, m_vrs.frameCounter);
+            m_vrs->post[eye].Record(cmd, active, m_post.resolved, m_vrs->frameCounter);
         stamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, "VR post FX");
     }
 
@@ -171,11 +172,11 @@ bool Application::RecordVrEyes(VkCommandBuffer cmd, VkExtent2D active)
     // post on, a copy of the graded image (source 1). Both with the output dither, a new
     // pattern every frame (the head always moves) and a different one per eye.
     for (int eye = 0; eye < 2; ++eye)
-        m_vrs.display[eye].Record(cmd, active,
+        m_vrs->display[eye].Record(cmd, active,
                                   {.transform      = postOn ? DisplayTransform::Passthrough : DisplayTransform::ExposureReinhard,
-                                   .exposureEV     = m_tile.GetExposureEV(),
-                                   .ditherStrength = DitherStrength(m_live.set),
-                                   .ditherSeed     = m_vrs.frameCounter * 2u + static_cast<uint32_t>(eye)},
+                                   .exposureEV     = m_tile->GetExposureEV(),
+                                   .ditherStrength = DitherStrength(m_live->set),
+                                   .ditherSeed     = m_vrs->frameCounter * 2u + static_cast<uint32_t>(eye)},
                                   postOn ? 1 : 0);
 
     return postOn;
@@ -189,12 +190,12 @@ void Application::CopyVrEyesToSubmit(VkCommandBuffer cmd, VkExtent2D active)
     // there. One more column and row repeat the edge, so the compositor's bilinear taps at the
     // bounds' edge read the picture, not an old frame.
     const auto aw = static_cast<int32_t>(active.width), ah = static_cast<int32_t>(active.height);
-    const auto ew = static_cast<int32_t>(m_vrs.eyeExtent.width), eh = static_cast<int32_t>(m_vrs.eyeExtent.height);
+    const auto ew = static_cast<int32_t>(m_vrs->eyeExtent.width), eh = static_cast<int32_t>(m_vrs->eyeExtent.height);
     for (int eye = 0; eye < 2; ++eye)
     {
         // The display pass's image holds this eye's final display-referred linear picture.
-        const VkImage hdr    = m_vrs.display[eye].GetImage();
-        const VkImage submit = m_vrs.eyeSubmit[eye].GetImage();
+        const VkImage hdr    = m_vrs->display[eye].GetImage();
+        const VkImage submit = m_vrs->eyeSubmit[eye].GetImage();
         // Only the active rectangle (and its edge copy) is written; what lies outside is
         // never shown, so the old contents can be discarded. After the compositor's and the
         // mirror's reads of the last frame.
@@ -244,7 +245,7 @@ void Application::MirrorVrEyes(VkExtent2D active, VkExtent2D window)
     // Desktop mirror: each shown eye fills its slice of the window, cropped (not
     // stretched) to the slice's aspect ratio.
     {
-        const int   eyes        = m_vrs.set.mirrorBoth ? 2 : 1;
+        const int   eyes        = m_vrs->set.mirrorBoth ? 2 : 1;
         const float sliceAspect = (static_cast<float>(window.width) / static_cast<float>(eyes))
                                 / static_cast<float>(std::max(window.height, 1u));
         const auto W = static_cast<int32_t>(active.width), H = static_cast<int32_t>(active.height);   // the eye's picture: the active rectangle at the top-left
@@ -258,30 +259,30 @@ void Application::MirrorVrEyes(VkExtent2D active, VkExtent2D window)
 
         std::vector<Renderer::SwapchainBlit> blits;
         for (int eye = 0; eye < eyes; ++eye)
-            blits.push_back({m_vrs.eyeSubmit[eye].GetImage(), srcMin, srcMax,
+            blits.push_back({m_vrs->eyeSubmit[eye].GetImage(), srcMin, srcMax,
                              static_cast<float>(eye) / static_cast<float>(eyes),
                              static_cast<float>(eye + 1) / static_cast<float>(eyes)});
-        m_renderer.BlitImagesToSwapchain(blits);
+        m_renderer->BlitImagesToSwapchain(blits);
     }
 }
 
 void Application::SubmitVrEyes(VkExtent2D active)
 {
     const auto aw = static_cast<int32_t>(active.width), ah = static_cast<int32_t>(active.height);
-    const auto ew = static_cast<int32_t>(m_vrs.eyeExtent.width), eh = static_cast<int32_t>(m_vrs.eyeExtent.height);
+    const auto ew = static_cast<int32_t>(m_vrs->eyeExtent.width), eh = static_cast<int32_t>(m_vrs->eyeExtent.height);
     // The frame's commands are on the queue: hand both eyes to the compositor.
     VRSystem::VulkanHandles vk{};
-    vk.instance       = m_renderer.GetInstance();
-    vk.physicalDevice = m_renderer.GetPhysicalDevice();
-    vk.device         = m_renderer.GetDevice();
-    vk.queue          = m_renderer.GetGraphicsQueue();
-    vk.queueFamily    = m_renderer.GetQueueFamily();
+    vk.instance       = m_renderer->GetInstance();
+    vk.physicalDevice = m_renderer->GetPhysicalDevice();
+    vk.device         = m_renderer->GetDevice();
+    vk.queue          = m_renderer->GetGraphicsQueue();
+    vk.queueFamily    = m_renderer->GetQueueFamily();
     const VRSystem::TextureBounds bounds{0.0f, 0.0f,
                                          static_cast<float>(aw) / static_cast<float>(ew),
                                          static_cast<float>(ah) / static_cast<float>(eh)};
     for (int eye = 0; eye < 2; ++eye)
-        m_vr->Submit(eye, vk, m_vrs.eyeSubmit[eye].GetImage(),
-                    m_vrs.eyeExtent.width, m_vrs.eyeExtent.height, kEyeSubmitFormat, bounds);
+        m_vr->Submit(eye, vk, m_vrs->eyeSubmit[eye].GetImage(),
+                    m_vrs->eyeExtent.width, m_vrs->eyeExtent.height, kEyeSubmitFormat, bounds);
     SubmitVRPanel();
 }
 
@@ -297,7 +298,7 @@ void Application::LogVrStats(VkExtent2D active)
                  m_vrGov.costTimed ? "(timed)" : "(wall)", m_vrGov.frameMs, m_vrGov.gpuMs, m_vrGov.cpuMs, m_vrGov.worstMs,
                  m_vrGov.resScale * 100.0f, active.width, active.height, m_vrGov.density * 100.0f,
                  kVRMinFps, m_vrGov.framesBelowFloor);
-        for (const auto& [name, ms] : m_renderer.GetTimestamps().GetAllTimesMs())
+        for (const auto& [name, ms] : m_renderer->GetTimestamps().GetAllTimesMs())
             LOG_INFO("VR:   GPU {:<14} {:.2f} ms", name, ms);
         m_vrGov.statsClock = NowSeconds();
         m_vrGov.worstMs    = 0.0f;
@@ -310,7 +311,7 @@ void Application::CaptureVrEyes(VkExtent2D active, bool postOn)
     for (int eye = 0; eye < 2; ++eye)
     {
         const std::vector<uint16_t> px =
-            m_renderer.ReadbackImageRGBA16F(postOn ? m_vrs.post[eye].GetOutputImage() : m_vrs.eyeHdr[eye].GetImage(),
+            m_renderer->ReadbackImageRGBA16F(postOn ? m_vrs->post[eye].GetOutputImage() : m_vrs->eyeHdr[eye].GetImage(),
                                             active.width, active.height);
         const std::vector<ExrLayer> layers = {{"", ExrLayer::Format::RGBA16F, px.data()}};
         const bool ok = !px.empty() && WriteMultiLayerExr(names[eye], active.width, active.height, layers, "");

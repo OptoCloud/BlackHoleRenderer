@@ -1,60 +1,60 @@
 #pragma once
 
-#include "Renderer/BootProgress.h"
-#include "Platform/Window.h"
 #include "Platform/Timer.h"
-#include "Renderer/Renderer.h"
+#include "Platform/Window.h"
 #include "Scene/Camera.h"
-#include "BlackHole/TileRenderer.h"
-#include "Progressive/SparseRenderer.h"
-#include "UI/GuiTexture.h"
-#include "UI/UiKit.h"
-#include "PostProcessBackend/CpuPostProcessBackend.h"
-#include "PostProcessGpu/GpuPostChain.h"
-#include "PostProcessCore/PostEffects.h"
-#include "Timeline.h"
 #include "FarTier.h"
-#include "Frame/FarProbe.h"
 #include "FrameView.h"
-#include "UniverseNav.h"
-#include "NearStarStream.h"
 #include "FlightModel.h"
-#include "KeyBindings.h"
-#include "Units.h"
-#include "SettingsIO.h"
-#include "UiShell.h"
 #include "RenderJob.h"
-#include "SkyUi.h"
-#include "Ui/UiState.h"
+#include "SettingsIO.h"
+#include "Timeline.h"
+#include "UiShell.h"
 #include "Ui/UiCommands.h"
 #include "Ui/UiView.h"
-#include "VrState.h"
 #include "State/CameraMotion.h"
 #include "State/DesktopInput.h"
 #include "State/EditWatch.h"
 #include "State/JobRunner.h"
-#include "State/LiveView.h"
 #include "State/ModeState.h"
-#include "State/SettingRanges.h"
 #include "State/PostState.h"
 #include "State/Scene.h"
 #include "State/TimelinePlayer.h"
+#include "State/VrGovernor.h"
 #include "State/WindowPacing.h"
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <array>
-#include <chrono>
 #include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
+enum ImGuiKey : int;
+struct GLFWwindow;
+struct VkExtent2D;
+typedef struct VkCommandBuffer_T* VkCommandBuffer;
+
 namespace bhr {
 
-// Held by pointer: only the files that use them include their headers.
-class SkyRenderer;
-class BlackHoleRenderer;
-class ImGuiBackend;
-class VRSystem;
+// Held by pointer: only the files that use them include their headers (no Vulkan, ImGui or
+// GLFW header here).
+class  SkyRenderer;
+class  BlackHoleRenderer;
+class  ImGuiBackend;
+class  VRSystem;
+class  Renderer;
+class  TileRenderer;
+class  NearStarStream;
+struct TracerDeps;
+struct LiveView;
+struct VrState;
+struct FarProbe;
+struct Gui;
+struct GpuPostContext;
+namespace boot { struct Step; }
+enum class Action : int;   // App/KeyBindings.h
 
 class Application
 {
@@ -123,7 +123,7 @@ private:
     void ReloadSkyMergedCube(const std::string& path);
 
     // ---- Distance tiers: when the hole stops mattering to the picture (App/FarTier.h) ----
-    FarProbe     m_farProbe;            // the sky-only tier's point of light (App/Frame/FarProbe.h)
+    std::unique_ptr<FarProbe> m_farProbe;   // the sky-only tier's point of light (App/Frame/FarProbe.h)
     FarTierState m_far;
     ModeInputs ModeIn() const;      // this frame's inputs to EffectiveMode (App/State/ModeState.h)
 
@@ -158,7 +158,7 @@ private:
     void UpdateVRQuality();
     CameraData BuildVREyeCamera(int eye, VkExtent2D activeExtent) const;
     void RecenterVR();
-    SparseRenderer::InitInfo MakeVREyeInfo(int eye);
+    [[nodiscard]] TracerDeps Tracers();   // the renderers every tracer is built over
     // Hand controllers: fly the rig, toggle the menu, recenter, and point at the
     // in-headset panel (the ray becomes the GUI mouse). Runs once per VR frame.
     void UpdateVRControls();
@@ -188,7 +188,7 @@ private:
 
     // ---- Key bindings (user/keybinds.json) ---------------------------------
     using Action = bhr::Action;     // App/KeyBindings.h
-    ImGuiKey Key(Action a) const { return m_binds.Key(a); }
+    [[nodiscard]] ImGuiKey Key(Action a) const;
 
     // ---- Flight mode (opt-in): thruster-like input; gravity on the ship is a second opt-in ----
     // Keys push the ship instead of moving it, so speed and spin persist. Units: lengths in
@@ -197,19 +197,12 @@ private:
     // the hole (Physics/Particle.h) and thrust changes its momentum.
     FlightModel m_flight;           // settings + ship state (App/FlightModel.h)
     bool        m_nearStarsOn = true;   // BHR_NO_NEAR_STARS=1 turns the generated near stars off
-    NearStarStream m_nearStars;     // generated stars around the camera, for the starfield shaders
+    std::unique_ptr<NearStarStream> m_nearStars;   // generated stars around the camera, for the starfield shaders
     void DrawBootFrame(const boot::Step& step);   // start-up shader-build progress
-    void FlyToStar(const universe::NearStarInfo& star);   // stop beside a generated star, facing it
-    void UpdateFlight(double dt, const bool* keys, double mouseDx, double mouseDy, double rollDir, bool brake,
-                      const DVec3* analogDir = nullptr);
     void SetFlightMode(bool on);
-    void StopShip();                // zero speed and spin
-    void RestartShipAt(const DVec3& rel);   // a preset or scenario moved the camera: stop the ship, re-place the nav
-    double FlightSpeed() const;     // speed seen by the local non-rotating observer, c
     bool FlightActive() const { return m_flight.on && m_scene.camera.GetMode() == CameraMode::FreeFly; }
     // The headset's view axes in the world (VR): the HUD is read relative to where the head looks.
     bool VrHeadBasis(DVec3& fwd, DVec3& right, DVec3& up) const;
-    void LevelShip();
     // Settings that are not part of a scenario (user/settings.json).
     // Robust to missing, old, unknown and out-of-range values (App/UserSettings.h); saved on
     // every change (debounced, AutosaveSettings), on a GUI state change and on exit. A
@@ -227,7 +220,6 @@ private:
     shell::State ShellState() const { return m_shell; }
     shell::State m_shell;           // Startup / Fly / Menu (pause or adjust) / Render (App/UiShell.h)
     void ApplyShell(const shell::State& next);   // a key's transition, with its side effects
-    KeyBindings m_binds;
 
     // ---- Quick render: a full-quality trace of the current view, in place -----
     // Started with a key or, opt-in, after the view has rested for a while. Unlike
@@ -246,19 +238,13 @@ private:
     void SaveSession();
     void AddRecent(const std::string& path);
     // Applies the main-menu selection and leaves the menu. False (with
-    // m_startup.status set) when the selected scenario could not be loaded.
+    // m_gui->startup.status set) when the selected scenario could not be loaded.
     bool EnterRender();
 
     bool       m_skipStartup = false;
     bool       m_relaunch    = false;
     VRRequest  m_relaunchVR  = VRRequest::Off;
-    GuiTexture m_menuBg;                 // main-menu background still
-    StartupUI      m_startup;
-    ShellUiState   m_shellUi;            // main-menu page, render-mode step (App/Ui/UiState.h)
-    FilesUiState   m_files;              // scene-mesh path field (App/Ui/UiState.h)
-    HudState       m_hud;
-    SidePanelState m_panel;
-    UiCommands     m_uiCmds;             // what the GUI asked for this frame (App/Ui/UiCommands.h)
+    std::unique_ptr<Gui> m_gui;          // the GUI's own state (App/Ui/Gui.h)
 
     // ---- Render lock ---------------------------------------------------------
     // Locked = nothing that would restart the full render is accepted: camera
@@ -307,7 +293,6 @@ private:
     void        SyncCameraVelocity();
     Timeline       m_timeline;
     TimelinePlayer m_player;        // playhead, play / loop, recording (App/State/TimelinePlayer.h)
-    TimelineUiState m_timelineUi;   // file fields of the Timeline group (App/Ui/UiState.h)
 
     // GLFW scroll callback (chains to ImGui's). Accumulates wheel ticks into
     // m_input.scrollDelta, consumed by ProcessInput.
@@ -317,10 +302,10 @@ private:
     Window            m_window;
     WindowPacing      m_pacing;      // full screen, frame limit (App/State/WindowPacing.h)
     std::unique_ptr<SkyRenderer>       m_sky;
-    Renderer          m_renderer;
+    std::unique_ptr<Renderer>          m_renderer;
     std::unique_ptr<BlackHoleRenderer> m_blackHole;
-    LiveView          m_live;        // realtime preview tracer and the GPU post chains (App/State/LiveView.h)
-    TileRenderer      m_tile;
+    std::unique_ptr<LiveView>          m_live;        // realtime preview tracer and the GPU post chains (App/State/LiveView.h)
+    std::unique_ptr<TileRenderer>      m_tile;
     std::unique_ptr<ImGuiBackend>      m_imgui;
     Timer             m_timer;
     Scene             m_scene;       // camera, its tiered place, the objects around it (App/State/Scene.h)
@@ -334,7 +319,6 @@ private:
     // the progressive tile sweep (App/State/EditWatch.h).
     EditWatch<GpuBlackHole> m_bhEdits;
 
-    SkyUIState m_skyUI;                 // the Sky panel (App/SkyUi.h)
 
     PostState m_post;                   // settings, drivers, CPU grade (App/State/PostState.h)
 
@@ -343,7 +327,7 @@ private:
 
     VRRequest      m_vrRequest = VRRequest::Off;
     std::unique_ptr<VRSystem> m_vr;
-    VrState        m_vrs;                       // eyes, in-headset panel, rig (App/VrState.h)
+    std::unique_ptr<VrState> m_vrs;                       // eyes, in-headset panel, rig (App/VrState.h)
     VrGovernor     m_vrGov;                     // frame-rate governor state
 
 };

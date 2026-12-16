@@ -14,6 +14,7 @@ add_library(AppCore STATIC
     State/VrGovernor.cpp
     State/VrEye.cpp
     State/DesktopInput.cpp
+    State/Ship.cpp
     Frame/FrameView.cpp
     PlaybackStrip.cpp
 )

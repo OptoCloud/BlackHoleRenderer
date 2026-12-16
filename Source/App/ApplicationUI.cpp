@@ -5,8 +5,10 @@
 // their features in Application.cpp.
 
 #include "Application.h"
+#include "App/AppParts.h"
 #include "App/Ui/Panels.h"
 #include "Capture.h"
+#include "State/Ship.h"
 #include "App/Ui/UiHelpers.h"
 #include "Physics/KerrSchild.h"
 #include "VR/VRSystem.h"
@@ -33,9 +35,9 @@ void Application::SetUiState(UiState s)
     SaveSettings();
     m_input.firstMouse = true;     // no camera jump from the cursor mode change
     if (s == UiState::Fly)
-        m_hud.hintUntil = glfwGetTime() + 5.0;
+        m_gui->hud.hintUntil = glfwGetTime() + 5.0;
     if (s == UiState::Startup)
-        m_shellUi.menuPage = MenuPage::Home;
+        m_gui->shellUi.menuPage = MenuPage::Home;
 }
 
 void Application::ApplyShell(const shell::State& next)
@@ -54,13 +56,12 @@ void Application::DrawUI(bool jobOverlayOnly)
 {
     const UiView view = MakeUiView();
     if (jobOverlayOnly)
-        DrawJobOverlay(view, m_jobs, m_uiCmds);
+        DrawJobOverlay(view, m_jobs, m_gui->cmds);
     else
     {
-        const GuiRefs refs{m_shell, m_startup, m_shellUi, m_panel, m_hud, m_timelineUi, m_files, m_skyUI, m_binds, m_input,
-                           m_menuBg, m_pacing, m_jobs, m_mode, m_post, m_live.set, m_far, m_timeline, m_player, m_flight,
-                           m_scene, TracedBody(), m_nearStars.Field(), m_vrs.set, m_vrGov};
-        DrawGui(view, refs, m_uiCmds);
+        const GuiRefs refs{*m_gui, m_shell, m_input, m_pacing, m_jobs, m_mode, m_post, m_live->set, m_far, m_timeline, m_player, m_flight,
+                           m_scene, TracedBody(), m_nearStars->Field(), m_vrs->set, m_vrGov};
+        DrawGui(view, refs, m_gui->cmds);
     }
     ExecUiCommands();
 }
@@ -76,8 +77,8 @@ void Application::EnterRenderStudio()
         return;
     m_player.playing = false;
     m_player.recording = false;
-    m_shellUi.studioStep = StudioStep::Setup;
-    m_shellUi.studioStatus.clear();
+    m_gui->shellUi.studioStep = StudioStep::Setup;
+    m_gui->shellUi.studioStatus.clear();
     SetUiState(UiState::Render);
 }
 
@@ -87,9 +88,9 @@ void Application::StartStudioRender()
     m_post.cpuEnabled = false;
     m_post.dirty = true;
     m_mode.renderMode = RenderMode::Full;
-    m_tile.Restart();
-    m_shellUi.studioStatus.clear();
-    m_shellUi.studioStep = StudioStep::Rendering;
+    m_tile->Restart();
+    m_gui->shellUi.studioStatus.clear();
+    m_gui->shellUi.studioStep = StudioStep::Rendering;
 }
 
 void Application::StopStudioRender()
@@ -97,8 +98,8 @@ void Application::StopStudioRender()
     m_mode.renderMode = RenderMode::Progressive;
     m_post.cpuEnabled = false;
     EndJobRenderSize();
-    m_live.sparse.Invalidate();
-    m_shellUi.studioStep = StudioStep::Setup;
+    m_live->sparse.Invalidate();
+    m_gui->shellUi.studioStep = StudioStep::Setup;
 }
 
 void Application::ExitRenderStudio()
@@ -110,37 +111,37 @@ void Application::ExitRenderStudio()
 }
 
 // The main menu's selection (App/Ui/MainMenu.cpp): load it and leave the menu. False (with
-// m_startup.status set) when the selected scenario could not be loaded.
+// m_gui->startup.status set) when the selected scenario could not be loaded.
 bool Application::EnterRender()
 {
-    m_startup.status.clear();
+    m_gui->startup.status.clear();
     std::string err;
-    switch (m_startup.kind)
+    switch (m_gui->startup.kind)
     {
         case 1:
             if (!LoadScenario(kLastSession, err))
             {
-                m_startup.status = "Could not resume the last session: " + err;
+                m_gui->startup.status = "Could not resume the last session: " + err;
                 return false;
             }
             break;
         case 2:
-            if (!LoadScenario(m_startup.file, err))
+            if (!LoadScenario(m_gui->startup.file, err))
             {
-                m_startup.status = "Could not load " + m_startup.file + ": " + err;
+                m_gui->startup.status = "Could not load " + m_gui->startup.file + ": " + err;
                 return false;
             }
-            AddRecent(m_startup.file);
+            AddRecent(m_gui->startup.file);
             break;
         default:
-            ApplyPreset(m_startup.preset);
+            ApplyPreset(m_gui->startup.preset);
             break;
     }
-    ApplyDisplayChoice(m_pacing, m_window, m_startup);
+    ApplyDisplayChoice(m_pacing, m_window, m_gui->startup);
     if (m_flight.on)                       // restored from settings: flight is flown in free-fly
         m_scene.camera.SwitchToFreeFly();
-    m_live.sparse.Invalidate();
-    m_tile.Restart();
+    m_live->sparse.Invalidate();
+    m_tile->Restart();
     m_camMotion.havePrev = false;
     SetUiState(UiState::Fly);
     return true;
@@ -157,27 +158,27 @@ UiView Application::MakeUiView() const
 
     v.effective       = EffectiveMode(m_mode, ModeIn());
     v.quality         = EffectiveQuality(m_mode, JobActive());
-    v.traceComplete   = m_tile.IsComplete();
-    v.traceProgress   = m_tile.GetProgress();
-    v.traceSeconds    = m_tile.GetTraceSeconds();
-    v.traceMsPerFrame = m_tile.GetTraceMsPerFrame();
-    v.traceUnits      = m_tile.GetUnitsLastFrame();
-    v.traceTotalPixels  = m_tile.GetTotalPixels();
-    v.traceTracedPixels = m_tile.GetTracedPixels();
-    v.previewSettled  = m_live.previewSettled;
-    v.tileAnalytic    = m_tile.GetAnalyticMode();
-    v.tileDebugView   = static_cast<int>(m_tile.GetDebugView());
-    v.tileExposureEV  = m_tile.GetExposureEV();
-    v.tileBloom       = m_tile.GetBloomIntensity();
-    const VkExtent2D ext = m_renderer.GetRenderExtent();
+    v.traceComplete   = m_tile->IsComplete();
+    v.traceProgress   = m_tile->GetProgress();
+    v.traceSeconds    = m_tile->GetTraceSeconds();
+    v.traceMsPerFrame = m_tile->GetTraceMsPerFrame();
+    v.traceUnits      = m_tile->GetUnitsLastFrame();
+    v.traceTotalPixels  = m_tile->GetTotalPixels();
+    v.traceTracedPixels = m_tile->GetTracedPixels();
+    v.previewSettled  = m_live->previewSettled;
+    v.tileAnalytic    = m_tile->GetAnalyticMode();
+    v.tileDebugView   = static_cast<int>(m_tile->GetDebugView());
+    v.tileExposureEV  = m_tile->GetExposureEV();
+    v.tileBloom       = m_tile->GetBloomIntensity();
+    const VkExtent2D ext = m_renderer->GetRenderExtent();
     v.renderW = ext.width;
     v.renderH = ext.height;
-    v.renderOffscreen = m_renderer.HasRenderExtentOverride();
-    v.passMs = &m_renderer.GetTimestamps().GetAllTimesMs();
-    v.previewQuality = static_cast<int>(m_live.sparse.GetQuality());
-    v.previewFp32    = m_live.previewSinglePrecision;
-    v.previewDensity = m_live.sparse.GetDensity();
-    v.previewFramesSinceMove = m_live.sparse.GetFramesSinceInvalidation();
+    v.renderOffscreen = m_renderer->HasRenderExtentOverride();
+    v.passMs = &m_renderer->GetTimestamps().GetAllTimesMs();
+    v.previewQuality = static_cast<int>(m_live->sparse.GetQuality());
+    v.previewFp32    = m_live->previewSinglePrecision;
+    v.previewDensity = m_live->sparse.GetDensity();
+    v.previewFramesSinceMove = m_live->sparse.GetFramesSinceInvalidation();
     glfwGetFramebufferSize(m_window.GetHandle(), &v.windowW, &v.windowH);
 
     v.jobActive    = JobActive();
@@ -206,7 +207,7 @@ UiView Application::MakeUiView() const
         m_flight.Attitude(hf, hu, m_scene.camera.GetWorldPosition() - bp.center, v.attPitchDeg, v.attRollRad, v.attHeadingDeg);
     else
         m_flight.Attitude(m_scene.camera, bp, v.attPitchDeg, v.attRollRad, v.attHeadingDeg);
-    v.flightSpeed = FlightSpeed();
+    v.flightSpeed = m_flight.Speed(m_scene.camera, bp);
     if (m_flight.on)
         v.flightSpeedDeficit = m_flight.SpeedDeficit(m_scene.camera, bp);
     v.moveSpeed = m_scene.camera.GetMoveSpeed();
@@ -214,16 +215,16 @@ UiView Application::MakeUiView() const
     v.vrHud = m_vr->IsActive() && VrHeadBasis(v.viewF, v.viewR, v.viewU);
     if (!v.vrHud)
         m_scene.camera.GetBasis(v.viewF, v.viewR, v.viewU);
-    v.vrHudFovDeg = m_vrs.set.hudFovDeg;
+    v.vrHudFovDeg = m_vrs->set.hudFovDeg;
     if (v.vrActive)
     {
         v.vrHmdName   = m_vr->GetHmdName().c_str();
         v.vrDisplayHz = m_vr->GetDisplayHz();
         v.vrSimulated = m_vr->GetBackend() == VRSystem::Backend::Simulated;
-        v.vrEyeW    = m_vrs.eyeExtent.width;
-        v.vrEyeH    = m_vrs.eyeExtent.height;
-        v.vrActiveW = m_vrs.activeExtent.width;
-        v.vrActiveH = m_vrs.activeExtent.height;
+        v.vrEyeW    = m_vrs->eyeExtent.width;
+        v.vrEyeH    = m_vrs->eyeExtent.height;
+        v.vrActiveW = m_vrs->activeExtent.width;
+        v.vrActiveH = m_vrs->activeExtent.height;
         for (int hand = 0; hand < 2; ++hand)
         {
             const VRSystem::Controller& c = m_vr->GetController(hand);
@@ -231,8 +232,18 @@ UiView Application::MakeUiView() const
         }
     }
     v.telemetry   = CurrentTelemetry();
-    v.binds       = &m_binds;
+    v.binds       = &m_gui->binds;
     return v;
+}
+
+// Flight mode with its instruments (corner HUD, cockpit) and a toast (App/State/Ship.h).
+void Application::SetFlightMode(bool on)
+{
+    if (!bhr::SetFlightMode(m_flight, m_scene.camera, on))
+        return;
+    if (on)
+        m_gui->hud.showCorner = m_gui->hud.showCockpit = true;   // the flight instruments come with flight mode
+    ShowToast(on ? "Flight mode on: keys and mouse are thrusters" : "Flight mode off", 3.0);
 }
 
 // ============================================================================
@@ -240,8 +251,8 @@ UiView Application::MakeUiView() const
 // ============================================================================
 void Application::ShowToast(std::string text, double seconds)
 {
-    m_hud.toast = std::move(text);
-    m_hud.toastUntil = glfwGetTime() + seconds;
+    m_gui->hud.toast = std::move(text);
+    m_gui->hud.toastUntil = glfwGetTime() + seconds;
 }
 
 } // namespace bhr

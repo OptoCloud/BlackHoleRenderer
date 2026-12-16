@@ -5,6 +5,7 @@
 // from the application's members. Also the frame of a job whose window is minimised or hidden.
 
 #include "Application.h"
+#include "App/AppParts.h"
 #include "FrameView.h"
 #include "Capture.h"
 #include "Frame/FarProbe.h"
@@ -75,9 +76,9 @@ bool Application::Frame(bool poll, const ShotRequest& shot, FrameClock& clock)
     // The final trace takes many frames, so wait for it to finish rather than
     // capturing a half-drawn frame; give up after a long while.
     const long frameNo = static_cast<long>(clock.frameNo);
-    if (shot.frame >= 0 && frameNo >= shot.frame && (shot.preview || m_tile.IsComplete() || frameNo > shot.frame + 20000))
+    if (shot.frame >= 0 && frameNo >= shot.frame && (shot.preview || m_tile->IsComplete() || frameNo > shot.frame + 20000))
     {
-        (void)SaveShownView(m_renderer, m_live, "auto_shot.exr", "");
+        (void)SaveShownView(*m_renderer, *m_live, "auto_shot.exr", "");
         if (EnvFlag("BHR_SHOT_RAW"))
             WriteCaptureExr("auto_shot_raw.exr", BuildScreenshotMetadata());
         return false;
@@ -88,9 +89,9 @@ bool Application::Frame(bool poll, const ShotRequest& shot, FrameClock& clock)
         return true;
     ApplyRenderLock(m_pacing, m_window, RenderLocked());
 
-    if (!m_renderer.BeginFrame())
+    if (!m_renderer->BeginFrame())
     {
-        if (m_renderer.WasResized())
+        if (m_renderer->WasResized())
             HandleResize(/*sceneChanged=*/false);
         return true;
     }
@@ -99,9 +100,9 @@ bool Application::Frame(bool poll, const ShotRequest& shot, FrameClock& clock)
     // only made drawable and the GUI covers all of it.
     if (m_shell.ui == UiState::Startup)
     {
-        m_renderer.BlitImagesToSwapchain({});
+        m_renderer->BlitImagesToSwapchain({});
         DrawUiStep(/*jobOverlayOnly=*/false);
-        m_renderer.EndFrame();
+        m_renderer->EndFrame();
         return true;
     }
 
@@ -111,19 +112,19 @@ bool Application::Frame(bool poll, const ShotRequest& shot, FrameClock& clock)
         UpdateTimelinePlayback();
     JobPreFrame();
 
-    const VkExtent2D extent = m_renderer.GetRenderExtent();
+    const VkExtent2D extent = m_renderer->GetRenderExtent();
     FrameView view = BuildView({m_scene.camera, m_camMotion, m_mode, m_far}, TracedBody(),
                                {.width = extent.width, .height = extent.height, .clockNow = clock.now,
                                 .wallNow = glfwGetTime(), .mode = ModeIn(), .headless = headless, .paused = Paused()});
-    UpdateUniverseNav(m_scene, TracedBody(), m_nearStars, m_nearStarsOn);
-    const TracerDeps deps{m_renderer, *m_blackHole, *m_sky};
-    ApplyModeChange({m_mode, m_live, m_tile, m_renderer}, view);
-    SetTracerUnloaded(deps, m_live, m_farProbe, WantTracerUnloaded(view.effective, m_mode.renderMode, m_far.tier));
+    UpdateUniverseNav(m_scene, TracedBody(), *m_nearStars, m_nearStarsOn);
+    const TracerDeps deps = Tracers();
+    ApplyModeChange({m_mode, *m_live, *m_tile, *m_renderer}, view);
+    SetTracerUnloaded(deps, *m_live, *m_farProbe, WantTracerUnloaded(view.effective, m_mode.renderMode, m_far.tier));
 
     // Detect black-hole parameter edits (from the UI last frame) and restart
     // the render so the change isn't half-applied across the swept frame.
     SyncCameraVelocity();   // drop the timeline 4-velocity once the camera leaves the sample pose
-    view.paramsChanged = PrepareTrace({m_bhEdits, m_mode, m_live.sparse, m_tile, m_jobs, *m_blackHole, m_renderer},
+    view.paramsChanged = PrepareTrace({m_bhEdits, m_mode, m_live->sparse, *m_tile, m_jobs, *m_blackHole, *m_renderer},
                                       TracedBody(), view.effective);
     if (view.paramsChanged)
     {
@@ -132,18 +133,18 @@ bool Application::Frame(bool poll, const ShotRequest& shot, FrameClock& clock)
     }
 
     if (view.effective == RenderMode::SkyOnly)
-        UpdateSkyLens({deps, m_farProbe, m_live}, TracedBody(), m_scene.camera, m_mode.renderMode, view.height,
+        UpdateSkyLens({deps, *m_farProbe, *m_live}, TracedBody(), m_scene.camera, m_mode.renderMode, view.height,
                       glfwGetTime());
-    const bool pictureChanged = RecordView({m_renderer, m_live, m_tile, m_post}, view, clock.frameNo);
-    PresentView({m_renderer, m_live, m_tile}, view.effective, pictureChanged);
+    const bool pictureChanged = RecordView({*m_renderer, *m_live, *m_tile, m_post}, view, clock.frameNo);
+    PresentView({*m_renderer, *m_live, *m_tile}, view.effective, pictureChanged);
     DrawUiStep(/*jobOverlayOnly=*/headless);
 
-    m_renderer.EndFrame();
+    m_renderer->EndFrame();
     LimitFrameRate(m_pacing, JobActive() || m_vr->IsActive());
     EndFrameStep(view, clock);
 
     // GPU duty cycle: leave the GPU idle for part of every frame during a job.
-    ThrottleGpu(m_jobs, m_tile);
+    ThrottleGpu(m_jobs, *m_tile);
     return true;
 }
 
@@ -193,7 +194,7 @@ void Application::DrawUiStep(bool jobOverlayOnly)
 {
     m_imgui->NewFrame();
     DrawUI(jobOverlayOnly);
-    m_imgui->Render(m_renderer.GetCurrentCmd(), m_renderer.GetCurrentImageView(), m_renderer.GetSwapchainExtent());
+    m_imgui->Render(m_renderer->GetCurrentCmd(), m_renderer->GetCurrentImageView(), m_renderer->GetSwapchainExtent());
 }
 
 // After submit: the queued screenshot, the render job's write and advance, the CPU grade.
@@ -202,19 +203,19 @@ void Application::EndFrameStep(const FrameView& view, const FrameClock& clock)
     if (m_quickShotPending)             // after submit, like every readback
     {
         m_quickShotPending = false;
-        ShowToast(QuickScreenshot(m_renderer, m_live, BuildScreenshotMetadata()), 3.5);
+        ShowToast(QuickScreenshot(*m_renderer, *m_live, BuildScreenshotMetadata()), 3.5);
     }
     // Render job: frame finished -> write it, advance / finish (reads back
     // with the device idle, like the capture).
     JobPostFrame();
 
-    CpuGradeStep({m_post, m_tile, m_renderer}, view, clock.frameNo);
+    CpuGradeStep({m_post, *m_tile, *m_renderer}, view, clock.frameNo);
 }
 
 void Application::RenderJobFrameMinimized()
 {
     // Same per-frame state handling as MainLoop, but nothing is presented.
-    if (!m_renderer.BeginComputeFrame())
+    if (!m_renderer->BeginComputeFrame())
     {
         glfwWaitEventsTimeout(0.05);
         return;
@@ -223,33 +224,33 @@ void Application::RenderJobFrameMinimized()
     if (!JobActive())
     {
         // The job finished in JobPreFrame (sequence end): submit the empty frame.
-        m_renderer.EndComputeFrame();
+        m_renderer->EndComputeFrame();
         return;
     }
 
-    const VkExtent2D ext = m_tile.GetExtent();
+    const VkExtent2D ext = m_tile->GetExtent();
     m_scene.camera.SetTime(m_timer.ElapsedTime());
     m_scene.camera.SetResolution(Vec2(static_cast<float>(ext.width), static_cast<float>(ext.height)));
     const CameraData camData = m_scene.camera.GetCameraData(static_cast<double>(ext.width) / static_cast<double>(ext.height));
 
     if (CameraMoved(m_camMotion, camData.viewProj))
-        m_tile.Restart();
+        m_tile->Restart();
     if (m_mode.lastEffectiveMode != RenderMode::Full)
     {
-        m_live.sparse.Invalidate();
-        m_tile.Restart();
+        m_live->sparse.Invalidate();
+        m_tile->Restart();
         m_mode.lastEffectiveMode = RenderMode::Full;
     }
-    UpdateUniverseNav(m_scene, TracedBody(), m_nearStars, m_nearStarsOn);   // the starfield inputs, as in Frame
+    UpdateUniverseNav(m_scene, TracedBody(), *m_nearStars, m_nearStarsOn);   // the starfield inputs, as in Frame
     SyncCameraVelocity();
-    (void)PrepareTrace({m_bhEdits, m_mode, m_live.sparse, m_tile, m_jobs, *m_blackHole, m_renderer}, TracedBody(),
+    (void)PrepareTrace({m_bhEdits, m_mode, m_live->sparse, *m_tile, m_jobs, *m_blackHole, *m_renderer}, TracedBody(),
                        RenderMode::Full);   // a minimised frame only exists while a job runs
     m_post.dirty = true;
 
-    m_tile.Render(m_renderer.GetCurrentCmd(), camData);
-    m_renderer.EndComputeFrame();
+    m_tile->Render(m_renderer->GetCurrentCmd(), camData);
+    m_renderer->EndComputeFrame();
     JobPostFrame();
-    ThrottleGpu(m_jobs, m_tile);
+    ThrottleGpu(m_jobs, *m_tile);
 }
 
 } // namespace bhr

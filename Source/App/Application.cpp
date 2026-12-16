@@ -1,4 +1,5 @@
 #include "Application.h"
+#include "App/AppParts.h"
 #include "App/Ui/Panels.h"
 #include "BlackHole/BlackHoleRenderer.h"
 #include "FlatSpace/SkyRenderer.h"
@@ -19,6 +20,7 @@
 #include "Frame/TracerDeps.h"
 #include "Calibration.h"
 #include "Capture.h"
+#include "State/Ship.h"
 
 #include <nlohmann/json.hpp>
 #include <glm/gtc/packing.hpp>
@@ -63,6 +65,23 @@ Application::Application(bool hiddenWindow)
     , m_imgui(std::make_unique<ImGuiBackend>())
     , m_vr(std::make_unique<VRSystem>())
 {
+    m_gui       = std::make_unique<Gui>();
+    m_farProbe  = std::make_unique<FarProbe>();
+    m_nearStars = std::make_unique<NearStarStream>();
+    m_renderer  = std::make_unique<Renderer>();
+    m_live      = std::make_unique<LiveView>();
+    m_tile      = std::make_unique<TileRenderer>();
+    m_vrs       = std::make_unique<VrState>();
+}
+
+TracerDeps Application::Tracers()
+{
+    return {*m_renderer, *m_blackHole, *m_sky};
+}
+
+ImGuiKey Application::Key(Action a) const
+{
+    return m_gui->binds.Key(a);
 }
 
 Application::~Application()
@@ -140,8 +159,8 @@ void Application::Init()
         rendererOptions.onReadyToPresent = [this] {
             boot::SetCallback([this](const boot::Step& step) { DrawBootFrame(step); });
         };
-    m_renderer.Init(m_window, *m_sky, rendererOptions);
-    m_imgui->Init(m_window.GetHandle(), m_renderer);
+    m_renderer->Init(m_window, *m_sky, rendererOptions);
+    m_imgui->Init(m_window.GetHandle(), *m_renderer);
 
     // Install our scroll callback, chaining to ImGui's (installed above) so the
     // UI still receives wheel events.
@@ -151,15 +170,15 @@ void Application::Init()
     s_scrollApp = this;
     m_input.prevScrollCb = glfwSetScrollCallback(m_window.GetHandle(), &Application::ScrollCallback);
 
-    m_blackHole->Init(m_renderer.GetAllocator(), TracedBody());
-    m_nearStars.Init(m_renderer.GetAllocator(), m_renderer.GetDevice());
+    m_blackHole->Init(m_renderer->GetAllocator(), TracedBody());
+    m_nearStars->Init(m_renderer->GetAllocator(), m_renderer->GetDevice());
     m_nearStarsOn = !EnvFlag("BHR_NO_NEAR_STARS");
     {
         double cap = 0.0;
         if (EnvNumber("BHR_FPS_CAP", cap, 0.0, 1000.0))
             m_pacing.fpsCap = static_cast<int>(cap);
     }
-    m_renderer.SetSkyBlackHoleBuffer(m_blackHole->GetUBO(), BlackHoleRenderer::GetUBOSize());
+    m_renderer->SetSkyBlackHoleBuffer(m_blackHole->GetUBO(), BlackHoleRenderer::GetUBOSize());
 
     // The live view is blitted to an sRGB swapchain, which applies the display encode
     // itself (Tonemap.hlsl relies on the same thing). PostProcessSettings defaults to
@@ -189,7 +208,7 @@ void Application::Init()
     ApplyEnvOverrides(m_scene.camera, TracedBody());
 
     {
-        auto ext = m_renderer.GetRenderExtent();
+        auto ext = m_renderer->GetRenderExtent();
         m_post.cpu.Init(ext.width, ext.height);
     }
 
@@ -201,7 +220,7 @@ void Application::Init()
     if (Scripted() || m_vr->IsActive() || m_skipStartup || EnvFlag("BHR_NOSTARTUP"))
         m_shell.ui = UiState::Fly;
     InitScenarios();
-    m_binds.Load();
+    m_gui->binds.Load();
     // A headless job or a BHR_SHOT capture renders what its command line and environment
     // say, never what the last interactive session left behind.
     if (!Scripted())
@@ -215,12 +234,12 @@ void Application::Init()
     if (!Scripted() && !m_vr->IsActive())
     {
         SetFlightMode(true);
-        m_hud.toast.clear();          // no "flight mode on" over the start-up screen
+        m_gui->hud.toast.clear();          // no "flight mode on" over the start-up screen
     }
     // Look-dev / test hook: BHR_UI=startup|fly|menu forces the GUI state at launch.
     if (const char* ui = EnvString("BHR_UI"))
     {
-        if (std::strcmp(ui, "menu") == 0)         { m_shell.ui = UiState::Menu; m_panel.anim = 1.0f; }
+        if (std::strcmp(ui, "menu") == 0)         { m_shell.ui = UiState::Menu; m_gui->panel.anim = 1.0f; }
         else if (std::strcmp(ui, "fly") == 0)     m_shell.ui = UiState::Fly;
         else if (std::strcmp(ui, "startup") == 0) m_shell.ui = UiState::Startup;
     }
@@ -240,7 +259,7 @@ void Application::DrawBootFrame(const boot::Step& step)
     state.expected = std::max(step.expected, 1);
     state.before   = step.before;
     state.share    = step.share;
-    const bool shown = m_renderer.PresentCpuFrame([](std::vector<uint32_t>& px, uint32_t w, uint32_t h) {
+    const bool shown = m_renderer->PresentCpuFrame([](std::vector<uint32_t>& px, uint32_t w, uint32_t h) {
         boot::DrawScreen(px, w, h, state);
     });
     static int calls = 0;
@@ -252,31 +271,31 @@ void Application::InitSparseRenderer()
 {
     // The progressive preview traces in float32 (like VR); only the final tile
     // render is float64. BHR_PREVIEW_FP64=1 puts the preview back on float64.
-    bool fp64 = !m_live.previewSinglePrecision;
+    bool fp64 = !m_live->previewSinglePrecision;
     if (EnvFlag("BHR_PREVIEW_FP64", fp64))
-        m_live.previewSinglePrecision = !fp64;
-    m_live.sparse.Init(MakeSparseInfo({m_renderer, *m_blackHole, *m_sky}, m_renderer.GetRenderExtent(),
-                                      m_renderer.GetStorageImage(), m_renderer.GetStorageImageView(),
-                                      m_live.previewSinglePrecision));
+        m_live->previewSinglePrecision = !fp64;
+    m_live->sparse.Init(MakeSparseInfo(Tracers(), m_renderer->GetRenderExtent(),
+                                      m_renderer->GetStorageImage(), m_renderer->GetStorageImageView(),
+                                      m_live->previewSinglePrecision));
 }
 
 void Application::InitTileRenderer()
 {
-    m_tile.Init(MakeTileInfo({m_renderer, *m_blackHole, *m_sky}, m_renderer.GetRenderExtent(), TracedBody()));
+    m_tile->Init(MakeTileInfo(Tracers(), m_renderer->GetRenderExtent(), TracedBody()));
 }
 
 void Application::HandleResize(bool sceneChanged)
 {
-    m_live.skyOnlyDrawn = false;             // the shared target was recreated
-    const VkExtent2D ext     = m_renderer.GetRenderExtent();
-    const VkExtent2D tileExt = m_tile.GetExtent();
+    m_live->skyOnlyDrawn = false;             // the shared target was recreated
+    const VkExtent2D ext     = m_renderer->GetRenderExtent();
+    const VkExtent2D tileExt = m_tile->GetExtent();
     const bool sameSize = ext.width == tileExt.width && ext.height == tileExt.height;
 
     // A resize reloads the preview tracer at full size (the unloaded tier re-applies).
-    const TracerDeps deps{m_renderer, *m_blackHole, *m_sky};
-    const SparseRenderer::InitInfo sinfo = MakeSparseInfo(deps, ext, m_renderer.GetStorageImage(),
-                                                          m_renderer.GetStorageImageView(), m_live.previewSinglePrecision);
-    m_live.tracerUnloaded = false;
+    const TracerDeps deps = Tracers();
+    const SparseRenderer::InitInfo sinfo = MakeSparseInfo(deps, ext, m_renderer->GetStorageImage(),
+                                                          m_renderer->GetStorageImageView(), m_live->previewSinglePrecision);
+    m_live->tracerUnloaded = false;
 
     const TileRenderer::InitInfo tinfo = MakeTileInfo(deps, ext, TracedBody());
 
@@ -285,8 +304,8 @@ void Application::HandleResize(bool sceneChanged)
         // The swapchain was recreated at the SAME size (minimize/restore,
         // display change). Keep the traced frame: only re-point the composite at
         // the new output image. Camera history is kept, so nothing restarts.
-        m_tile.RebindOutput(tinfo);
-        m_live.sparse.Resize(sinfo);
+        m_tile->RebindOutput(tinfo);
+        m_live->sparse.Resize(sinfo);
         m_post.dirty = true;
         InitLivePost();
         if (m_vr->IsActive())
@@ -295,8 +314,8 @@ void Application::HandleResize(bool sceneChanged)
         return;
     }
 
-    m_live.sparse.Resize(sinfo);
-    m_tile.Resize(tinfo);
+    m_live->sparse.Resize(sinfo);
+    m_tile->Resize(tinfo);
     m_post.cpu.Resize(ext.width, ext.height);
     m_post.dirty = true;
     InitLivePost();
@@ -315,24 +334,24 @@ std::string Application::LoadSceneMesh(const std::string& pathIn)
         const std::vector<Vec3> tris = mesh::LoadMeshTriangles(path);
         const mesh::MeshBvh bvh = mesh::BuildBvh(tris);
 
-        vkDeviceWaitIdle(m_renderer.GetDevice());        // the old buffers may still be in flight
-        m_blackHole->SetMesh(m_renderer.GetAllocator(), bvh);
+        vkDeviceWaitIdle(m_renderer->GetDevice());        // the old buffers may still be in flight
+        m_blackHole->SetMesh(m_renderer->GetAllocator(), bvh);
         auto& p = TracedBody();
         p.objEnabled = true;
         p.objShape   = 4;
         HandleResize();                                   // rewrites the descriptors onto the new buffers
-        m_live.sparse.Invalidate();
-        m_tile.Restart();
+        m_live->sparse.Invalidate();
+        m_tile->Restart();
 
         LOG_INFO("Scene mesh loaded: {} ({} triangles, {} BVH nodes, depth {})",
                  path, bvh.tris.size(), bvh.nodes.size(), bvh.maxDepth);
-        m_files.meshStatus = std::to_string(bvh.tris.size()) + " triangles, " + std::to_string(bvh.nodes.size()) + " BVH nodes";
+        m_gui->files.meshStatus = std::to_string(bvh.tris.size()) + " triangles, " + std::to_string(bvh.nodes.size()) + " BVH nodes";
         return "";
     }
     catch (const std::exception& e)
     {
         LOG_INFO("Scene mesh load FAILED ({}): {}", path, e.what());
-        m_files.meshStatus = std::string("FAILED: ") + e.what();
+        m_gui->files.meshStatus = std::string("FAILED: ") + e.what();
         return e.what();
     }
 }
@@ -343,12 +362,12 @@ std::string Application::LoadSceneMesh(const std::string& pathIn)
 // texture switches the per-ray procedural sky off: it is what the user asked to see.
 bool Application::ReloadSky(const std::function<void()>& load, const std::string& what)
 {
-    VkDevice device = m_renderer.GetDevice();
+    VkDevice device = m_renderer->GetDevice();
     vkDeviceWaitIdle(device); // GPU must be done with the old cubemap before Shutdown frees it
-    m_sky->Shutdown(device, m_renderer.GetAllocator());
+    m_sky->Shutdown(device, m_renderer->GetAllocator());
     auto initProcedural = [&] {
         // The generated sky is the physical starfield, drawn per ray: the cubemap is a stub.
-        m_sky->Init(device, m_renderer.GetAllocator(), m_renderer.GetGraphicsQueue(), m_renderer.GetQueueFamily(),
+        m_sky->Init(device, m_renderer->GetAllocator(), m_renderer->GetGraphicsQueue(), m_renderer->GetQueueFamily(),
                    SkyRenderer::kStubFaceSize);
     };
 
@@ -356,18 +375,18 @@ bool Application::ReloadSky(const std::function<void()>& load, const std::string
     try
     {
         if (load) load(); else initProcedural();
-        m_skyUI.lastError.clear();
+        m_gui->sky.lastError.clear();
         TracedBody().skyProcedural = !load;
     }
     catch (const std::exception& e)
     {
         ok = false;
-        m_skyUI.lastError = e.what();
+        m_gui->sky.lastError = e.what();
         LOG_INFO("Sky load FAILED ({}): {}", what, e.what());
         initProcedural();   // leave the renderer with a working sky, not a torn-down one
     }
 
-    m_renderer.RefreshSkyDescriptor(*m_sky);
+    m_renderer->RefreshSkyDescriptor(*m_sky);
     HandleResize(); // refreshes SparseRenderer/TileRenderer's sky descriptors too
     return ok;
 }
@@ -380,10 +399,10 @@ void Application::ReloadSkyProcedural()
 void Application::ReloadSkyEquirect(const std::string& pathIn)
 {
     const std::string path = TrimPath(pathIn);
-    if (ReloadSky([&] { m_sky->InitFromFile(m_renderer.GetDevice(), m_renderer.GetAllocator(),
-                                           m_renderer.GetGraphicsQueue(), m_renderer.GetQueueFamily(), path); },
+    if (ReloadSky([&] { m_sky->InitFromFile(m_renderer->GetDevice(), m_renderer->GetAllocator(),
+                                           m_renderer->GetGraphicsQueue(), m_renderer->GetQueueFamily(), path); },
                   path))
-        PushRecent(m_skyUI.recentEquirect, path);
+        PushRecent(m_gui->sky.recentEquirect, path);
 }
 
 void Application::ReloadSkyCubeFaces(const std::array<std::string, 6>& facePathsIn)
@@ -391,19 +410,19 @@ void Application::ReloadSkyCubeFaces(const std::array<std::string, 6>& facePaths
     std::array<std::string, 6> facePaths;
     for (size_t i = 0; i < facePaths.size(); ++i)
         facePaths[i] = TrimPath(facePathsIn[i]);
-    if (ReloadSky([&] { m_sky->InitFromCubeFaces(m_renderer.GetDevice(), m_renderer.GetAllocator(),
-                                                m_renderer.GetGraphicsQueue(), m_renderer.GetQueueFamily(), facePaths); },
+    if (ReloadSky([&] { m_sky->InitFromCubeFaces(m_renderer->GetDevice(), m_renderer->GetAllocator(),
+                                                m_renderer->GetGraphicsQueue(), m_renderer->GetQueueFamily(), facePaths); },
                   "6-face"))
-        PushRecent(m_skyUI.recentCubeFaces, facePaths);
+        PushRecent(m_gui->sky.recentCubeFaces, facePaths);
 }
 
 void Application::ReloadSkyMergedCube(const std::string& pathIn)
 {
     const std::string path = TrimPath(pathIn);
-    if (ReloadSky([&] { m_sky->InitFromMergedCube(m_renderer.GetDevice(), m_renderer.GetAllocator(),
-                                                 m_renderer.GetGraphicsQueue(), m_renderer.GetQueueFamily(), path); },
+    if (ReloadSky([&] { m_sky->InitFromMergedCube(m_renderer->GetDevice(), m_renderer->GetAllocator(),
+                                                 m_renderer->GetGraphicsQueue(), m_renderer->GetQueueFamily(), path); },
                   path))
-        PushRecent(m_skyUI.recentMerged, path);
+        PushRecent(m_gui->sky.recentMerged, path);
 }
 
 // What EffectiveMode needs from outside the mode state, this frame.
@@ -419,7 +438,7 @@ ModeInputs Application::ModeIn() const
 // The parameter block embedded in every saved EXR.
 std::string Application::BuildScreenshotMetadata() const
 {
-    return CaptureMetadata(m_scene.camera, TracedBody(), m_tile, m_timeline, CurrentTelemetry(), m_player.sampleTime).dump(2);
+    return CaptureMetadata(m_scene.camera, TracedBody(), *m_tile, m_timeline, CurrentTelemetry(), m_player.sampleTime).dump(2);
 }
 
 // A finished trace: read every channel's RAW data straight off the tile buffers and pack
@@ -427,7 +446,7 @@ std::string Application::BuildScreenshotMetadata() const
 // BHR_SHOT capture when BHR_SHOT_RAW is set.
 bool Application::WriteCaptureExr(const std::string& path, const std::string& metadata)
 {
-    const auto     ext = m_renderer.GetRenderExtent();
+    const auto     ext = m_renderer->GetRenderExtent();
     const uint32_t w = ext.width, h = ext.height;
 
     // Buffers must outlive WriteMultiLayerExr (layers hold raw pointers into them).
@@ -435,19 +454,19 @@ bool Application::WriteCaptureExr(const std::string& path, const std::string& me
     const size_t px = static_cast<size_t>(w) * h;
     std::vector<uint16_t> color(px * 4);
     std::vector<Renderer::ImageReadback> reads = {
-        { m_tile.GetHdrColorImage(), 8, color.data() } };
+        { m_tile->GetHdrColorImage(), 8, color.data() } };
 #if !defined(BHR_NO_DEBUG_LAYERS)
     // Aux/debug channels in their native formats (raw, not the heatmap views).
     std::vector<uint32_t> hitMask(px), stepCount(px), closestR(px) /* float bits */, ssaaCount(px);
     std::vector<uint16_t> escapeDir(px * 4);
-    reads.push_back({ m_tile.GetHitMaskImage(),   4, hitMask.data() });
-    reads.push_back({ m_tile.GetStepCountImage(), 4, stepCount.data() });
-    reads.push_back({ m_tile.GetClosestRImage(),  4, closestR.data() });
-    reads.push_back({ m_tile.GetSsaaCountImage(), 4, ssaaCount.data() });
-    reads.push_back({ m_tile.GetEscapeDirImage(), 8, escapeDir.data() });
+    reads.push_back({ m_tile->GetHitMaskImage(),   4, hitMask.data() });
+    reads.push_back({ m_tile->GetStepCountImage(), 4, stepCount.data() });
+    reads.push_back({ m_tile->GetClosestRImage(),  4, closestR.data() });
+    reads.push_back({ m_tile->GetSsaaCountImage(), 4, ssaaCount.data() });
+    reads.push_back({ m_tile->GetEscapeDirImage(), 8, escapeDir.data() });
 #endif
     const auto tRead = std::chrono::steady_clock::now();
-    if (!m_renderer.ReadbackImages(w, h, reads))   // the GPU readback failed (device lost)
+    if (!m_renderer->ReadbackImages(w, h, reads))   // the GPU readback failed (device lost)
         return false;
     const auto tSave = std::chrono::steady_clock::now();
     m_jobs.lastReadbackMs = std::chrono::duration<double, std::milli>(tSave - tRead).count();
@@ -501,7 +520,7 @@ void Application::ProcessInput()
     // events belong to the last GUI frame, so they are read once per GUI frame.
     const bool freshFrame = ImGui::GetFrameCount() != m_input.inputFrame;
     m_input.inputFrame = ImGui::GetFrameCount();
-    auto tapped = [&](ImGuiKey key) { return freshFrame && !m_binds.Rebinding() && ImGui::IsKeyPressed(key, false); };
+    auto tapped = [&](ImGuiKey key) { return freshFrame && !m_gui->binds.Rebinding() && ImGui::IsKeyPressed(key, false); };
 
     // Escape: leave control mode and open the side panel, or close it and return.
     // A focused text field or an open drop-down takes the key first.
@@ -526,16 +545,16 @@ void Application::ProcessInput()
         EnterRenderStudio();
     if (m_shell.ui != UiState::Startup && !guiKeys)
     {
-        if (tapped(Key(Action::Graphs))) m_hud.showStats = !m_hud.showStats;
+        if (tapped(Key(Action::Graphs))) m_gui->hud.showStats = !m_gui->hud.showStats;
         if (tapped(Key(Action::QuickRender)) && m_shell.ui != UiState::Render) StartQuickRender();
         if (tapped(Key(Action::Screenshot)) && !JobActive() && !m_vr->IsActive())
             m_quickShotPending = true;
-        if (tapped(Key(Action::Cockpit))) m_hud.showCockpit = !m_hud.showCockpit;
+        if (tapped(Key(Action::Cockpit))) m_gui->hud.showCockpit = !m_gui->hud.showCockpit;
         if (tapped(Key(Action::Flight)) && m_shell.ui == UiState::Fly && !RenderLocked())
             SetFlightMode(!m_flight.on);
         if (tapped(Key(Action::Level)) && m_shell.ui == UiState::Fly && !RenderLocked()
             && m_scene.camera.GetMode() == CameraMode::FreeFly)
-            LevelShip();
+            m_flight.Level(m_scene.camera, TracedBody());
         if (tapped(Key(Action::Stabilize)) && m_flight.on)
         {
             m_flight.stabilize = !m_flight.stabilize;
@@ -655,23 +674,25 @@ void Application::ApplyFreeFlyInput(double dx, double dy, double scroll, bool ui
     bool keys[CameraKey_Count] = {};
     if (!uiKeys)
     {
-        keys[CameraKey_Forward] = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Forward));
-        keys[CameraKey_Back]    = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Back));
-        keys[CameraKey_Left]    = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Left));
-        keys[CameraKey_Right]   = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Right));
-        keys[CameraKey_Up]      = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Up));
-        keys[CameraKey_Down]    = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Down));
-        keys[CameraKey_Sprint]  = !m_binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Sprint));
+        keys[CameraKey_Forward] = !m_gui->binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Forward));
+        keys[CameraKey_Back]    = !m_gui->binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Back));
+        keys[CameraKey_Left]    = !m_gui->binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Left));
+        keys[CameraKey_Right]   = !m_gui->binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Right));
+        keys[CameraKey_Up]      = !m_gui->binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Up));
+        keys[CameraKey_Down]    = !m_gui->binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Down));
+        keys[CameraKey_Sprint]  = !m_gui->binds.Rebinding() && ImGui::IsKeyDown(Key(Action::Sprint));
     }
 
-    const bool held = !uiKeys && !m_binds.Rebinding();
+    const bool held = !uiKeys && !m_gui->binds.Rebinding();
     const double rollDir = !held ? 0.0
         : (ImGui::IsKeyDown(Key(Action::RollRight)) ? 1.0 : 0.0) - (ImGui::IsKeyDown(Key(Action::RollLeft)) ? 1.0 : 0.0);
     const double dt = std::min(static_cast<double>(m_timer.DeltaTime()), 0.1);
     if (m_flight.on)
     {
         // Thrusters: keys and mouse push the ship; nothing moves it directly.
-        UpdateFlight(dt, keys, dx, dy, rollDir, held && ImGui::IsKeyDown(Key(Action::Brake)));
+        if (const char* msg = StepShip(m_flight, m_scene, TracedBody(), dt, keys, dx, dy, rollDir,
+                                       held && ImGui::IsKeyDown(Key(Action::Brake))))
+            ShowToast(msg, 6.0);
         if (scroll != 0.0)
             m_flight.thrust = std::clamp(m_flight.thrust * static_cast<float>(std::pow(1.1, scroll)), 0.0005f, 2.0f);
     }
@@ -692,57 +713,6 @@ void Application::ApplyFreeFlyInput(double dx, double dy, double scroll, bool ui
     }
 }
 
-// ---------------------------------------------------------------------------
-// Flight mode
-// ---------------------------------------------------------------------------
-void Application::StopShip() { m_flight.Stop(); }
-
-void Application::SetFlightMode(bool on)
-{
-    if (on == m_flight.on)
-        return;
-    m_flight.SetEnabled(on);
-    if (on && m_scene.camera.GetMode() != CameraMode::FreeFly)
-        m_scene.camera.SwitchToFreeFly();
-    if (on)
-        m_hud.showCorner = m_hud.showCockpit = true;   // the flight instruments come with flight mode
-    ShowToast(on ? "Flight mode on: keys and mouse are thrusters" : "Flight mode off", 3.0);
-}
-
-double Application::FlightSpeed() const { return m_flight.Speed(m_scene.camera, TracedBody()); }
-
-void Application::LevelShip() { m_flight.Level(m_scene.camera, TracedBody()); }
-
-// The live view's frame limit. Vsync paces a 60 Hz monitor, but a 144 Hz one would run the far
-// sky pass (about 15 ms of GPU a frame at 1080p) flat out, pegging the GPU. Not for jobs (they
-// have their own duty cycle) or VR (the compositor paces it).
-void Application::FlyToStar(const universe::NearStarInfo& star)
-{
-    // Stop a safe way off: 200 stellar radii, at least 5 AU, along the line to the star.
-    const double standoffPc = std::max(200.0 * star.radiusPc, 5.0 / universe::kAuPerPc);
-    const DVec3 dir = star.rel / std::max(star.distPc, 1e-30);
-    const double travelPc = std::max(star.distPc - standoffPc, 0.0);
-    const BlackHoleParams& bp = TracedBody();
-    const DVec3 pos = bp.center + m_scene.nav.HoleRelative() + dir * (travelPc * m_scene.nav.UnitsPerPc());
-    m_flight.Stop();
-    m_scene.camera.SetLook(pos, std::atan2(dir.y, dir.x), std::asin(std::clamp(dir.z, -1.0, 1.0)), 0.0);
-    ShowToast(("Flying to " + universe::StarDesignation(star.id)).c_str(), 3.0);
-}
-
-void Application::UpdateFlight(double dt, const bool* keys, double mouseDx, double mouseDy, double rollDir, bool brake,
-                               const DVec3* analogDir)
-{
-    SyncNav(m_scene, TracedBody());
-    if (m_flight.Update(m_scene.camera, TracedBody(), dt, keys, mouseDx, mouseDy, rollDir, brake, analogDir))
-        ShowToast("The ship reached the horizon. Gravity on the ship is now off.", 6.0);
-    if (m_flight.lastReset)                     // FlightModel logs it
-        ShowToast("The ship's state became non-finite and was reset", 6.0);
-    // Apply the displacement to the exact tiered position, and let the camera follow it.
-    m_scene.nav.Move(m_flight.lastMove);
-    m_scene.camera.SetPosition(TracedBody().center + m_scene.nav.HoleRelative());
-}
-
-
 void Application::StartQuickRender()
 {
     if (m_vr->IsActive() || JobActive() || m_shell.ui == UiState::Render || m_shell.ui == UiState::Startup)
@@ -759,12 +729,12 @@ void Application::StartQuickRender()
 GpuPostContext Application::PostContext()
 {
     GpuPostContext c;
-    c.device      = m_renderer.GetDevice();
-    c.allocator   = m_renderer.GetAllocator();
-    c.descriptors = &m_renderer.GetDescriptorAllocator();
-    c.cache       = &m_renderer.GetPipelineCache();
-    c.queue       = m_renderer.GetGraphicsQueue();
-    c.queueFamily = m_renderer.GetQueueFamily();
+    c.device      = m_renderer->GetDevice();
+    c.allocator   = m_renderer->GetAllocator();
+    c.descriptors = &m_renderer->GetDescriptorAllocator();
+    c.cache       = &m_renderer->GetPipelineCache();
+    c.queue       = m_renderer->GetGraphicsQueue();
+    c.queueFamily = m_renderer->GetQueueFamily();
     return c;
 }
 
@@ -774,26 +744,26 @@ void Application::InitLivePost()
 {
     if (m_vr->IsActive())
         return;                         // VR has its own per-eye chain
-    VkDevice device = m_renderer.GetDevice();
-    if (m_live.livePostReady)
+    VkDevice device = m_renderer->GetDevice();
+    if (m_live->livePostReady)
     {
         vkDeviceWaitIdle(device);
-        m_live.livePost.Shutdown();
-        m_live.fullPost.Shutdown();
-        m_live.shownPost = nullptr;
-        m_live.livePostReady = false;
+        m_live->livePost.Shutdown();
+        m_live->fullPost.Shutdown();
+        m_live->shownPost = nullptr;
+        m_live->livePostReady = false;
     }
-    m_live.livePost.Init(PostContext(), m_renderer.GetRenderExtent(), m_renderer.GetStorageImageView());
-    m_live.fullPost.Init(PostContext(), m_tile.GetExtent(), m_tile.GetHdrColorView());
-    if (!m_live.postPresent.Ready())
-        m_live.postPresent.Create(device, &m_renderer.GetPipelineCache());
-    const std::array<VkImageView, 2> shown = {m_live.livePost.GetOutputView(), m_live.fullPost.GetOutputView()};
-    m_live.postPresent.Bind(device, m_renderer.GetAllocator(), m_renderer.GetDescriptorAllocator(), shown,
-                            m_renderer.GetRenderExtent());
-    m_live.fullPostValid = false;
-    m_live.livePostReady = true;
-    m_live.livePostValid = false;
-    m_live.previewFullFrames = 0;
+    m_live->livePost.Init(PostContext(), m_renderer->GetRenderExtent(), m_renderer->GetStorageImageView());
+    m_live->fullPost.Init(PostContext(), m_tile->GetExtent(), m_tile->GetHdrColorView());
+    if (!m_live->postPresent.Ready())
+        m_live->postPresent.Create(device, &m_renderer->GetPipelineCache());
+    const std::array<VkImageView, 2> shown = {m_live->livePost.GetOutputView(), m_live->fullPost.GetOutputView()};
+    m_live->postPresent.Bind(device, m_renderer->GetAllocator(), m_renderer->GetDescriptorAllocator(), shown,
+                            m_renderer->GetRenderExtent());
+    m_live->fullPostValid = false;
+    m_live->livePostReady = true;
+    m_live->livePostValid = false;
+    m_live->previewFullFrames = 0;
 }
 
 // ==========================================================================
@@ -805,11 +775,11 @@ void Application::InitLivePost()
 void Application::BeginJobRenderSize()
 {
     m_jobs.sizeApplied = false;
-    if (m_jobs.renderW == 0 || m_jobs.renderH == 0 || m_vr->IsActive() || m_renderer.HasRenderExtentOverride())
+    if (m_jobs.renderW == 0 || m_jobs.renderH == 0 || m_vr->IsActive() || m_renderer->HasRenderExtentOverride())
         return;
     const VkExtent2D want{static_cast<uint32_t>(std::clamp(m_jobs.renderW, 16, 16384)),
                           static_cast<uint32_t>(std::clamp(m_jobs.renderH, 16, 16384))};
-    if (m_renderer.SetRenderExtent(want))
+    if (m_renderer->SetRenderExtent(want))
         HandleResize();
     m_jobs.sizeApplied = true;
     LOG_INFO("Render job: offscreen at {}x{}", want.width, want.height);
@@ -820,7 +790,7 @@ void Application::EndJobRenderSize()
     if (!m_jobs.sizeApplied)
         return;
     m_jobs.sizeApplied = false;
-    if (m_renderer.SetRenderExtent({0, 0}))
+    if (m_renderer->SetRenderExtent({0, 0}))
         HandleResize();
 }
 
@@ -829,8 +799,8 @@ void Application::EndJobRenderSize()
 // ==========================================================================
 SettingsRefs Application::SettingsView()
 {
-    return {m_flight, m_hud, m_panel, m_vrGov, m_vrs.set, m_mode, m_live.set, m_live.sparse, m_jobs, m_input, m_player,
-            m_startup, m_post, m_scene.camera};
+    return {m_flight, m_gui->hud, m_gui->panel, m_vrGov, m_vrs->set, m_mode, m_live->set, m_live->sparse, m_jobs, m_input, m_player,
+            m_gui->startup, m_post, m_scene.camera};
 }
 
 void Application::SaveSettings()
@@ -883,11 +853,11 @@ void Application::BeginJob(RenderJob::Kind kind, const std::string& path, bool e
     m_jobs.job.exitWhenDone = exitWhenDone;
     m_jobs.job.restoreMode  = m_mode.renderMode;
     m_jobs.job.start        = std::chrono::steady_clock::now();
-    m_jobs.job.gpuMsBase    = m_tile.GetGpuMsTotal();
+    m_jobs.job.gpuMsBase    = m_tile->GetGpuMsTotal();
     m_player.playing   = false;
     m_player.recording = false;
     m_mode.renderMode = RenderMode::Full;
-    SeedCalibration(m_tile, TracedBody(), CurrentTraceSsaa());
+    SeedCalibration(*m_tile, TracedBody(), CurrentTraceSsaa());
 }
 
 void Application::RequestExit(int exitCode)
@@ -922,7 +892,7 @@ void Application::StartSequenceJob(const std::string& dir, const std::string& na
     BeginJob(RenderJob::Kind::Sequence, dir, exitWhenDone);
     m_jobs.job.name         = name.empty() ? std::string("frame") : name;
     m_jobs.job.frameCount   = m_timeline.FrameCount();
-    m_jobs.job.skipExisting = m_timelineUi.seqSkipExisting;
+    m_jobs.job.skipExisting = m_gui->timelineUi.seqSkipExisting;
     m_jobs.status = "Rendering sequence into " + dir;
     LOG_INFO("Render job: sequence of {} frames ({:.3f} s at {} fps) -> {}/{}_NNNNN.exr", m_jobs.job.frameCount,
              m_timeline.Duration(), m_timeline.fps, dir, m_jobs.job.name);
@@ -937,13 +907,13 @@ std::string Application::SequenceFramePath(int frame) const
 
 std::string Application::JobMetadata(double timelineTime) const
 {
-    nlohmann::json j = CaptureMetadata(m_scene.camera, TracedBody(), m_tile, m_timeline, CurrentTelemetry(), m_player.sampleTime);
+    nlohmann::json j = CaptureMetadata(m_scene.camera, TracedBody(), *m_tile, m_timeline, CurrentTelemetry(), m_player.sampleTime);
     j["job"] = {
         {"kind",         m_jobs.job.kind == RenderJob::Kind::Sequence ? "sequence" : "still"},
         {"quality",      EffectiveQuality(m_mode, JobActive()) == FullQuality::Draft ? "draft" : "final"},
         {"tracedSsaa",   CurrentTraceSsaa()},
-        {"traceSeconds", m_tile.GetTraceSeconds()},
-        {"gpu",          m_tile.GetGpuName()},
+        {"traceSeconds", m_tile->GetTraceSeconds()},
+        {"gpu",          m_tile->GetGpuName()},
     };
     if (m_jobs.job.kind == RenderJob::Kind::Sequence)
     {
@@ -957,11 +927,11 @@ std::string Application::JobMetadata(double timelineTime) const
 
 void Application::FinishJob(bool ok, const std::string& message)
 {
-    SaveCalibration(m_tile, TracedBody());
+    SaveCalibration(*m_tile, TracedBody());
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_jobs.job.start).count();
     m_jobs.status = message + (ok ? "" : " (FAILED)");
     LOG_INFO("Render job: measured trace GPU time {:.0f} ms over {:.1f} s wall (GPU share target {:.0f} %)",
-             m_tile.GetGpuMsTotal() - m_jobs.job.gpuMsBase, secs, m_jobs.dutyCycle * 100.0);
+             m_tile->GetGpuMsTotal() - m_jobs.job.gpuMsBase, secs, m_jobs.dutyCycle * 100.0);
     if (ok) LOG_INFO("Render job done in {:.1f} s: {}", secs, message);
     else    LOG_ERROR("Render job failed after {:.1f} s: {}", secs, message);
 
@@ -1004,7 +974,7 @@ void Application::JobPreFrame()
         return;
     }
     ApplyTimelineSample(static_cast<double>(m_jobs.job.frame) / std::max(1e-6, m_timeline.fps));
-    m_tile.Restart();
+    m_tile->Restart();
     m_jobs.job.armed     = true;
     m_jobs.job.rateClock = {};
 }
@@ -1017,7 +987,7 @@ void Application::JobPostFrame()
     // Wall-clock trace rate (pixels/s including the duty-cycle idle) for the ETA.
     {
         const auto     now = std::chrono::steady_clock::now();
-        const uint64_t px  = m_tile.GetTracedPixels();
+        const uint64_t px  = m_tile->GetTracedPixels();
         if (m_jobs.job.rateClock == std::chrono::steady_clock::time_point{} || px < m_jobs.job.ratePixels)
         {
             m_jobs.job.rateClock  = now;
@@ -1036,7 +1006,7 @@ void Application::JobPostFrame()
         }
     }
 
-    if (m_mode.lastEffectiveMode != RenderMode::Full || !m_tile.IsComplete())
+    if (m_mode.lastEffectiveMode != RenderMode::Full || !m_tile->IsComplete())
         return;
 
     if (m_jobs.job.kind == RenderJob::Kind::Still)
@@ -1047,7 +1017,7 @@ void Application::JobPostFrame()
             std::filesystem::create_directories(parent, ec);
         const bool ok = WriteCaptureExr(m_jobs.job.path, JobMetadata(0.0));
         char msg[512];
-        std::snprintf(msg, sizeof(msg), "Wrote %s (traced in %.1f s)", m_jobs.job.path.c_str(), m_tile.GetTraceSeconds());
+        std::snprintf(msg, sizeof(msg), "Wrote %s (traced in %.1f s)", m_jobs.job.path.c_str(), m_tile->GetTraceSeconds());
         FinishJob(ok, ok ? std::string(msg) : "Could not write " + m_jobs.job.path);
         return;
     }
@@ -1060,10 +1030,10 @@ void Application::JobPostFrame()
         FinishJob(false, "Could not write " + path);
         return;
     }
-    m_jobs.job.frameSecondsSum += m_tile.GetTraceSeconds();
+    m_jobs.job.frameSecondsSum += m_tile->GetTraceSeconds();
     ++m_jobs.job.framesWritten;
     LOG_INFO("Sequence frame {}/{} -> {} ({:.1f} s; readback {:.0f} ms, save {:.0f} ms)", m_jobs.job.frame + 1,
-             m_jobs.job.frameCount, path, m_tile.GetTraceSeconds(), m_jobs.lastReadbackMs, m_jobs.lastSaveMs);
+             m_jobs.job.frameCount, path, m_tile->GetTraceSeconds(), m_jobs.lastReadbackMs, m_jobs.lastSaveMs);
     ++m_jobs.job.frame;
     m_jobs.job.armed = false;
 }
@@ -1099,7 +1069,7 @@ void Application::StartHeadlessJob()
     }
     else
     {
-        m_timelineUi.seqSkipExisting = true;
+        m_gui->timelineUi.seqSkipExisting = true;
         StartSequenceJob(r.out.empty() ? std::string("frames") : r.out, r.name, true);
     }
     m_jobs.job.headless = JobActive();
@@ -1176,23 +1146,23 @@ void Application::Shutdown()
     if (s_scrollApp == this) s_scrollApp = nullptr;
     SaveSession();
     SaveSettings();
-    if (m_live.livePostReady)
+    if (m_live->livePostReady)
     {
-        vkDeviceWaitIdle(m_renderer.GetDevice());
-        m_live.livePost.Shutdown();
-        m_live.fullPost.Shutdown();
-        m_live.postPresent.Destroy(m_renderer.GetDevice(), m_renderer.GetAllocator());
-        m_live.shownPost = nullptr;
-        m_live.livePostReady = false;
+        vkDeviceWaitIdle(m_renderer->GetDevice());
+        m_live->livePost.Shutdown();
+        m_live->fullPost.Shutdown();
+        m_live->postPresent.Destroy(m_renderer->GetDevice(), m_renderer->GetAllocator());
+        m_live->shownPost = nullptr;
+        m_live->livePostReady = false;
     }
     m_imgui->Shutdown();
-    m_tile.Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
-    m_live.sparse.Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
-    ReleaseFarProbe(m_farProbe, m_renderer);
-    m_nearStars.Shutdown();
-    m_blackHole->Shutdown(m_renderer.GetAllocator());
-    m_sky->Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
-    m_renderer.Shutdown();
+    m_tile->Shutdown(m_renderer->GetDevice(), m_renderer->GetAllocator());
+    m_live->sparse.Shutdown(m_renderer->GetDevice(), m_renderer->GetAllocator());
+    ReleaseFarProbe(*m_farProbe, *m_renderer);
+    m_nearStars->Shutdown();
+    m_blackHole->Shutdown(m_renderer->GetAllocator());
+    m_sky->Shutdown(m_renderer->GetDevice(), m_renderer->GetAllocator());
+    m_renderer->Shutdown();
     LOG_INFO("Application shutdown");
 }
 

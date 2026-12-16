@@ -2,6 +2,8 @@
 // runs here, in push order, at one fixed point right after the GUI.
 
 #include "Application.h"
+#include "State/Ship.h"
+#include "App/AppParts.h"
 #include "AppUtil.h"
 #include "Presets.h"
 #include "App/Ui/UiHelpers.h"
@@ -43,12 +45,12 @@ void Application::ExecUiCommands()
         Timeline probe;
         std::string err;
         if (!probe.Load(c.path, TracedBody(), err))
-            m_startup.status = "Could not load timeline " + c.path + ": " + err;
+            m_gui->startup.status = "Could not load timeline " + c.path + ": " + err;
         else if (EnterRender())
         {
             // EnterRender may load a scenario, which carries its own timeline path: the one
             // typed in the menu wins, and a failed reload stops the job.
-            CopyTo(m_timelineUi.path, c.path);
+            CopyTo(m_gui->timelineUi.path, c.path);
             if (m_timeline.Load(c.path, TracedBody(), err))
                 StartSequenceJob(c.dir, c.name, false);
             else
@@ -61,12 +63,12 @@ void Application::ExecUiCommands()
         if (ok) AddRecent(c.path);
         std::string text = ok ? "Saved " + c.path : "Save failed: " + err;
         if (c.report == cmd::Report::Toast) ShowToast(std::move(text), 3.5);
-        else                                m_startup.status = std::move(text);
+        else                                m_gui->startup.status = std::move(text);
     };
     auto loadScenario = [this](const cmd::LoadScenario& c) {
         std::string err;
-        if (LoadScenario(c.path, err)) { m_startup.status = "Loaded " + c.path; AddRecent(c.path); }
-        else                           m_startup.status = "Load failed: " + err;
+        if (LoadScenario(c.path, err)) { m_gui->startup.status = "Loaded " + c.path; AddRecent(c.path); }
+        else                           m_gui->startup.status = "Load failed: " + err;
     };
     auto setKey = [this](const cmd::SetKey& c) {
         if (c.index >= m_timeline.keys.size())
@@ -77,7 +79,7 @@ void Application::ExecUiCommands()
         k.name = std::move(name);           // "Set" replaces the view, not the event name
     };
 
-    Exec(m_uiCmds, Overloaded{
+    Exec(m_gui->cmds, Overloaded{
         [&](const cmd::StartStillJob& c)     { StartStillJob(c.path, c.exitWhenDone); },
         [&](const cmd::StartSequenceJob& c)  { StartSequenceJob(c.dir, c.name, c.exitWhenDone); },
         [&](const cmd::FinishJob& c)         { FinishJob(c.ok, c.message); },
@@ -87,33 +89,33 @@ void Application::ExecUiCommands()
         [&](const cmd::StartStudioRender&)   { StartStudioRender(); },
         [&](const cmd::StopStudioRender&)    { StopStudioRender(); },
         [&](const cmd::SaveStudioExr& c)     {
-            m_shellUi.studioStatus = WriteCaptureExr(c.path, BuildScreenshotMetadata()) ? "Saved " + c.path
+            m_gui->shellUi.studioStatus = WriteCaptureExr(c.path, BuildScreenshotMetadata()) ? "Saved " + c.path
                                                                                         : "Could not write " + c.path;
         },
-        [&](const cmd::SetAnalyticShadow& c) { m_tile.SetAnalyticMode(c.on); },
-        [&](const cmd::SetTileDebugView& c)  { m_tile.SetDebugView(static_cast<TileRenderer::DebugView>(c.view)); },
-        [&](const cmd::SetTileExposure& c)   { m_tile.SetExposureEV(c.ev); },
-        [&](const cmd::SetTileBloom& c)      { m_tile.SetBloomIntensity(c.intensity); },
-        [&](const cmd::PostEdited&)          { m_live.livePostValid = false; },
+        [&](const cmd::SetAnalyticShadow& c) { m_tile->SetAnalyticMode(c.on); },
+        [&](const cmd::SetTileDebugView& c)  { m_tile->SetDebugView(static_cast<TileRenderer::DebugView>(c.view)); },
+        [&](const cmd::SetTileExposure& c)   { m_tile->SetExposureEV(c.ev); },
+        [&](const cmd::SetTileBloom& c)      { m_tile->SetBloomIntensity(c.intensity); },
+        [&](const cmd::PostEdited&)          { m_live->livePostValid = false; },
         [&](const cmd::QuickScreenshot&)     { m_quickShotPending = true; },
         [&](const cmd::SetPreviewQuality& c) {
-            m_live.sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(c.preset));
-            if (c.invalidate) m_live.sparse.Invalidate();
+            m_live->sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(c.preset));
+            if (c.invalidate) m_live->sparse.Invalidate();
         },
         [&](const cmd::EnterRender& c)       { enterRender(c); },
         [&](const cmd::SaveScenario& c)      { saveScenario(c); },
         [&](const cmd::LoadScenario& c)      { loadScenario(c); },
         [&](const cmd::ApplyPreset& c)       {
             ApplyPreset(c.index);
-            m_startup.status = std::string("Preset: ") + PresetName(c.index);
+            m_gui->startup.status = std::string("Preset: ") + PresetName(c.index);
         },
         [&](const cmd::SetUiState& c)        { SetUiState(c.state); },
         [&](const cmd::ApplyShell& c)        { ApplyShell(c.next); },
         [&](const cmd::ExitToMenu&)          {
             SaveSession();
             std::error_code ec;
-            m_startup.hasLastSession = std::filesystem::exists(kLastSession, ec);
-            m_startup.status.clear();
+            m_gui->startup.hasLastSession = std::filesystem::exists(kLastSession, ec);
+            m_gui->startup.status.clear();
             SetUiState(UiState::Startup);
         },
         [&](const cmd::Quit&)                { glfwSetWindowShouldClose(m_window.GetHandle(), GLFW_TRUE); },
@@ -124,9 +126,9 @@ void Application::ExecUiCommands()
         },
         [&](const cmd::ShowToast& c)         { ShowToast(c.text, c.seconds); },
         [&](const cmd::SetFlightMode& c)     { SetFlightMode(c.on); },
-        [&](const cmd::StopShip&)            { StopShip(); },
-        [&](const cmd::LevelShip&)           { LevelShip(); },
-        [&](const cmd::FlyToStar& c)         { FlyToStar(c.star); },
+        [&](const cmd::StopShip&)            { m_flight.Stop(); },
+        [&](const cmd::LevelShip&)           { m_flight.Level(m_scene.camera, TracedBody()); },
+        [&](const cmd::FlyToStar& c)         { ShowToast(FlyToStar(m_flight, m_scene, TracedBody(), c.star), 3.0); },
         [&](const cmd::RecenterVR&)          { RecenterVR(); },
         [&](const cmd::TogglePlay&)          { TogglePlay(m_player, m_timeline.Duration()); },
         [&](const cmd::StopPlayback&)        { StopPlayback(); },
@@ -142,7 +144,7 @@ void Application::ExecUiCommands()
         [&](const cmd::ReloadSkyMergedCube& c) { ReloadSkyMergedCube(c.path); },
         [&](const cmd::ReloadSkyCubeFaces& c)  { ReloadSkyCubeFaces(c.faces); },
     });
-    if (const std::size_t dropped = m_uiCmds.TakeDropped())
+    if (const std::size_t dropped = m_gui->cmds.TakeDropped())
         LOG_WARN("GUI: {} commands dropped this frame (queue of {})", dropped, UiCommands::kCapacity);
 }
 

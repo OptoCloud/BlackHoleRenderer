@@ -12,6 +12,7 @@
 namespace bhr {
 
 struct UiView;
+struct Gui;
 struct HudState;
 struct FilesUiState;
 struct WindowPacing;
@@ -139,20 +140,13 @@ void DrawSkyPanel(SkyUIState& sky, UiCommands& cmds);
 void DrawVrPanel(const UiView& v, VrSettings& vr, VrGovernor& gov, PostState& post, UiCommands& cmds);
 
 // ---- The GUI's top level (App/Ui/Inspector.cpp) ----
-// Every state struct the panels edit or read, built by the application once per frame.
+// The GUI's own state and every application state struct the panels edit or read, built by
+// the application once per frame.
 struct GuiRefs
 {
+    Gui&                gui;      // the GUI's own state (App/Ui/Gui.h)
     shell::State&       shell;
-    StartupUI&          startup;
-    ShellUiState&       shellUi;
-    SidePanelState&     panel;
-    HudState&           hud;
-    TimelineUiState&    timelineUi;
-    FilesUiState&       files;
-    SkyUIState&         sky;
-    KeyBindings&        binds;
     DesktopInput&       input;
-    const GuiTexture&   menuBg;
     WindowPacing&       pacing;
     JobRunner&          jobs;
     ModeState&          mode;
