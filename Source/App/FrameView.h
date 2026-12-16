@@ -1,0 +1,49 @@
+#pragma once
+
+// App/FrameView.h - what one frame knows once its camera is posed: the clock that drives it
+// and the view every later step (trace preparation, recording, presentation, the GUI) reads.
+// Built once per frame by Application::BuildView (App/Frame.cpp); the steps take it by const
+// reference instead of re-reading the scene.
+
+#include "App/FarTier.h"
+#include "App/RenderJob.h"
+#include "Scene/CameraData.h"
+#include "Utils/Math.h"
+
+#include <cstdint>
+
+namespace bhr {
+
+struct FrameClock
+{
+    double   now = 0.0;        // seconds since start (the timer's elapsed time)
+    double   dt = 0.0;         // seconds since the previous frame
+    uint64_t frameNo = 0;      // frames run so far (the post seed, the capture frame)
+};
+
+// BHR_SHOT: capture the shown view at this frame and exit (-1: off); preview = the
+// progressive preview instead of the converged final render.
+struct ShotRequest
+{
+    long frame = -1;
+    bool preview = false;
+};
+
+struct FrameView
+{
+    CameraData   cam{};                  // the camera of this frame at the render size
+    uint32_t     width = 0, height = 0;  // render extent
+    double       aspect = 1.0;
+    double       fovY = 0.0;             // vertical field of view, radians
+    DVec3        relPos{};               // hole centre minus camera position
+    bool         cameraMoved = false;    // the view-projection changed since the last frame
+    bool         paramsChanged = false;  // the traced body changed (set by PrepareTrace)
+    bool         jobActive = false;
+    bool         paused = false;
+    bool         vrActive = false;
+    bool         headless = false;       // a scripted job: the GUI shows only the job overlay
+    RenderMode   effective = RenderMode::Progressive;   // the mode this frame renders in
+    FarTierState farTier{};               // copy of the far tier after this frame's update
+};
+
+} // namespace bhr

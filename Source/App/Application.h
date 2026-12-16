@@ -14,6 +14,7 @@
 #include "PostProcessCore/PostEffects.h"
 #include "Timeline.h"
 #include "FarTier.h"
+#include "FrameView.h"
 #include "UniverseNav.h"
 #include "NearStarStream.h"
 #include "FlightModel.h"
@@ -322,6 +323,20 @@ private:
     void ThrottleGpu();
     void RenderJobFrameMinimized();
     bool PrepareTrace(RenderMode effective);    // shared by the presented and the minimised frame
+
+    // The desktop frame's steps, in the order Frame runs them (App/Frame.cpp).
+    bool      Frame(bool poll, const ShotRequest& shot, FrameClock& clock);
+    void      BeginFrameStep(bool poll, const ShotRequest& shot, FrameClock& clock);
+    bool      MinimizedFrame();
+    void      ApplyRenderLock();
+    FrameView BuildView(const FrameClock& clock, bool headless);
+    void      ApplyModeChange(const FrameView& view);
+    bool      RecordView(const FrameView& view, const FrameClock& clock);
+    bool      RecordSkyOnly(const FrameView& view);
+    bool      RecordPreview(const FrameView& view, const FrameClock& clock);
+    bool      RecordFull(const FrameView& view, const FrameClock& clock, bool fullLive);
+    void      DrawUiStep(bool jobOverlayOnly);
+    void      EndFrameStep(const FrameView& view, const FrameClock& clock);
     std::string SequenceFramePath(int frame) const;
     std::string JobMetadata(double timelineTime) const;
     int  CurrentTraceSsaa() const;
