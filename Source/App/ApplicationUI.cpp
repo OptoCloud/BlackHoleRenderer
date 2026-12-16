@@ -27,7 +27,7 @@ void Application::SetUiState(UiState s)
     SaveSettings();
     m_firstMouse = true;     // no camera jump from the cursor mode change
     if (s == UiState::Fly)
-        m_hintUntil = glfwGetTime() + 5.0;
+        m_hud.hintUntil = glfwGetTime() + 5.0;
     if (s == UiState::Startup)
         m_menuPage = MenuPage::Home;
 }
@@ -55,8 +55,8 @@ void Application::DrawKeybindsEditor()
 
 void Application::ShowToast(std::string text, double seconds)
 {
-    m_toast = std::move(text);
-    m_toastUntil = glfwGetTime() + seconds;
+    m_hud.toast = std::move(text);
+    m_hud.toastUntil = glfwGetTime() + seconds;
 }
 
 } // namespace bhr

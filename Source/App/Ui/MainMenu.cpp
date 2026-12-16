@@ -228,7 +228,7 @@ void Application::DrawMainMenu()
                 BudgetSlider("Live chunk budget", m_liveBudgetMs, kLiveBudgetMs);
 
                 ImGui::SeparatorText("Overlays");
-                ImGui::Checkbox("Frame counter and graphs (F3)", &m_showStats);
+                ImGui::Checkbox("Frame counter and graphs (F3)", &m_hud.showStats);
                 break;
             }
             case MenuPage::RenderJob:

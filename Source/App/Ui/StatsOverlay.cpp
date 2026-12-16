@@ -20,9 +20,9 @@ void Application::DrawStatsOverlay()
     ImGui::Begin("##stats", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove
                                      | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing
                                      | ImGuiWindowFlags_NoNav);
-    const float ms = m_histFrameMs.Last();
+    const float ms = m_hud.frameMs.Last();
     ui::Caption("Frame");
-    ui::Readout("%6.1f fps   %6.2f ms   peak %6.1f ms", ms > 0.0f ? 1000.0f / ms : 0.0f, ms, m_histFrameMs.Max());
+    ui::Readout("%6.1f fps   %6.2f ms   peak %6.1f ms", ms > 0.0f ? 1000.0f / ms : 0.0f, ms, m_hud.frameMs.Max());
 
     const ImVec2 plotSize(300.0f * sc, 70.0f * sc);
     const ImPlotFlags pf = ImPlotFlags_NoTitle | ImPlotFlags_NoLegend | ImPlotFlags_NoMouseText | ImPlotFlags_NoInputs
@@ -34,33 +34,33 @@ void Application::DrawStatsOverlay()
     if (ImPlot::BeginPlot("##frame", plotSize, pf))
     {
         ImPlot::SetupAxes(nullptr, nullptr, ax, ax);
-        ImPlot::SetupAxisLimits(ImAxis_X1, 0, m_histFrameMs.Size() - 1, ImPlotCond_Always);
-        ImPlot::SetupAxisLimits(ImAxis_Y1, 0, std::max(33.4f, m_histFrameMs.Max() * 1.15f), ImPlotCond_Always);
+        ImPlot::SetupAxisLimits(ImAxis_X1, 0, m_hud.frameMs.Size() - 1, ImPlotCond_Always);
+        ImPlot::SetupAxisLimits(ImAxis_Y1, 0, std::max(33.4f, m_hud.frameMs.Max() * 1.15f), ImPlotCond_Always);
         ImPlotSpec fill;
         fill.FillColor = ui::Accent();
         fill.FillAlpha = 0.22f;
-        ImPlot::PlotShaded("frame", m_histFrameMs.Data(), m_histFrameMs.Size(), 0.0, 1.0, 0.0, fill);
+        ImPlot::PlotShaded("frame", m_hud.frameMs.Data(), m_hud.frameMs.Size(), 0.0, 1.0, 0.0, fill);
         ImPlotSpec line;
         line.LineColor = ui::Accent();
         line.LineWeight = 1.5f * sc;
-        ImPlot::PlotLine("frame", m_histFrameMs.Data(), m_histFrameMs.Size(), 1.0, 0.0, line);
+        ImPlot::PlotLine("frame", m_hud.frameMs.Data(), m_hud.frameMs.Size(), 1.0, 0.0, line);
         ImPlot::EndPlot();
     }
     ui::Caption("GPU trace per frame");
-    ui::Readout("%6.1f ms   %u units", m_histTraceMs.Last(), m_tile.GetUnitsLastFrame());
+    ui::Readout("%6.1f ms   %u units", m_hud.traceMs.Last(), m_tile.GetUnitsLastFrame());
     if (ImPlot::BeginPlot("##trace", plotSize, pf))
     {
         ImPlot::SetupAxes(nullptr, nullptr, ax, ax);
-        ImPlot::SetupAxisLimits(ImAxis_X1, 0, m_histTraceMs.Size() - 1, ImPlotCond_Always);
-        ImPlot::SetupAxisLimits(ImAxis_Y1, 0, std::max(16.0f, m_histTraceMs.Max() * 1.15f), ImPlotCond_Always);
+        ImPlot::SetupAxisLimits(ImAxis_X1, 0, m_hud.traceMs.Size() - 1, ImPlotCond_Always);
+        ImPlot::SetupAxisLimits(ImAxis_Y1, 0, std::max(16.0f, m_hud.traceMs.Max() * 1.15f), ImPlotCond_Always);
         ImPlotSpec fill;
         fill.FillColor = ui::Warn();
         fill.FillAlpha = 0.22f;
-        ImPlot::PlotShaded("trace", m_histTraceMs.Data(), m_histTraceMs.Size(), 0.0, 1.0, 0.0, fill);
+        ImPlot::PlotShaded("trace", m_hud.traceMs.Data(), m_hud.traceMs.Size(), 0.0, 1.0, 0.0, fill);
         ImPlotSpec line;
         line.LineColor = ui::Warn();
         line.LineWeight = 1.5f * sc;
-        ImPlot::PlotLine("trace", m_histTraceMs.Data(), m_histTraceMs.Size(), 1.0, 0.0, line);
+        ImPlot::PlotLine("trace", m_hud.traceMs.Data(), m_hud.traceMs.Size(), 1.0, 0.0, line);
         ImPlot::EndPlot();
     }
     ImPlot::PopStyleColor();

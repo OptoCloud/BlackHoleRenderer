@@ -21,9 +21,9 @@ bool Application::BeginSidePanel()
 {
     const bool open = m_uiState == UiState::Menu;
     const float dt = std::min(m_timer.DeltaTime(), 0.05f);
-    m_panelAnim = std::clamp(m_panelAnim + (open ? dt : -dt) * 7.0f, 0.0f, 1.0f);
-    m_panelWidthPx = 0.0f;
-    if (m_panelAnim <= 0.0f)
+    m_panel.anim = std::clamp(m_panel.anim + (open ? dt : -dt) * 7.0f, 0.0f, 1.0f);
+    m_panel.widthPx = 0.0f;
+    if (m_panel.anim <= 0.0f)
         return false;
 
     ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -31,8 +31,8 @@ bool Application::BeginSidePanel()
     // The pause menu slides in from the left, the adjustments from the right.
     const bool left = shell::SideBarOnLeft(ShellState());
     const float w = ui::SideBarWidth(left, vp->Size.x, sc);
-    const float e = 1.0f - (1.0f - m_panelAnim) * (1.0f - m_panelAnim);   // ease-out
-    m_panelWidthPx = left ? 0.0f : w * e;       // only the right panel takes room from the view's widgets
+    const float e = 1.0f - (1.0f - m_panel.anim) * (1.0f - m_panel.anim);   // ease-out
+    m_panel.widthPx = left ? 0.0f : w * e;       // only the right panel takes room from the view's widgets
     ui::BeginDocked("##sidepanel", ImVec2(left ? vp->Pos.x - w + w * e : vp->Pos.x + vp->Size.x - w * e, vp->Pos.y),
                     ImVec2(w, vp->Size.y - StatusBarHeight()));
 
@@ -51,23 +51,23 @@ bool Application::BeginSidePanel()
         SetUiState(UiState::Fly);
 
     // Search: narrows the groups below to the ones whose name or contents match.
-    ImGui::SetNextItemWidth(m_panelFilter[0] ? -34.0f * sc : -FLT_MIN);
-    ImGui::InputTextWithHint("##search", "Search settings (spin, bloom, timeline ...)", m_panelFilter, sizeof(m_panelFilter));
-    if (m_panelFilter[0])
+    ImGui::SetNextItemWidth(m_panel.filter[0] ? -34.0f * sc : -FLT_MIN);
+    ImGui::InputTextWithHint("##search", "Search settings (spin, bloom, timeline ...)", m_panel.filter, sizeof(m_panel.filter));
+    if (m_panel.filter[0])
     {
         ImGui::SameLine();
         if (ImGui::Button("x", ImVec2(-FLT_MIN, 0)))
-            m_panelFilter[0] = 0;
+            m_panel.filter[0] = 0;
     }
     // Pages: one group at a time, so nothing important sits below a long scroll.
     // A search text overrides the pages and lists every matching group.
-    if (!m_panelFilter[0])
+    if (!m_panel.filter[0])
     {
         const char* pages[] = {"Renderer", "Flight", "Camera", "Black Hole", "Disk", "Objects", "Sky", "Post FX", "Timeline", "Stats", "VR"};
         bool found = false;
         for (const char* p : pages)
-            if (m_panelPage == p && (std::strcmp(p, "VR") != 0 || m_vr.IsActive())) found = true;
-        if (!found) m_panelPage = "Renderer";
+            if (m_panel.page == p && (std::strcmp(p, "VR") != 0 || m_vr.IsActive())) found = true;
+        if (!found) m_panel.page = "Renderer";
         const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
         const ImGuiStyle& st = ImGui::GetStyle();
         bool first = true;
@@ -81,9 +81,9 @@ bool Application::BeginSidePanel()
                 if (next < right) ImGui::SameLine();
             }
             first = false;
-            const bool sel = m_panelPage == p;
+            const bool sel = m_panel.page == p;
             if (sel) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-            if (ImGui::Button(p)) m_panelPage = p;
+            if (ImGui::Button(p)) m_panel.page = p;
             if (sel) ImGui::PopStyleColor();
         }
     }
@@ -103,7 +103,7 @@ void Application::EndSidePanel()
 // name or keyword list matches are shown, and they are opened.
 bool Application::PageIs(const char* name) const
 {
-    return m_panelFilter[0] != 0 || m_panelPage == name;
+    return m_panel.filter[0] != 0 || m_panel.page == name;
 }
 
 bool Application::BeginPanelGroup(const char* name, const char* pages)
@@ -121,9 +121,9 @@ bool Application::BeginPanelGroup(const char* name, const char* pages)
         {"Stats",      "fps frame gpu passes timing"},
     };
     auto lower = [](std::string s) { for (char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch))); return s; };
-    if (m_panelFilter[0])
+    if (m_panel.filter[0])
     {
-        const std::string f = lower(m_panelFilter);
+        const std::string f = lower(m_panel.filter);
         std::string hay = lower(name);
         for (const Keys& k : keys)
             if (std::strcmp(k.name, name) == 0) hay += std::string(" ") + k.words;
@@ -142,11 +142,11 @@ bool Application::BeginPanelGroup(const char* name, const char* pages)
     else
     {
         // No search: only the chosen page, without a header.
-        bool mine = m_panelPage == name;
+        bool mine = m_panel.page == name;
         if (!mine && pages)
         {
             const std::string list = std::string("|") + pages + "|";
-            mine = list.find("|" + m_panelPage + "|") != std::string::npos;
+            mine = list.find("|" + m_panel.page + "|") != std::string::npos;
         }
         if (!mine)
             return false;

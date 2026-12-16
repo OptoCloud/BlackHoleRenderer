@@ -246,12 +246,12 @@ void Application::Init()
     if (!Scripted() && !m_vr.IsActive())
     {
         SetFlightMode(true);
-        m_toast.clear();          // no "flight mode on" over the start-up screen
+        m_hud.toast.clear();          // no "flight mode on" over the start-up screen
     }
     // Look-dev / test hook: BHR_UI=startup|fly|menu forces the GUI state at launch.
     if (const char* ui = EnvString("BHR_UI"))
     {
-        if (std::strcmp(ui, "menu") == 0)         { m_uiState = UiState::Menu; m_panelAnim = 1.0f; }
+        if (std::strcmp(ui, "menu") == 0)         { m_uiState = UiState::Menu; m_panel.anim = 1.0f; }
         else if (std::strcmp(ui, "fly") == 0)     m_uiState = UiState::Fly;
         else if (std::strcmp(ui, "startup") == 0) m_uiState = UiState::Startup;
     }
@@ -1424,11 +1424,11 @@ void Application::ProcessInput()
         EnterRenderStudio();
     if (m_uiState != UiState::Startup && !guiKeys)
     {
-        if (tapped(Key(Action::Graphs))) m_showStats = !m_showStats;
+        if (tapped(Key(Action::Graphs))) m_hud.showStats = !m_hud.showStats;
         if (tapped(Key(Action::QuickRender)) && m_uiState != UiState::Render) StartQuickRender();
         if (tapped(Key(Action::Screenshot)) && !JobActive() && !m_vr.IsActive())
             m_quickShotPending = true;
-        if (tapped(Key(Action::Cockpit))) m_showFlight = !m_showFlight;
+        if (tapped(Key(Action::Cockpit))) m_hud.showCockpit = !m_hud.showCockpit;
         if (tapped(Key(Action::Flight)) && m_uiState == UiState::Fly && !RenderLocked())
             SetFlightMode(!m_flight.on);
         if (tapped(Key(Action::Level)) && m_uiState == UiState::Fly && !RenderLocked()
@@ -1620,7 +1620,7 @@ void Application::SetFlightMode(bool on)
     if (on && m_camera.GetMode() != CameraMode::FreeFly)
         m_camera.SwitchToFreeFly();
     if (on)
-        m_showHud = m_showFlight = true;   // the flight instruments come with flight mode
+        m_hud.showCorner = m_hud.showCockpit = true;   // the flight instruments come with flight mode
     ShowToast(on ? "Flight mode on: keys and mouse are thrusters" : "Flight mode off", 3.0);
 }
 
@@ -2154,19 +2154,19 @@ void Application::DrawUI()
                 }
                 ImGui::EndDisabled();
                 ImGui::EndDisabled();
-                ImGui::Checkbox("Corner HUD", &m_showHud);
+                ImGui::Checkbox("Corner HUD", &m_hud.showCorner);
                 ImGui::SetItemTooltip("Speed, position and ship time in the corners. Switched on with flight mode.");
-                ImGui::Checkbox(m_binds.Label("Cockpit overlay", Action::Cockpit).c_str(), &m_showFlight);
+                ImGui::Checkbox(m_binds.Label("Cockpit overlay", Action::Cockpit).c_str(), &m_hud.showCockpit);
                 ImGui::SetItemTooltip("Pitch ladder, heading and the other cockpit instruments. Switched on with flight mode.");
                 const char* frames[] = {"Disk plane", "The hole (like a planet)"};
                 ImGui::Combo(m_binds.Label("HUD reference", Action::HudFrame).c_str(), &m_flight.hudFrame, frames, 2);
                 ImGui::SetItemTooltip("What the pitch ladder, heading and Level (V) refer to. 'The hole': down is toward the\n"
                                       "hole, the zero line is the local horizon, heading is from north (the spin axis).");
-                ImGui::Combo("Distance units", &m_distUnit, units::DistNames(), static_cast<int>(units::Dist::Count));
+                ImGui::Combo("Distance units", &m_hud.distUnit, units::DistNames(), static_cast<int>(units::Dist::Count));
                 ImGui::SetItemTooltip("HUD and status bar distances. M = GM/c^2 of the hole (the scene's own unit);\n"
                                       "physical units follow from the hole's mass (Companion star page). Auto keeps M\n"
                                       "within 1000 M of the hole, then km, AU, light-years, parsecs.");
-                ImGui::Combo("Speed units", &m_speedUnit, units::SpeedNames(), static_cast<int>(units::Speed::Count));
+                ImGui::Combo("Speed units", &m_hud.speedUnit, units::SpeedNames(), static_cast<int>(units::Speed::Count));
                 ImGui::SetItemTooltip("HUD speeds. Auto: c from 1 %% of light speed, else km/s, else m/s.");
             }
             EndPanelGroup();

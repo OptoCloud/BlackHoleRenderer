@@ -123,7 +123,7 @@ void Application::DrawTimelineDock()
     const float sc = ui::Scale();
     const float barH = StatusBarHeight();
     const float dockH = std::round(78.0f * sc);
-    const float w = vp->Size.x - m_panelWidthPx;
+    const float w = vp->Size.x - m_panel.widthPx;
     if (w < 260.0f * sc)
         return;
     ui::BeginDocked("##timelinedock", ImVec2(vp->Pos.x, vp->Pos.y + vp->Size.y - barH - dockH), ImVec2(w, dockH),

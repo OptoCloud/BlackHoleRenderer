@@ -1,7 +1,9 @@
 #pragma once
 
 // App/Ui/UiState.h - state of the app's GUI: the main menu's choices, the render mode's
-// step.
+// step, the HUD and the side panel.
+
+#include "UI/UiKit.h"
 
 #include <string>
 #include <vector>
@@ -27,6 +29,34 @@ struct StartupUI
     char savePath[512] = "scenarios/my_scenario.json";
     char stillOut[512] = "";
     std::string status;
+};
+
+// The HUD (App/Ui/Hud.cpp and the painters next to it).
+struct HudState
+{
+    bool        showCorner  = true;     // corner HUD while flying
+    bool        showCockpit = false;    // cockpit overlay (H)
+    bool        showStats   = false;    // frame counter and graphs (F3)
+    int         distUnit    = 0;        // units::Dist (0 = Auto)
+    int         speedUnit   = 0;        // units::Speed (0 = Auto)
+    double      hintUntil   = 0.0;      // the key hint is bright until this time
+    bool        wasTracing  = false;    // full-render progress bookkeeping
+    double      lastProgress = 0.0;
+    double      traceStart  = 0.0;
+    double      doneAt      = -100.0;
+    std::string toast;                  // short message, shown until toastUntil
+    double      toastUntil  = 0.0;
+    ui::History frameMs{240};           // frame time history, ms
+    ui::History traceMs{240};           // GPU trace time per frame, ms
+};
+
+// The docked side panel (App/Ui/SidePanel.cpp).
+struct SidePanelState
+{
+    float       anim    = 0.0f;         // 0 = hidden, 1 = fully open
+    float       widthPx = 0.0f;         // visible width of the right panel this frame
+    char        filter[64] = "";        // search text
+    std::string page = "Renderer";      // the page shown when nothing is searched
 };
 
 } // namespace bhr

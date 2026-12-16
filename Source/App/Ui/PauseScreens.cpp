@@ -177,7 +177,7 @@ void Application::DrawScenarioPanel(int part)
     }
     else
     {
-    ImGui::Checkbox(m_binds.Label("Graphs", Action::Graphs).c_str(), &m_showStats);
+    ImGui::Checkbox(m_binds.Label("Graphs", Action::Graphs).c_str(), &m_hud.showStats);
     }
     if (!m_startup.status.empty())
     {

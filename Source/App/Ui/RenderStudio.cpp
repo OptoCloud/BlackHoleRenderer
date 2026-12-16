@@ -69,7 +69,7 @@ void Application::DrawRenderStudio()
     ui::BeginDocked("##renderstudio", ImVec2(vp->Pos.x + vp->Size.x - w, vp->Pos.y), ImVec2(w, vp->Size.y));
 
     if (m_studioStep == StudioStep::Rendering && m_renderMode == RenderMode::Full && m_tile.IsComplete()
-        && m_lastEffectiveMode == RenderMode::Full && glfwGetTime() - m_hudTraceStart > 0.2)
+        && m_lastEffectiveMode == RenderMode::Full && glfwGetTime() - m_hud.traceStart > 0.2)
         m_studioStep = StudioStep::Post;
 
     ui::Caption("Render mode");
@@ -147,7 +147,7 @@ void Application::DrawRenderStudio()
         case StudioStep::Rendering:
         {
             const double p = m_tile.GetProgress();
-            const double elapsed = glfwGetTime() - m_hudTraceStart;
+            const double elapsed = glfwGetTime() - m_hud.traceStart;
             const auto ext = m_renderer.GetRenderExtent();
             ui::Readout("%u x %u, %s", ext.width, ext.height, m_fullQuality == FullQuality::Draft ? "draft" : "final");
             char overlay[48];

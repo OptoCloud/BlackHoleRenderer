@@ -292,9 +292,7 @@ private:
     FullQuality m_quickQuality     = FullQuality::Draft;
     double      m_lastChangeTime   = 0.0;     // last camera / scene change
     bool        m_quickShotPending = false;
-    std::string m_toast;                 // short message shown by the HUD
     void ShowToast(std::string text, double seconds = 3.0);
-    double      m_toastUntil = 0.0;
     void DrawJobSizeControl();
     // Valid ranges of the job and pacing settings, shared by every slider that shows them
     // and by LoadSettings.
@@ -349,24 +347,10 @@ private:
     bool       m_relaunch    = false;
     VRRequest  m_relaunchVR  = VRRequest::Off;
     GuiTexture m_menuBg;                 // main-menu background still
-    float      m_panelAnim   = 0.0f;     // 0 = hidden, 1 = fully open
-    double     m_hintUntil   = 0.0;      // HUD key hint is bright until this time
-    bool       m_showHud     = true;     // corner HUD while flying
-    int        m_distUnit    = 0;        // units::Dist (0 = Auto)
-    int        m_speedUnit   = 0;        // units::Speed (0 = Auto)
-    bool       m_hudWasTracing = false;  // full-render progress bookkeeping for the HUD
-    double     m_hudLastProgress = 0.0;
-    double     m_hudTraceStart = 0.0;
-    double     m_hudDoneAt   = -100.0;
-    bool       m_showFlight  = false;    // cockpit overlay (H)
-    float      m_panelWidthPx = 0.0f;    // visible width of the side panel this frame
-    char       m_panelFilter[64] = "";   // inspector search text
-    std::string m_panelPage = "Renderer";  // the settings page shown when nothing is searched
-    bool       m_showStats   = false;    // frame counter and graphs (F3)
     int        m_inputFrame  = -1;       // GUI frame whose key events were last read
-    ui::History m_histFrameMs{240};
-    ui::History m_histTraceMs{240};
-    StartupUI m_startup;
+    StartupUI      m_startup;
+    HudState       m_hud;
+    SidePanelState m_panel;
 
     // ---- Render lock ---------------------------------------------------------
     // Locked = nothing that would restart the full render is accepted: camera

@@ -35,20 +35,20 @@ void Application::HudValues(double& rOverM, double& altOverM, double& latDeg) co
 units::Value Application::HudDist(double inM) const
 {
     return units::ToDist(inM, units::MetresPerM(m_blackHole.Params().bhLog10SolarMass),
-                         static_cast<units::Dist>(std::clamp(m_distUnit, 0, static_cast<int>(units::Dist::Count) - 1)));
+                         static_cast<units::Dist>(std::clamp(m_hud.distUnit, 0, static_cast<int>(units::Dist::Count) - 1)));
 }
 
 units::Value Application::HudSpeed(double inC) const
 {
-    return units::ToSpeed(inC, static_cast<units::Speed>(std::clamp(m_speedUnit, 0, static_cast<int>(units::Speed::Count) - 1)));
+    return units::ToSpeed(inC, static_cast<units::Speed>(std::clamp(m_hud.speedUnit, 0, static_cast<int>(units::Speed::Count) - 1)));
 }
 
 void Application::DrawHud()
 {
     const float dtMs = m_timer.DeltaTime() * 1000.0f;
     const bool tracing = EffectiveMode() == RenderMode::Full && !m_tile.IsComplete();
-    m_histFrameMs.Push(dtMs);
-    m_histTraceMs.Push(tracing ? static_cast<float>(m_tile.GetTraceMsPerFrame()) : 0.0f);
+    m_hud.frameMs.Push(dtMs);
+    m_hud.traceMs.Push(tracing ? static_cast<float>(m_tile.GetTraceMsPerFrame()) : 0.0f);
 
     // Flight instruments belong to the realtime view (progressive preview, sky only).
     // A full render is not flown: while it traces only its progress is shown, and
@@ -59,45 +59,45 @@ void Application::DrawHud()
         const double p = m_tile.GetProgress();
         if (!tracing)
         {
-            if (m_hudWasTracing) m_hudDoneAt = now;       // just finished
+            if (m_hud.wasTracing) m_hud.doneAt = now;       // just finished
         }
-        else if (!m_hudWasTracing || p < m_hudLastProgress)
-            m_hudTraceStart = now;                         // started or restarted
-        m_hudWasTracing = tracing;
-        m_hudLastProgress = p;
+        else if (!m_hud.wasTracing || p < m_hud.lastProgress)
+            m_hud.traceStart = now;                         // started or restarted
+        m_hud.wasTracing = tracing;
+        m_hud.lastProgress = p;
     }
 
-    if (!m_toast.empty() && glfwGetTime() < m_toastUntil)
+    if (!m_hud.toast.empty() && glfwGetTime() < m_hud.toastUntil)
     {
         ImGuiViewport* tvp = ImGui::GetMainViewport();
         const float tsc = ui::Scale(), fs = 13.0f * tsc;
         const ui::Fonts& tf = ui::GetFonts();
-        const float tw = tf.body->CalcTextSizeA(fs, FLT_MAX, 0.0f, m_toast.c_str()).x;
+        const float tw = tf.body->CalcTextSizeA(fs, FLT_MAX, 0.0f, m_hud.toast.c_str()).x;
         const ImVec2 p(tvp->Pos.x + (tvp->Size.x - tw) * 0.5f, tvp->Pos.y + 14.0f * tsc);
         ImDrawList* tdl = ImGui::GetForegroundDrawList();
         tdl->AddRectFilled(ImVec2(p.x - 10.0f * tsc, p.y - 5.0f * tsc), ImVec2(p.x + tw + 10.0f * tsc, p.y + fs + 6.0f * tsc),
                            IM_COL32(0, 0, 0, 170), 4.0f * tsc);
-        tdl->AddText(tf.body, fs, p, ui::DisplayU32(0.92f, 0.94f, 0.97f), m_toast.c_str());
+        tdl->AddText(tf.body, fs, p, ui::DisplayU32(0.92f, 0.94f, 0.97f), m_hud.toast.c_str());
     }
 
     if (m_uiState == UiState::Render)
     {
         if (!realtime) DrawRenderProgressHud();
-        if (m_showStats) DrawStatsOverlay();
+        if (m_hud.showStats) DrawStatsOverlay();
         return;
     }
 
-    const bool menu = m_uiState == UiState::Menu || m_panelAnim > 0.0f;
+    const bool menu = m_uiState == UiState::Menu || m_panel.anim > 0.0f;
     const bool flying = m_uiState == UiState::Fly && !JobActive();
     if (menu || JobActive())
         DrawStatusBar();
-    else if (m_showHud)
+    else if (m_hud.showCorner)
     {
         // Flight instruments belong to flight mode only.
         if (!realtime)          DrawRenderProgressHud();
         else if (FlightActive()) DrawCornerHud();
     }
-    if (flying && realtime && m_showFlight && FlightActive())
+    if (flying && realtime && m_hud.showCockpit && FlightActive())
         DrawCockpit();
     shell::OverlayInputs ov;
     ov.s = ShellState();
@@ -105,12 +105,12 @@ void Application::DrawHud()
     ov.realtime = realtime;
     ov.playing = m_playing;
     ov.timelineEmpty = m_timeline.Empty();
-    ov.panelOpening = m_panelAnim > 0.0f;
+    ov.panelOpening = m_panel.anim > 0.0f;
     if (shell::PlaybackOverlayVisible(ov))
         DrawPlaybackOverlay();
     if (shell::TimelineDockVisible(ov))
         DrawTimelineDock();
-    if (m_showStats)
+    if (m_hud.showStats)
         DrawStatsOverlay();
 }
 
@@ -169,7 +169,7 @@ void Application::DrawStatusBar()
         std::snprintf(buf, sizeof(buf), "r - r+ %s", q);       put(cText, buf);
     }
     std::snprintf(buf, sizeof(buf), "a %.3f", bp.spin / bp.mass); put(cDim, buf);
-    const float dtMs = m_histFrameMs.Last();
+    const float dtMs = m_hud.frameMs.Last();
     const auto ext = m_renderer.GetRenderExtent();
     std::snprintf(buf, sizeof(buf), "%s%u x %u   %5.1f fps  %6.1f ms", m_renderer.HasRenderExtentOverride() ? "offscreen " : "",
                   ext.width, ext.height, dtMs > 0.0f ? 1000.0f / dtMs : 0.0f, dtMs);
@@ -191,7 +191,7 @@ void Application::DrawRenderProgressHud()
     float alpha = 1.0f;
     if (!tracing)
     {
-        const double since = now - m_hudDoneAt;
+        const double since = now - m_hud.doneAt;
         if (since > 4.0) return;
         alpha = static_cast<float>(std::clamp(1.0 - (since - 2.5) / 1.5, 0.0, 1.0));
     }
@@ -208,7 +208,7 @@ void Application::DrawRenderProgressHud()
     if (tracing)
         y = h.Progress(ImVec2(o.x + m, y), 160.0f * sc, p, cMain);
     const auto ext = m_renderer.GetRenderExtent();
-    const double elapsed = now - m_hudTraceStart;
+    const double elapsed = now - m_hud.traceStart;
     if (tracing && p > 0.02 && elapsed > 1.0)
     {
         const double eta = elapsed * (1.0 - p) / p;
