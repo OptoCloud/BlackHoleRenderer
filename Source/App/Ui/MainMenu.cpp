@@ -32,6 +32,170 @@ namespace bhr {
 // Main menu. Nothing is traced while it shows (MainLoop skips the render): the
 // background is a still image rendered ahead of time, the title is drawn over it.
 // ============================================================================
+namespace {
+
+// The main menu's pages (the column on the right of the menu).
+void DrawNewPage(const UiView&, const MainMenuRefs& s, UiCommands&, float sc, bool& startNow)
+{
+    StartupUI& startup = s.startup;
+        ui::Caption("New session");
+        ImGui::Spacing();
+        for (int i = 0; i < PresetCount(); ++i)
+            if (ui::ListRow(PresetName(i), PresetNote(i), startup.kind == 0 && startup.preset == i))
+            {
+                startup.kind = 0;
+                startup.preset = i;
+            }
+        ImGui::Spacing();
+        if (ui::AccentButton("Start", ImVec2(150.0f * sc, 34.0f * sc)))
+        {
+            startup.kind = 0;
+            startNow = true;
+        }
+}
+
+void DrawLoadPage(const UiView&, const MainMenuRefs& s, UiCommands&, float sc, bool& startNow)
+{
+    StartupUI& startup = s.startup;
+        ui::Caption("Load a scenario");
+        ImGui::Spacing();
+        if (startup.hasLastSession
+            && ui::ListRow("Last session", "Camera and settings from when you last quit", startup.kind == 1))
+            startup.kind = 1;
+        for (size_t i = 0; i < startup.recents.size(); ++i)
+        {
+            const std::string& path = startup.recents[i];
+            const std::string title = FileStem(path) + "##recent" + std::to_string(i);
+            if (ui::ListRow(title.c_str(), path.c_str(), startup.kind == 2 && startup.file == path))
+            {
+                startup.kind = 2;
+                startup.file = path;
+                startup.loadPath[0] = 0;
+            }
+        }
+        if (!startup.hasLastSession && startup.recents.empty())
+            ImGui::TextDisabled("No saved scenarios yet. Save one from the pause menu (Esc) inside the renderer.");
+        ImGui::SeparatorText("From a file");
+        ImGui::SetNextItemWidth(-90.0f * sc);
+        if (ImGui::InputTextWithHint("##loadpath", "path to a scenario .json", startup.loadPath, sizeof(startup.loadPath))
+            && startup.loadPath[0])
+        {
+            startup.kind = 2;
+            startup.file = TrimPath(startup.loadPath);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Browse...", ImVec2(-FLT_MIN, 0)))
+        {
+            const std::string path = OpenJsonDialog(false);
+            if (!path.empty())
+            {
+                CopyTo(startup.loadPath, path);
+                startup.kind = 2;
+                startup.file = path;
+            }
+        }
+        ImGui::Spacing();
+        ImGui::BeginDisabled(startup.kind == 0);
+        if (ui::AccentButton("Load and start", ImVec2(170.0f * sc, 34.0f * sc)))
+            startNow = true;
+        ImGui::EndDisabled();
+}
+
+void DrawOptionsPage(const UiView& v, const MainMenuRefs& s, UiCommands& cmds, float, bool&)
+{
+    StartupUI& startup = s.startup;
+        ui::Caption("Options");
+        ImGui::Spacing();
+        std::array<const char*, kDisplays.size()> labels{};
+        for (size_t i = 0; i < kDisplays.size(); ++i) labels[i] = kDisplays[i].label;
+        ImGui::Combo("Window", &startup.display, labels.data(), static_cast<int>(labels.size()));
+        ImGui::TextDisabled("The render size is the window size (now %d x %d). Same as --size.", v.windowW, v.windowH);
+
+        ImGui::SeparatorText("Render");
+        {
+            static const int caps[] = {0, 30, 60, 120, 240};
+            static const char* const capNames[] = {"Off (vsync only)", "30 fps", "60 fps", "120 fps", "240 fps"};
+            int ci = 2;
+            for (int i = 0; i < IM_ARRAYSIZE(caps); ++i)
+                if (caps[i] == s.pacing.fpsCap) ci = i;
+            if (ImGui::Combo("Frame limit", &ci, capNames, IM_ARRAYSIZE(capNames)))
+                s.pacing.fpsCap = caps[ci];
+            ImGui::SetItemTooltip("Caps the live view. Vsync alone lets a fast monitor run the GPU flat out;\n"
+                                  "a limit keeps it cooler and quieter. Same as BHR_FPS_CAP.");
+        }
+        const char* presets[] = {"Ultra-fast", "Fast", "Balanced", "Quality"};
+        int pIdx = v.previewQuality;
+        if (ImGui::Combo("Preview quality", &pIdx, presets, IM_ARRAYSIZE(presets)))
+            (void)cmds.Push(cmd::SetPreviewQuality{pIdx, /*invalidate=*/false});
+        ImGui::Checkbox("Generated sky (off: cubemap texture)", &s.body.skyProcedural);
+        ImGui::SetItemTooltip("Same as BHR_SKY=procedural / texture.");
+
+        ImGui::SeparatorText("GPU budget");
+        GpuShareSlider("GPU share for jobs", s.jobs);
+        ImGui::SetItemTooltip("Same as --duty.");
+        BudgetSlider("Job chunk budget", s.jobs.jobBudgetMs, kJobBudgetMs);
+        ImGui::SetItemTooltip("GPU time per submission during a job. Same as --budget.");
+        BudgetSlider("Live chunk budget", s.jobs.liveBudgetMs, kLiveBudgetMs);
+
+        ImGui::SeparatorText("Overlays");
+        ImGui::Checkbox("Frame counter and graphs (F3)", &s.hud.showStats);
+}
+
+void DrawRenderJobPage(const UiView&, const MainMenuRefs& s, UiCommands& cmds, float sc, bool&)
+{
+    StartupUI& startup = s.startup;
+    TimelineUiState& tui = s.timelineUi;
+        ui::Caption("Render job");
+        ImGui::Spacing();
+        ImGui::TextWrapped("Renders the selected scenario in the background with progress and ETA, and writes "
+                           "linear EXR files (beauty plus data layers). Uses the scenario picked under New or Load.");
+        ImGui::TextDisabled("Scenario: %s", startup.kind == 1 ? "last session"
+                                          : startup.kind == 2 ? startup.file.c_str()
+                                          : PresetName(startup.preset));
+        QualityCombo("Quality", s.fullQuality);
+        GpuShareSlider("GPU share", s.jobs);
+
+        DrawJobSizeControl(s.jobs);
+
+        ImGui::SeparatorText("Still image");
+        ImGui::InputTextWithHint("Output file", "renders/<date_time>.exr", startup.stillOut, sizeof(startup.stillOut));
+        if (ImGui::Button("Render still", ImVec2(150.0f * sc, 0)))
+            (void)cmds.Push(cmd::EnterRender{cmd::EnterRender::Then::Still,
+                                             ResolveOutPath(TrimPath(startup.stillOut), "renders", ".exr"), {}, {}});
+
+        ImGui::SeparatorText("Sequence from a timeline");
+        ImGui::InputText("Timeline file", tui.path.data(), tui.path.size());
+        ImGui::InputText("Output folder", tui.seqDir.data(), tui.seqDir.size());
+        ImGui::InputText("File prefix", tui.seqName.data(), tui.seqName.size());
+        ImGui::Checkbox("Skip frames that already exist (resume)", &tui.seqSkipExisting);
+        if (ImGui::Button("Render sequence", ImVec2(150.0f * sc, 0)))
+            // The timeline is loaded before the menu is left, so a bad path is reported here.
+            (void)cmds.Push(cmd::EnterRender{cmd::EnterRender::Then::Sequence, TrimPath(tui.path.data()),
+                                             tui.seqDir.data(), tui.seqName.data()});
+}
+
+void DrawControlsPage(const UiView&, const MainMenuRefs& s, UiCommands&, float, bool&)
+{
+        ui::Caption("Controls");
+        ImGui::Spacing();
+        DrawKeybindsEditor(s.binds, s.input);
+}
+
+void DrawVRPage(const UiView&, const MainMenuRefs&, UiCommands& cmds, float sc, bool&)
+{
+        ui::Caption("Virtual reality");
+        ImGui::Spacing();
+        ImGui::TextWrapped("VR has to be chosen before the graphics device starts, so entering or leaving it "
+                           "restarts the renderer. Leave VR from the pause menu (Esc) inside it. "
+                           "The same as launching with --vr.");
+        ImGui::Spacing();
+        if (ui::AccentButton("Enter VR (SteamVR)", ImVec2(220.0f * sc, 34.0f * sc)))
+            (void)cmds.Push(cmd::Relaunch{VrLaunch::SteamVR});
+        ImGui::SetItemTooltip("Falls back to the desktop when no headset or SteamVR runtime is found.");
+}
+
+} // namespace
+
 void DrawMainMenu(const UiView& v, const MainMenuRefs& s, UiCommands& cmds)
 {
     const auto [o, d, sc, fonts, h] = BeginHud();
@@ -125,160 +289,12 @@ void DrawMainMenu(const UiView& v, const MainMenuRefs& s, UiCommands& cmds)
                                             | ImGuiWindowFlags_NoSavedSettings);
         switch (shellUi.menuPage)
         {
-            case MenuPage::New:
-            {
-                ui::Caption("New session");
-                ImGui::Spacing();
-                for (int i = 0; i < PresetCount(); ++i)
-                    if (ui::ListRow(PresetName(i), PresetNote(i), startup.kind == 0 && startup.preset == i))
-                    {
-                        startup.kind = 0;
-                        startup.preset = i;
-                    }
-                ImGui::Spacing();
-                if (ui::AccentButton("Start", ImVec2(150.0f * sc, 34.0f * sc)))
-                {
-                    startup.kind = 0;
-                    startNow = true;
-                }
-                break;
-            }
-            case MenuPage::Load:
-            {
-                ui::Caption("Load a scenario");
-                ImGui::Spacing();
-                if (startup.hasLastSession
-                    && ui::ListRow("Last session", "Camera and settings from when you last quit", startup.kind == 1))
-                    startup.kind = 1;
-                for (size_t i = 0; i < startup.recents.size(); ++i)
-                {
-                    const std::string& path = startup.recents[i];
-                    const std::string title = FileStem(path) + "##recent" + std::to_string(i);
-                    if (ui::ListRow(title.c_str(), path.c_str(), startup.kind == 2 && startup.file == path))
-                    {
-                        startup.kind = 2;
-                        startup.file = path;
-                        startup.loadPath[0] = 0;
-                    }
-                }
-                if (!startup.hasLastSession && startup.recents.empty())
-                    ImGui::TextDisabled("No saved scenarios yet. Save one from the pause menu (Esc) inside the renderer.");
-                ImGui::SeparatorText("From a file");
-                ImGui::SetNextItemWidth(-90.0f * sc);
-                if (ImGui::InputTextWithHint("##loadpath", "path to a scenario .json", startup.loadPath, sizeof(startup.loadPath))
-                    && startup.loadPath[0])
-                {
-                    startup.kind = 2;
-                    startup.file = TrimPath(startup.loadPath);
-                }
-                ImGui::SameLine();
-                if (ImGui::Button("Browse...", ImVec2(-FLT_MIN, 0)))
-                {
-                    const std::string path = OpenJsonDialog(false);
-                    if (!path.empty())
-                    {
-                        CopyTo(startup.loadPath, path);
-                        startup.kind = 2;
-                        startup.file = path;
-                    }
-                }
-                ImGui::Spacing();
-                ImGui::BeginDisabled(startup.kind == 0);
-                if (ui::AccentButton("Load and start", ImVec2(170.0f * sc, 34.0f * sc)))
-                    startNow = true;
-                ImGui::EndDisabled();
-                break;
-            }
-            case MenuPage::Options:
-            {
-                ui::Caption("Options");
-                ImGui::Spacing();
-                std::array<const char*, kDisplays.size()> labels{};
-                for (size_t i = 0; i < kDisplays.size(); ++i) labels[i] = kDisplays[i].label;
-                ImGui::Combo("Window", &startup.display, labels.data(), static_cast<int>(labels.size()));
-                ImGui::TextDisabled("The render size is the window size (now %d x %d). Same as --size.", v.windowW, v.windowH);
-
-                ImGui::SeparatorText("Render");
-                {
-                    static const int caps[] = {0, 30, 60, 120, 240};
-                    static const char* const capNames[] = {"Off (vsync only)", "30 fps", "60 fps", "120 fps", "240 fps"};
-                    int ci = 2;
-                    for (int i = 0; i < IM_ARRAYSIZE(caps); ++i)
-                        if (caps[i] == s.pacing.fpsCap) ci = i;
-                    if (ImGui::Combo("Frame limit", &ci, capNames, IM_ARRAYSIZE(capNames)))
-                        s.pacing.fpsCap = caps[ci];
-                    ImGui::SetItemTooltip("Caps the live view. Vsync alone lets a fast monitor run the GPU flat out;\n"
-                                          "a limit keeps it cooler and quieter. Same as BHR_FPS_CAP.");
-                }
-                const char* presets[] = {"Ultra-fast", "Fast", "Balanced", "Quality"};
-                int pIdx = v.previewQuality;
-                if (ImGui::Combo("Preview quality", &pIdx, presets, IM_ARRAYSIZE(presets)))
-                    (void)cmds.Push(cmd::SetPreviewQuality{pIdx, /*invalidate=*/false});
-                ImGui::Checkbox("Generated sky (off: cubemap texture)", &s.body.skyProcedural);
-                ImGui::SetItemTooltip("Same as BHR_SKY=procedural / texture.");
-
-                ImGui::SeparatorText("GPU budget");
-                GpuShareSlider("GPU share for jobs", s.jobs);
-                ImGui::SetItemTooltip("Same as --duty.");
-                BudgetSlider("Job chunk budget", s.jobs.jobBudgetMs, kJobBudgetMs);
-                ImGui::SetItemTooltip("GPU time per submission during a job. Same as --budget.");
-                BudgetSlider("Live chunk budget", s.jobs.liveBudgetMs, kLiveBudgetMs);
-
-                ImGui::SeparatorText("Overlays");
-                ImGui::Checkbox("Frame counter and graphs (F3)", &s.hud.showStats);
-                break;
-            }
-            case MenuPage::RenderJob:
-            {
-                ui::Caption("Render job");
-                ImGui::Spacing();
-                ImGui::TextWrapped("Renders the selected scenario in the background with progress and ETA, and writes "
-                                   "linear EXR files (beauty plus data layers). Uses the scenario picked under New or Load.");
-                ImGui::TextDisabled("Scenario: %s", startup.kind == 1 ? "last session"
-                                                  : startup.kind == 2 ? startup.file.c_str()
-                                                  : PresetName(startup.preset));
-                QualityCombo("Quality", s.fullQuality);
-                GpuShareSlider("GPU share", s.jobs);
-
-                DrawJobSizeControl(s.jobs);
-
-                ImGui::SeparatorText("Still image");
-                ImGui::InputTextWithHint("Output file", "renders/<date_time>.exr", startup.stillOut, sizeof(startup.stillOut));
-                if (ImGui::Button("Render still", ImVec2(150.0f * sc, 0)))
-                    (void)cmds.Push(cmd::EnterRender{cmd::EnterRender::Then::Still,
-                                                     ResolveOutPath(TrimPath(startup.stillOut), "renders", ".exr"), {}, {}});
-
-                ImGui::SeparatorText("Sequence from a timeline");
-                ImGui::InputText("Timeline file", tui.path.data(), tui.path.size());
-                ImGui::InputText("Output folder", tui.seqDir.data(), tui.seqDir.size());
-                ImGui::InputText("File prefix", tui.seqName.data(), tui.seqName.size());
-                ImGui::Checkbox("Skip frames that already exist (resume)", &tui.seqSkipExisting);
-                if (ImGui::Button("Render sequence", ImVec2(150.0f * sc, 0)))
-                    // The timeline is loaded before the menu is left, so a bad path is reported here.
-                    (void)cmds.Push(cmd::EnterRender{cmd::EnterRender::Then::Sequence, TrimPath(tui.path.data()),
-                                                     tui.seqDir.data(), tui.seqName.data()});
-                break;
-            }
-            case MenuPage::Controls:
-            {
-                ui::Caption("Controls");
-                ImGui::Spacing();
-                DrawKeybindsEditor(s.binds, s.input);
-                break;
-            }
-            case MenuPage::VR:
-            {
-                ui::Caption("Virtual reality");
-                ImGui::Spacing();
-                ImGui::TextWrapped("VR has to be chosen before the graphics device starts, so entering or leaving it "
-                                   "restarts the renderer. Leave VR from the pause menu (Esc) inside it. "
-                                   "The same as launching with --vr.");
-                ImGui::Spacing();
-                if (ui::AccentButton("Enter VR (SteamVR)", ImVec2(220.0f * sc, 34.0f * sc)))
-                    (void)cmds.Push(cmd::Relaunch{VrLaunch::SteamVR});
-                ImGui::SetItemTooltip("Falls back to the desktop when no headset or SteamVR runtime is found.");
-                break;
-            }
+            case MenuPage::New: DrawNewPage(v, s, cmds, sc, startNow); break;
+            case MenuPage::Load: DrawLoadPage(v, s, cmds, sc, startNow); break;
+            case MenuPage::Options: DrawOptionsPage(v, s, cmds, sc, startNow); break;
+            case MenuPage::RenderJob: DrawRenderJobPage(v, s, cmds, sc, startNow); break;
+            case MenuPage::Controls: DrawControlsPage(v, s, cmds, sc, startNow); break;
+            case MenuPage::VR: DrawVRPage(v, s, cmds, sc, startNow); break;
             default: break;
         }
         if (!startup.status.empty())
