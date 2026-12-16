@@ -226,4 +226,15 @@ void Application::DrawRenderProgressHud()
         h.Text(fonts.body, small, ImVec2(o.x + d.x - m, o.y + d.y - m - small), ui::DisplayU32(0.9f, 0.92f, 0.95f, 0.40f), "ESC menu", 1);
 }
 
+void Application::HudAttitude(double& pitchDeg, double& rollRad, double& headingDeg) const
+{
+    DVec3 hf, hr, hu;
+    if (VrHeadBasis(hf, hr, hu))       // the headset: the horizon and heading are where the head looks
+    {
+        m_flight.Attitude(hf, hu, m_scene.camera.GetWorldPosition() - TracedBody().center, pitchDeg, rollRad, headingDeg);
+        return;
+    }
+    m_flight.Attitude(m_scene.camera, TracedBody(), pitchDeg, rollRad, headingDeg);
+}
+
 } // namespace bhr

@@ -1559,17 +1559,6 @@ void Application::SetFlightMode(bool on)
 
 double Application::FlightSpeed() const { return m_flight.Speed(m_scene.camera, TracedBody()); }
 
-void Application::HudAttitude(double& pitchDeg, double& rollRad, double& headingDeg) const
-{
-    DVec3 hf, hr, hu;
-    if (VrHeadBasis(hf, hr, hu))       // the headset: the horizon and heading are where the head looks
-    {
-        m_flight.Attitude(hf, hu, m_scene.camera.GetWorldPosition() - TracedBody().center, pitchDeg, rollRad, headingDeg);
-        return;
-    }
-    m_flight.Attitude(m_scene.camera, TracedBody(), pitchDeg, rollRad, headingDeg);
-}
-
 void Application::LevelShip() { m_flight.Level(m_scene.camera, TracedBody()); }
 
 // The live view's frame limit. Vsync paces a 60 Hz monitor, but a 144 Hz one would run the far
