@@ -42,7 +42,8 @@ the programs from the bin directory (see [Outputs](#outputs)).
 
 glfw3, glm, imgui (glfw and vulkan bindings, docking, freetype), implot,
 vulkan-memory-allocator, vk-bootstrap, spirv-reflect, spdlog, nlohmann-json, tinygltf,
-stb, gtest, openexr, nativefiledialog-extended, openvr.
+stb, gtest, openexr, nativefiledialog-extended, openvr, cli11 (command-line parsing; header-only,
+so only the `.cpp` files that parse include `<CLI/CLI.hpp>`).
 
 The Vulkan loader itself is not taken from vcpkg: CMake uses `find_package(Vulkan)`, and
 on Linux the system `libvulkan` from `/usr/lib64` or `/usr/lib` is preferred when present.
