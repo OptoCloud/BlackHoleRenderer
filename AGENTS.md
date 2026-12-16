@@ -87,6 +87,12 @@ folders lowercase (`cmake/`, `docs/`), docs Title-Case-With-Hyphens
   to the pre-commit hook). Files that were already larger are listed in
   `tools/file-size-baseline.txt` and may only shrink: split, then run the check with
   `--update`. Never raise or add a baseline entry; split the file instead.
+- **Modern C++.** Refactors and new code use modern C++20: `std::span`, `std::array`,
+  `std::string_view`, `enum class`, `constexpr`, `std::optional` / `std::variant`, RAII and
+  `std::unique_ptr` instead of Create/Destroy pairs, structured bindings. No C-style code
+  where a modern form is better. Modernisation goes in its own commits, never mixed with
+  pure moves. Hot per-frame paths stay allocation-free and free of virtual calls; headers
+  shared with HLSL keep compiling as HLSL.
 - **Docs follow code.** A user-visible change (flag, setting, env var, UI) updates the
   matching page in `docs/` in the same commit.
 
