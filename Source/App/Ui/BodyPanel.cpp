@@ -1,10 +1,13 @@
 // The side panel's Black Hole group: the hole, the disk, the objects around it, the sky and
 // the camera observer (pages of one group).
 
-#include "App/Application.h"
-#include "App/Ui/Panels.h"
-#include "App/Ui/UiHelpers.h"
 #include "App/AppUtil.h"
+#include "App/Ui/Panels.h"
+#include "App/Ui/UiCommands.h"
+#include "App/Ui/UiHelpers.h"
+#include "App/Ui/UiState.h"
+#include "App/Ui/UiView.h"
+#include "BlackHole/BlackHoleParams.h"
 
 #include <imgui.h>
 #include "UI/UiKit.h"
@@ -18,16 +21,15 @@ namespace {
 std::string OpenMeshFileDialog() { return FileDialog("3D models", "obj,gltf,glb"); }
 } // namespace
 
-void Application::DrawBlackHoleGroup(const UiView& view)
+void DrawBlackHoleGroup(const UiView& view, const SidePanelState& panel, BlackHoleParams& p, FilesUiState& files, UiCommands& cmds)
 {
-    ImGui::BeginDisabled(RenderLocked());
-    auto& p = TracedBody();
+    ImGui::BeginDisabled(view.renderLocked);
     auto mass = static_cast<float>(p.mass);
     auto spin = static_cast<float>(p.spin / p.mass); // display as a/M
 
     // No change flag here: PrepareTrace compares the uploaded parameter block every
     // frame and restarts the preview and the full render on any edit.
-    if (PageIs(m_panel, "Black Hole")) {
+    if (PageIs(panel, "Black Hole")) {
     if (ImGui::SliderFloat("Mass M",         &mass,  0.1f,   10.0f))   { p.mass = mass; }
     ImGui::SetItemTooltip("%s", "Scale only: vacuum Kerr is scale-free, every length and time is in units of M.");
     // |a/M| <= 0.998: the Thorne (1974) limit. A hole spun up by its own accretion
@@ -36,13 +38,13 @@ void Application::DrawBlackHoleGroup(const UiView& view)
     if (ImGui::SliderFloat("Spin a/M",        &spin, -0.998f, 0.998f)) { p.spin = spin * p.mass; }
     ImGui::SetItemTooltip("%s", "Limit 0.998 = Thorne limit: the most an accretion disk can spin a hole up.");
     }
-    if (PageIs(m_panel, "Sky")) {
+    if (PageIs(panel, "Sky")) {
     ImGui::Checkbox("Generated sky (physical starfield)", &p.skyProcedural);
     ImGui::SetItemTooltip("On: the sky is the physical starfield, computed per ray (unlimited resolution, stars\n"
                           "stay points under lensing). Off: sample the cubemap (a loaded sky file).\n"
                           "The old procedural sky is deprecated and no longer drawn.");
     }
-    if (PageIs(m_panel, "Disk")) {
+    if (PageIs(panel, "Disk")) {
     ImGui::SeparatorText("Accretion disk");
     bool diskOn = p.diskEnabled;
     if (ImGui::Checkbox("Disk enabled", &diskOn)) { p.diskEnabled = diskOn; }
@@ -88,7 +90,7 @@ void Application::DrawBlackHoleGroup(const UiView& view)
     ImGui::SliderFloat("Ring gap depth", &p.diskGapDepth, 0.0f, 1.0f);
 
     }
-    if (PageIs(m_panel, "Objects")) {
+    if (PageIs(panel, "Objects")) {
     // No on/off checkboxes for the sun and the companion star; the brightness
     // slider is the switch (0 = none). The data model keeps the enable flag, so
     // timelines and scenarios that carry it still load the same.
@@ -120,16 +122,16 @@ void Application::DrawBlackHoleGroup(const UiView& view)
     ImGui::SetItemTooltip("%s", "A solid shape placed in the curved scene: lensed, occluded by the disk, lit by the sun and the disk's glow.");
     const char* shapes[] = {"Sphere", "Box", "Torus", "Capsule", "Imported mesh"};
     ImGui::Combo("Shape", &p.objShape, shapes, 5);
-    ImGui::InputText("Mesh file", m_files.meshPath.data(), m_files.meshPath.size());
+    ImGui::InputText("Mesh file", files.meshPath.data(), files.meshPath.size());
     if (ImGui::SmallButton("Browse mesh..."))
     {
         const std::string picked = OpenMeshFileDialog();
-        if (!picked.empty()) { CopyTo(m_files.meshPath, picked); LoadSceneMesh(picked); }
+        if (!picked.empty()) { CopyTo(files.meshPath, picked); (void)cmds.Push(cmd::LoadSceneMesh{picked}); }
     }
     ImGui::SameLine();
-    if (ImGui::SmallButton("Load mesh") && m_files.meshPath[0]) LoadSceneMesh(m_files.meshPath.data());
+    if (ImGui::SmallButton("Load mesh") && files.meshPath[0]) (void)cmds.Push(cmd::LoadSceneMesh{files.meshPath.data()});
     ImGui::SetItemTooltip("%s", ".obj, .gltf or .glb. Geometry only (no textures yet). The model is centred and scaled to the object size.");
-    if (!m_files.meshStatus.empty()) ImGui::TextWrapped("%s", m_files.meshStatus.c_str());
+    if (!files.meshStatus.empty()) ImGui::TextWrapped("%s", files.meshStatus.c_str());
     if (p.objShape == 4) ImGui::TextDisabled("While the camera moves the preview shows a sphere; the mesh appears in the final render.");
     ImGui::SliderFloat("Object size (M)", &p.objHalfSizeM, 0.1f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
     ImGui::SetItemTooltip("%s", "Half-size in M. This is a PROP scale: 1 M at Sgr A* is ~6 million km. Real solid bodies are far below a pixel here.");
@@ -166,7 +168,7 @@ void Application::DrawBlackHoleGroup(const UiView& view)
     ui::Readout("Star radius %.4g M | tidal radius %.3g M", p.StarRadiusM(), p.StarTidalRadiusM());
 
     }
-    if (PageIs(m_panel, "Sky")) {
+    if (PageIs(panel, "Sky")) {
     ImGui::SeparatorText("Generated sky");
     ImGui::BeginDisabled(!p.skyProcedural);
     ImGui::SliderFloat("Night-sky exposure (EV)", &p.skyExposureEV, -30.0f, 4.0f, "%.1f stops");
@@ -200,7 +202,7 @@ void Application::DrawBlackHoleGroup(const UiView& view)
     ImGui::SetItemTooltip("%s", "Where the hole sits among the stars, in parsecs. Move it to travel between them.");
     ImGui::EndDisabled();
     }
-    if (PageIs(m_panel, "Disk")) {
+    if (PageIs(panel, "Disk")) {
     ImGui::SeparatorText("Disk debug");
     const char* diskViews[] = {"Normal", "Redshift factor g (blue = blueshift)", "Relativistic shading OFF"};
     ImGui::Combo("Disk view", &p.diskDebug, diskViews, 3);
@@ -215,7 +217,7 @@ void Application::DrawBlackHoleGroup(const UiView& view)
     if (ImGui::SmallButton("Inner = ISCO")) { p.diskInnerRadius = p.IscoRadius(); }
 
     }
-    if (PageIs(m_panel, "Camera")) {
+    if (PageIs(panel, "Camera")) {
     ImGui::SeparatorText("Camera observer");
     ImGui::SliderFloat("Hover", &p.cameraHover, 0.0f, 1.0f, "%.2f");
     ImGui::SetItemTooltip("%s", "Whose eyes the camera sees with. 0 = an observer falling freely inward (the default).\n"
@@ -233,7 +235,7 @@ void Application::DrawBlackHoleGroup(const UiView& view)
         "fades to black (each colour is shifted as a blackbody, T -> g T). 0 = the sky as authored.");
 
     }
-    if (PageIs(m_panel, "Black Hole")) {
+    if (PageIs(panel, "Black Hole")) {
     ImGui::SeparatorText("Derived");
     ui::Readout("Horizon r+    : %.3f", p.OuterHorizon());
     ui::Readout("Influence r   : %.1f", p.InfluenceRadius());

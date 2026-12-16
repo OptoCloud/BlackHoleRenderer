@@ -13,6 +13,7 @@ namespace bhr {
 
 struct UiView;
 struct HudState;
+struct FilesUiState;
 struct WindowPacing;
 struct GuiTexture;
 struct ShellUiState;
@@ -73,6 +74,10 @@ bool BeginPanelGroup(const SidePanelState& panel, const char* name, const char* 
 void EndPanelGroup();
 // This page is showing (or a search lists everything).
 bool PageIs(const SidePanelState& panel, const char* name);
+
+// The Black Hole group (pages Black Hole, Disk, Objects, Sky, Camera) over the traced body
+// (App/Ui/BodyPanel.cpp). Every edit restarts the trace (the app compares the parameters).
+void DrawBlackHoleGroup(const UiView& view, const SidePanelState& panel, BlackHoleParams& p, FilesUiState& files, UiCommands& cmds);
 
 // ---- Main menu (App/Ui/MainMenu.cpp) ----
 // What the main menu edits: its own fields and the options it shows.

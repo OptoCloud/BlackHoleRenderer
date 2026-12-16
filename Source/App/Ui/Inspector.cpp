@@ -51,7 +51,7 @@ void Application::DrawPanels(const UiView& view)
         // ── Black Hole tab (hidden in Sky-only mode) ───────────────────────
         if (BeginPanelGroup(m_panel, "Black Hole", "Black Hole|Disk|Objects|Sky|Camera"))
         {
-            DrawBlackHoleGroup(view);
+            DrawBlackHoleGroup(view, m_panel, TracedBody(), m_files, m_uiCmds);
             EndPanelGroup();
         }
 

@@ -103,7 +103,6 @@ private:
     void DrawPanels(const UiView& view);
     // The side panel's inspector groups (App/Ui/Inspector.cpp, App/Ui/BodyPanel.cpp).
     void DrawRendererGroup(const UiView& view);
-    void DrawBlackHoleGroup(const UiView& view);
     void DrawFlightGroup(const UiView& view);
     void DrawCameraGroup(const UiView& view);
     void DrawStatsGroup(const UiView& view);
