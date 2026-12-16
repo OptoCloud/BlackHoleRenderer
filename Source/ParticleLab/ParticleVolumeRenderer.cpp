@@ -2,6 +2,7 @@
 #include "Renderer/ShaderModule.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
@@ -61,25 +62,25 @@ bool SameViewAndMedium(const VolumeRenderParams& a,const VolumeRenderParams& b)
 void ParticleVolumeRenderer::Init(VkDevice device,VkPhysicalDevice physicalDevice,VmaAllocator allocator)
 {
     m_device=device; m_allocator=allocator;
-    const VkDescriptorType types[]={VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+    const std::array<VkDescriptorType, 6> types={VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
         VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
         VK_DESCRIPTOR_TYPE_STORAGE_IMAGE};
-    VkDescriptorSetLayoutBinding bindings[6]{};
+    std::array<VkDescriptorSetLayoutBinding, 6> bindings{};
     for (uint32_t i=0;i<6;++i)
     { bindings[i].binding=i; bindings[i].descriptorCount=1; bindings[i].descriptorType=types[i]; bindings[i].stageFlags=VK_SHADER_STAGE_COMPUTE_BIT; }
     VkDescriptorSetLayoutCreateInfo li{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    li.bindingCount=6; li.pBindings=bindings;
+    li.bindingCount=6; li.pBindings=bindings.data();
     Check(vkCreateDescriptorSetLayout(device,&li,nullptr,&m_layout),"Particle volume descriptor layout");
     VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     pl.setLayoutCount=1; pl.pSetLayouts=&m_layout;
     Check(vkCreatePipelineLayout(device,&pl,nullptr,&m_pipelineLayout),"Particle volume pipeline layout");
-    const char* paths[]={"Shaders/ParticleLab/VolumeClear.spv","Shaders/ParticleLab/VolumeDeposit.spv",
+    const std::array<const char*, 5> paths={"Shaders/ParticleLab/VolumeClear.spv","Shaders/ParticleLab/VolumeDeposit.spv",
         "Shaders/ParticleLab/VolumeResolve.spv","Shaders/ParticleLab/VolumeTrace.spv","Shaders/ParticleLab/VolumeComposite.spv"};
     for (int i=0;i<5;++i) m_pipelines[i]=Pipeline(device,m_pipelineLayout,paths[i]);
-    VkDescriptorPoolSize sizes[]={{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,2*FRAMES_IN_FLIGHT},
-        {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,3*FRAMES_IN_FLIGHT},{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,FRAMES_IN_FLIGHT}};
+    const std::array<VkDescriptorPoolSize, 3> sizes={{{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,2*FRAMES_IN_FLIGHT},
+        {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,3*FRAMES_IN_FLIGHT},{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,FRAMES_IN_FLIGHT}}};
     VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-    pi.maxSets=FRAMES_IN_FLIGHT; pi.poolSizeCount=3; pi.pPoolSizes=sizes;
+    pi.maxSets=FRAMES_IN_FLIGHT; pi.poolSizeCount=3; pi.pPoolSizes=sizes.data();
     Check(vkCreateDescriptorPool(device,&pi,nullptr,&m_pool),"Particle volume descriptor pool");
     for (uint32_t i=0;i<FRAMES_IN_FLIGHT;++i)
     {
@@ -174,13 +175,13 @@ void ParticleVolumeRenderer::Record(VkCommandBuffer cmd,uint32_t frame,const Vol
         std::memcpy(m_particles[frame].Map(m_allocator),source.cpuParticles,size_t(source.count)*sizeof(particle::VolumeParticle));
         m_particles[frame].Flush(m_allocator); m_particles[frame].Unmap(m_allocator);
     }
-    VkDescriptorBufferInfo buffers[]={
+    const std::array<VkDescriptorBufferInfo, 4> buffers={{
         {source.externalBuffer?source.externalBuffer:m_particles[frame].GetBuffer(),0,VK_WHOLE_SIZE},
         {m_accum[frame].GetBuffer(),0,VK_WHOLE_SIZE},{m_grid[frame].GetBuffer(),0,VK_WHOLE_SIZE},
-        {m_uniforms[frame].GetBuffer(),0,sizeof(gp)}};
-    VkDescriptorImageInfo images[]={{VK_NULL_HANDLE,m_target,VK_IMAGE_LAYOUT_GENERAL},
-        {VK_NULL_HANDLE,m_history.GetView(),VK_IMAGE_LAYOUT_GENERAL}};
-    VkWriteDescriptorSet writes[6]{};
+        {m_uniforms[frame].GetBuffer(),0,sizeof(gp)}}};
+    const std::array<VkDescriptorImageInfo, 2> images={{{VK_NULL_HANDLE,m_target,VK_IMAGE_LAYOUT_GENERAL},
+        {VK_NULL_HANDLE,m_history.GetView(),VK_IMAGE_LAYOUT_GENERAL}}};
+    std::array<VkWriteDescriptorSet, 6> writes{};
     for (uint32_t i=0;i<6;++i)
     {
         writes[i].sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; writes[i].dstSet=m_sets[frame];
@@ -189,7 +190,7 @@ void ParticleVolumeRenderer::Record(VkCommandBuffer cmd,uint32_t frame,const Vol
         if (i==0 || i==5) writes[i].pImageInfo=&images[i==0?0:1];
         else writes[i].pBufferInfo=&buffers[i-1];
     }
-    vkUpdateDescriptorSets(m_device,6,writes,0,nullptr);
+    vkUpdateDescriptorSets(m_device,6,writes.data(),0,nullptr);
     VkImageMemoryBarrier2 ib{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
     ib.image=m_history.GetImage();
     ib.oldLayout=m_historyInitialized?VK_IMAGE_LAYOUT_GENERAL:VK_IMAGE_LAYOUT_UNDEFINED;

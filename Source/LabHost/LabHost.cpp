@@ -6,6 +6,7 @@
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_vulkan.h>
 
+#include <array>
 #include <stdexcept>
 
 namespace bhr {
@@ -73,10 +74,10 @@ void LabHost::CreateStorageImage()
 
 void LabHost::InitImGui()
 {
-    VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 100}};
+    const std::array<VkDescriptorPoolSize, 1> sizes = {{{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 100}}};
     VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     pi.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-    pi.maxSets = 100; pi.poolSizeCount = 1; pi.pPoolSizes = sizes;
+    pi.maxSets = 100; pi.poolSizeCount = 1; pi.pPoolSizes = sizes.data();
     vkCreateDescriptorPool(m_device.GetDevice(), &pi, nullptr, &m_imguiPool);
 
     IMGUI_CHECKVERSION();

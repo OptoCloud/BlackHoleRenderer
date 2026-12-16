@@ -17,6 +17,7 @@
 #include <glm/gtc/packing.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <filesystem>
 #include <initializer_list>
@@ -53,16 +54,16 @@ void ImGuiBackend::Init(GLFWwindow* window, Renderer& renderer)
     m_device = renderer.GetDevice();
 
     // Descriptor pool for ImGui's font atlas and the GUI textures.
-    VkDescriptorPoolSize poolSizes[] = {
+    const std::array<VkDescriptorPoolSize, 1> poolSizes = {{
         { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 100 },
-    };
+    }};
 
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
     poolInfo.maxSets = 100;
     poolInfo.poolSizeCount = 1;
-    poolInfo.pPoolSizes = poolSizes;
+    poolInfo.pPoolSizes = poolSizes.data();
     vkCreateDescriptorPool(m_device, &poolInfo, nullptr, &m_pool);
 
     VkSamplerCreateInfo sci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};

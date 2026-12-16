@@ -50,7 +50,7 @@ void ParticleGpuRenderer::Init(VkDevice device, VmaAllocator allocator)
     m_allocator = allocator;
 
     // DS layout: 0 = HDR target (storage image), 1 = particle buffer (SSBO).
-    VkDescriptorSetLayoutBinding binds[2]{};
+    std::array<VkDescriptorSetLayoutBinding, 2> binds{};
     binds[0].binding = 0;
     binds[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
     binds[0].descriptorCount = 1;
@@ -60,7 +60,7 @@ void ParticleGpuRenderer::Init(VkDevice device, VmaAllocator allocator)
     binds[1].descriptorCount = 1;
     binds[1].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
     VkDescriptorSetLayoutCreateInfo li{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    li.bindingCount = 2; li.pBindings = binds;
+    li.bindingCount = 2; li.pBindings = binds.data();
     vkCreateDescriptorSetLayout(device, &li, nullptr, &m_dsLayout);
 
     VkPushConstantRange pcr{};
@@ -76,13 +76,13 @@ void ParticleGpuRenderer::Init(VkDevice device, VmaAllocator allocator)
     m_tonemapPipe = MakeComputePipeline(device, m_pipeLayout, "Shaders/ParticleLab/ParticleTonemap.spv");
 
     // Two sets per frame: host-upload path + interop path.
-    VkDescriptorPoolSize sizes[] = {
+    const std::array<VkDescriptorPoolSize, 2> sizes = {{
         {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,  FRAMES_IN_FLIGHT * 2},
         {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, FRAMES_IN_FLIGHT * 2},
-    };
+    }};
     VkDescriptorPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     poolInfo.maxSets = FRAMES_IN_FLIGHT * 2;
-    poolInfo.poolSizeCount = 2; poolInfo.pPoolSizes = sizes;
+    poolInfo.poolSizeCount = 2; poolInfo.pPoolSizes = sizes.data();
     vkCreateDescriptorPool(device, &poolInfo, nullptr, &m_pool);
 
     for (uint32_t i = 0; i < FRAMES_IN_FLIGHT; ++i)

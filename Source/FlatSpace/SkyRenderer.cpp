@@ -126,15 +126,15 @@ void SkyRenderer::CreatePipelines(VkDevice device)
     m_ppPass.Create(device, nullptr, "Shaders/FlatSpace/SkyPostProcess.spv", 1);
 
     // Descriptor pool
-    VkDescriptorPoolSize poolSizes[] = {
+    const std::array<VkDescriptorPoolSize, 2> poolSizes = {{
         {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 6},
         {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2},
-    };
+    }};
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.maxSets = 6;
     poolInfo.poolSizeCount = 2;
-    poolInfo.pPoolSizes = poolSizes;
+    poolInfo.pPoolSizes = poolSizes.data();
     VK_CHECK(vkCreateDescriptorPool(device, &poolInfo, nullptr, &m_genPool));
 
     // Allocate descriptor sets
@@ -174,7 +174,7 @@ void SkyRenderer::CreatePipelines(VkDevice device)
     bufInfo.buffer = m_starBuffer.GetBuffer();
     bufInfo.range = kStarCount * sizeof(GpuStar);
 
-    VkWriteDescriptorSet genWrites[2] = {};
+    std::array<VkWriteDescriptorSet, 2> genWrites{};
     genWrites[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
     genWrites[0].dstSet = m_genDS;
     genWrites[0].dstBinding = 0;
@@ -187,7 +187,7 @@ void SkyRenderer::CreatePipelines(VkDevice device)
     genWrites[1].descriptorCount = 1;
     genWrites[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     genWrites[1].pBufferInfo = &bufInfo;
-    vkUpdateDescriptorSets(device, 2, genWrites, 0, nullptr);
+    vkUpdateDescriptorSets(device, 2, genWrites.data(), 0, nullptr);
 
     // Write pp DS
     VkWriteDescriptorSet ppWrite{};
@@ -435,15 +435,15 @@ void SkyRenderer::DispatchEquirectConversion(VkDevice device, VmaAllocator alloc
     eqPass.Create(device, nullptr, "Shaders/FlatSpace/EquirectToCube.spv", 1);
 
     // Descriptor pool
-    VkDescriptorPoolSize poolSizes[] = {
+    const std::array<VkDescriptorPoolSize, 2> poolSizes = {{
         {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1},
         {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1},
-    };
+    }};
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.maxSets = 1;
     poolInfo.poolSizeCount = 2;
-    poolInfo.pPoolSizes = poolSizes;
+    poolInfo.pPoolSizes = poolSizes.data();
 
     VkDescriptorPool pool = VK_NULL_HANDLE;
     VK_CHECK(vkCreateDescriptorPool(device, &poolInfo, nullptr, &pool));
@@ -480,7 +480,7 @@ void SkyRenderer::DispatchEquirectConversion(VkDevice device, VmaAllocator alloc
     eqImgDescInfo.sampler = eqSampler;
     eqImgDescInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
-    VkWriteDescriptorSet writes[2] = {};
+    std::array<VkWriteDescriptorSet, 2> writes{};
     writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
     writes[0].dstSet = ds;
     writes[0].dstBinding = 0;
@@ -493,7 +493,7 @@ void SkyRenderer::DispatchEquirectConversion(VkDevice device, VmaAllocator alloc
     writes[1].descriptorCount = 1;
     writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     writes[1].pImageInfo = &eqImgDescInfo;
-    vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+    vkUpdateDescriptorSets(device, 2, writes.data(), 0, nullptr);
 
     // Record and submit command buffer
     OneShot shot = BeginOneShot(device, queue, queueFamily);
@@ -641,7 +641,7 @@ void SkyRenderer::InitFromMergedCube(VkDevice device, VmaAllocator allocator,
     // asset, this table is the single place to adjust.
     int cols = 0, rows = 0;
     struct Cell { int col, row, rot; };
-    Cell map[6];
+    std::array<Cell, 6> map{};
 
     if (approxEq(ar, 6.0))              // horizontal 6x1 strip
     {
