@@ -6,6 +6,7 @@
 #define POST_TONEMAP_HLSLI
 
 #include "Post/PostCommon.hlsli"
+#include "Post/PostHeadroom.hlsli"
 
 // --------------------------------------------------------------------------
 // Tone-mapping operators (linear HDR in, linear display-referred out, before gamma).
@@ -62,6 +63,21 @@ PP_FN float3 ApplyTonemap(float3 hdr, uint op)
     if (op == kTonemapACES)     return TonemapACES(hdr);
     if (op == kTonemapAgX)      return TonemapAgX(hdr);
     return hdr;
+}
+
+// The operator for a display with headroom h = peak / paper white (a PostParams
+// displayHeadroom; 1 or less is an SDR display and returns the operator exactly). Reinhard
+// rolls off to h instead of 1. ACES and AgX end at 1, so above their shoulder the larger of
+// their value and the Reinhard-to-h curve is shown: the same picture up to about white, then
+// the highlights keep rising to the peak instead of clipping at paper white. None has no
+// curve and is not changed.
+PP_FN float3 ApplyTonemap(float3 hdr, uint op, float headroom)
+{
+    if (headroom <= 1.0f || op == kTonemapNone)
+        return ApplyTonemap(hdr, op);
+    if (op == kTonemapReinhard)
+        return TonemapReinhardH(hdr, headroom);
+    return pmax(ApplyTonemap(hdr, op), TonemapReinhardH(pmax(hdr, F3(0.0f)), headroom));
 }
 
 #endif // POST_TONEMAP_HLSLI

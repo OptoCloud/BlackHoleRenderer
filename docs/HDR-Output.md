@@ -117,13 +117,26 @@ The section shows the detected monitor (name, Windows HDR, bits per colour, repo
 and SDR white), the mode in use and the reason for it. The stats overlay shows the output
 on one line.
 
+## Highlights above paper white
+
+On an HDR output the headroom H = peak / paper white (the peak setting or what the monitor
+reports, over the paper white; 1 when the peak is unknown, in SDR modes and in VR) replaces
+the 1 of the tone map, so highlights rise above picture white instead of clipping at it:
+
+- the live preview and sky-only frames: the display pass rolls off with x / (1 + x / H);
+- the full render's composite (`Composite/Tonemap.hlsl`): the same curve;
+- the post chains and the CPU grade: Reinhard uses the same curve; ACES and AgX keep their
+  look and, above their own shoulder, follow it too (the larger of the two); "None" has no
+  curve and is unchanged. The camera styles stay display-referred and clip at paper white;
+- saved EXR files, `--render-still`, `--render-sequence` and `BHR_SHOT` never see it (H = 1,
+  the monitor is not queried), and with H = 1 every path is bit-identical to before.
+
+The value is `DisplayOutputState::headroom`, set each frame by `UpdateDisplayOutput` and
+handed to the tile renderer (`SetDisplayHeadroom`), the post settings
+(`PostProcessSettings::displayHeadroom`, never saved) and the display pass.
+
 ## Not implemented yet
 
-- Highlights above paper white. The picture is tone mapped to 0..1 as before and shown at
-  paper white: an HDR swapchain removes the banding but does not yet show brighter
-  highlights. The headroom curve x / (1 + x / H) is in place
-  (`TonemapReinhardH`, `DisplayParams::headroom`, `DisplayHeadroom`) and tested; the
-  full render, the preview and post FX still run with H = 1.
 - Other platforms than Windows report no display, so they get the deepest SDR swapchain.
 
 ## Checklist (HDR monitor, by hand)
@@ -135,8 +148,11 @@ Windows HDR on for the monitor; note the "SDR content brightness" slider.
    `--display-info` prints the same without a window.
 2. Output auto gives scRGB fp16. The HUD and the menus look as bright and coloured as the
    other desktop windows. Text has no fringes; panel edges look as in SDR.
-3. The picture matches `BHR_HDR=sdr8` in brightness and colour, and the dark sky gradients
-   and bloom edges show no steps and no dither grain (dither mode auto is off here).
+3. The picture matches `BHR_HDR=sdr8` in the shadows and midtones, and the disk, the
+   photon ring and the bright stars are visibly brighter than paper white (up to the peak,
+   without clipping to a flat colour). The dark sky gradients and bloom edges show no steps
+   and no dither grain (dither mode auto is off here). Raise the peak (`BHR_PEAK_NITS`) or
+   lower the paper white and the highlights gain room.
 4. `BHR_HDR=hdr10`: the same picture as scRGB. Check windowed and borderless full screen.
 5. Turn Windows HDR off while the app runs: within about 2 s it switches to SDR 10-bit
    without a crash. Turn it back on: it returns to HDR.

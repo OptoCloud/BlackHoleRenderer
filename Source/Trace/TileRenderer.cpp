@@ -54,8 +54,9 @@ struct PushTonemap
     float    bloomIntensity;
     float    maxClosestR;
     uint32_t maxSsaaSamples;
+    float    headroom;
 };
-static_assert(sizeof(PushTonemap) == 32, "PushTonemap layout mismatch");
+static_assert(sizeof(PushTonemap) == 36, "PushTonemap layout mismatch");
 
 } // namespace
 
@@ -826,21 +827,19 @@ void TileRenderer::RecordComposite(VkCommandBuffer cmd, const CameraData& camDat
     CompositeKey key;
     key.out = m_outputImage; key.w = w; key.h = h; key.debugView = static_cast<uint32_t>(m_debugView);
     key.maxSteps = static_cast<uint32_t>(Params().maxSteps); key.ssaa = static_cast<uint32_t>(std::max(1, Params().ssaaSamples));
-    key.exposureEV = m_exposureEV; key.bloom = m_bloomIntensity;
+    key.exposureEV = m_exposureEV; key.bloom = m_bloomIntensity; key.headroom = m_headroom;
     key.influence = static_cast<float>(Params().InfluenceRadius()); key.skipNormal = m_skipNormalComposite;
     if (m_complete && m_compositeValid && key == m_compositeKey)
         return;                         // the image on screen is already this composite
     m_compositeKey   = key;
     m_compositeValid = m_complete;      // a partial trace composites every frame
 
-    // The output image is fully rewritten by the tonemap, so its prior contents
-    // are discarded (UNDEFINED) and it is transitioned to GENERAL for the write.
+    // Fully rewritten by the tonemap: prior contents discarded (UNDEFINED), GENERAL for the write.
     BarrierImage(cmd, m_outputImage,
                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
                  VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT,
                  VK_IMAGE_ASPECT_COLOR_BIT);
-
     // --- Phase B0: bloom pyramid (downsample chain + upsample chain) ---
     TileBarrier(cmd);  // ensure all tiles' HDR writes are visible
 
@@ -858,6 +857,7 @@ void TileRenderer::RecordComposite(VkCommandBuffer cmd, const CameraData& camDat
     tm.bloomIntensity = m_bloomIntensity;
     tm.maxClosestR    = static_cast<float>(Params().InfluenceRadius());
     tm.maxSsaaSamples = static_cast<uint32_t>(std::max(1, Params().ssaaSamples));
+    tm.headroom       = m_headroom;
     m_tonemap.Push(cmd, tm);
     vkCmdDispatch(cmd, (w + 7) / 8, (h + 7) / 8, 1);
 }

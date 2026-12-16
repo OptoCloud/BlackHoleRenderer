@@ -2,6 +2,7 @@
 
 #include "Platform/Window.h"
 #include "Renderer/Renderer.h"
+#include "PostProcessCore/DisplayEncode.h"
 #include "Utils/Log.h"
 
 namespace bhr {
@@ -50,6 +51,10 @@ void UpdateDisplayOutput(const DisplayOutputCtx& c)
     }
     const float paperWhite = PaperWhiteNits(s, st.display ? &*st.display : nullptr);
     c.renderer.SetOutputWhite(paperWhite, paperWhite * s.uiWhite);
+    // The highlight room above paper white of an HDR output (VR and the SDR modes have none).
+    st.headroom = !c.vrActive && IsHdr(c.renderer.GetOutputMode())
+                      ? post::DisplayHeadroom(PeakNits(s, st.display ? &*st.display : nullptr), paperWhite)
+                      : 1.0f;
 }
 
 } // namespace bhr

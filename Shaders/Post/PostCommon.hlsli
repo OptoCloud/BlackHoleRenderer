@@ -91,7 +91,7 @@ struct PostParams
     uint  stressSeed;
     float stressDose;
     float stressTidalPeak;
-    uint  pad0;
+    float displayHeadroom;   // peak / paper white of an HDR display; 0 or 1 = SDR (ApplyTonemap)
     uint  pad1;
     uint  pad2;
 };

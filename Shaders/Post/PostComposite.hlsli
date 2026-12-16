@@ -72,7 +72,7 @@ PP_FN float3 CompositeTonemapPixel(PostImg hdr, int w, int h, int px, int py,
     if (s.stressRadiation > 0.0f)
         c += RadiationHitsPixel(px, py, w, h, s);
     c = SensorPixel(c, px, py, w, h, upset, s);
-    float3 mapped = ApplyTonemap(c, s.tonemap);
+    float3 mapped = ApplyTonemap(c, s.tonemap, s.displayHeadroom);
     return GammaEncode(mapped, s.gamma);
 }
 

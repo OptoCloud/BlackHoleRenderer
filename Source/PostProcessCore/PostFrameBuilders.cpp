@@ -14,6 +14,7 @@ PostParams MakePostParams(const PostProcessSettings& s)
     PostParams p{};
     p.exposureEV          = s.exposureEV;
     p.tonemap             = static_cast<uint>(s.tonemap);
+    p.displayHeadroom     = s.displayHeadroom;
     p.gamma               = s.gamma;
     p.bloomEnable         = s.bloomEnable ? 1u : 0u;
     p.bloomMode           = static_cast<uint>(s.bloomMode);

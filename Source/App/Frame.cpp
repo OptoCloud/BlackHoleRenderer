@@ -67,7 +67,14 @@ bool Application::Frame(bool poll, const ShotRequest& shot, FrameClock& clock)
     // The window's output mode follows its monitor; scripted runs keep the 8-bit path and
     // never query the display.
     if (!Scripted())
+    {
         UpdateDisplayOutput({*m_renderer, m_live->output, m_live->set.display, m_window, m_vr->IsActive(), glfwGetTime()});
+        // Highlights above paper white on an HDR output: the full render's composite and the
+        // post chains roll off to the display's headroom (the preview's display pass reads
+        // the same value). Scripted runs keep 1, so files and captures never depend on it.
+        m_tile->SetDisplayHeadroom(m_live->output.headroom);
+        m_post.settings.displayHeadroom = m_live->output.headroom;
+    }
 
     // VR owns the whole frame (its own pacing, per-eye renderers, submission).
     if (m_vr->IsActive())

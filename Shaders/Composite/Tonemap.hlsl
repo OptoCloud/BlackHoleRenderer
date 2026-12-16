@@ -25,9 +25,12 @@ struct Push
     float bloomIntensity;
     float maxClosestR;   // influence radius, used to normalize closest-approach heatmap
     uint  maxSsaaSamples; // used to normalize SSAA count heatmap
+    float headroom;      // peak / paper white of an HDR display (1 = SDR Reinhard)
 };
 
 #include "../BlackHole/Codes.hlsli"
+#include "Post/PostCompat.hlsli"
+#include "Post/PostHeadroom.hlsli"
 
 [[vk::push_constant]] Push pc;
 
@@ -39,11 +42,6 @@ struct Push
 [[vk::binding(5, 0)]] [[vk::image_format("r32f")]]    RWTexture2D<float>  g_ClosestR;
 [[vk::binding(6, 0)]] [[vk::image_format("r32ui")]]   RWTexture2D<uint>   g_SsaaCount;
 [[vk::binding(7, 0)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> g_EscapeDir;
-
-float3 Reinhard(float3 x)
-{
-    return x / (x + 1.0);
-}
 
 // Bilinear-upsample the 1/2-res bloom mip[0].
 float3 BloomGlow(uint2 px)
@@ -106,7 +104,7 @@ void main(uint3 id : SV_DispatchThreadID)
     // swapchain, which applies the sRGB (gamma) encode. Encoding here too would
     // double-gamma and wash everything brighter than the sparse preview (which
     // writes linear and gets the single blit encode).
-    float3 final = Reinhard(hdr);
+    float3 final = TonemapReinhardH(hdr, pc.headroom);
 
     // Debug view overlays.
     if (pc.debugView == 1u)

@@ -15,6 +15,8 @@
 #ifndef POST_DISPLAY_ENCODE_HLSLI
 #define POST_DISPLAY_ENCODE_HLSLI
 
+#include "Post/PostHeadroom.hlsli"   // TonemapReinhardH
+
 // SMPTE ST 2084 constants (exact rationals of the standard).
 PP_CONST float kPqM1 = 2610.0f / 16384.0f;          // 0.1593017578125
 PP_CONST float kPqM2 = 2523.0f / 4096.0f * 128.0f;  // 78.84375
@@ -53,17 +55,6 @@ PP_FN float3 Rec709ToRec2020(float3 c)
     return float3(pdot(float3(0.6274039f, 0.3292830f, 0.0433131f), c),
                   pdot(float3(0.0690973f, 0.9195404f, 0.0113623f), c),
                   pdot(float3(0.0163914f, 0.0880133f, 0.8955953f), c));
-}
-
-// The highlight roll-off to a display's headroom h = peak / paper white (per channel):
-// x / (1 + x / h), slope 1 at 0, asymptote h. h <= 1 is the SDR curve, Reinhard x / (x + 1),
-// written exactly as the display pass and the full render's composite always wrote it, so
-// the SDR path stays bit-identical.
-PP_FN float3 TonemapReinhardH(float3 x, float h)
-{
-    if (h <= 1.0f)
-        return x / (x + 1.0f);
-    return x / (1.0f + x / h);
 }
 
 // One channel of the output encoding: `v` is display-relative for kEncodeSrgb and nits for

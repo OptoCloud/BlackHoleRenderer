@@ -38,5 +38,9 @@ inline void StoreHalf4(Half4* buf, int x, int y, int w, const Vec3& rgb, float a
 }
 
 inline Vec3     ApplyTonemap(const Vec3& hdr, TonemapOperator op) { return ApplyTonemap(hdr, static_cast<uint>(op)); }
+inline Vec3     ApplyTonemap(const Vec3& hdr, TonemapOperator op, float headroom)
+{
+    return ApplyTonemap(hdr, static_cast<uint>(op), headroom);
+}
 
 } // namespace bhr::post

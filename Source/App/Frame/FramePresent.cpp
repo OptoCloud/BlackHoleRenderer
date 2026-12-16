@@ -45,7 +45,8 @@ void PresentView(const PresentCtx& c, RenderMode effective, bool pictureChanged)
     DisplayParams params{.transform      = DisplayTransform::ExposureReinhard,
                          .exposureEV     = c.tile.GetExposureEV(),
                          .ditherStrength = DitherStrength(live.set, c.renderer.GetOutputMode() == OutputMode::Sdr8),
-                         .ditherSeed     = live.ditherFrame};
+                         .ditherSeed     = live.ditherFrame,
+                         .headroom       = live.output.headroom};
 
     // A graded view lives in its post chain's own image (display-referred already).
     if (const GpuPostChain* post = live.shownPost; post != nullptr && live.postPresent.Ready())

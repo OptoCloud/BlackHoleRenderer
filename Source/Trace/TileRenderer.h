@@ -140,6 +140,10 @@ public:
     float GetExposureEV() const { return m_exposureEV; }
     void SetBloomIntensity(float b) { m_bloomIntensity = b; }
     float GetBloomIntensity() const { return m_bloomIntensity; }
+    // Peak / paper white of an HDR display (1 = SDR): the composite's Reinhard curve rolls off
+    // to it instead of to 1, so highlights go above paper white. Never below 1.
+    void SetDisplayHeadroom(float h) { m_headroom = h > 1.0f ? h : 1.0f; }
+    float GetDisplayHeadroom() const { return m_headroom; }
 
     // ---- Trace scheduling -----------------------------
     // The frame is traced in small fixed UNITS (batchWidth x 8 pixels, the size
@@ -266,6 +270,7 @@ private:
     float     m_exposureEV = 0.0f;
     bool      m_analyticMode = false;
     float     m_bloomIntensity = 1.0f;
+    float     m_headroom = 1.0f;
 
     // Single full-frame render state: trace the whole frame in one pass after a
     // Restart() (which also clears to black), then idle (re-tonemap only) until
@@ -280,7 +285,7 @@ private:
     {
         VkImage  out = VK_NULL_HANDLE;
         uint32_t w = 0, h = 0, debugView = 0, maxSteps = 0, ssaa = 0;
-        float    exposureEV = 0.f, bloom = 0.f, influence = 0.f;
+        float    exposureEV = 0.f, bloom = 0.f, influence = 0.f, headroom = 1.f;
         bool     skipNormal = false;
         bool operator==(const CompositeKey&) const = default;
     };

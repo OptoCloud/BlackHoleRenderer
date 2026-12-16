@@ -97,6 +97,10 @@ struct PostProcessSettings
     float           exposureEV = 0.0f;
     TonemapOperator tonemap    = TonemapOperator::ACES;
     float           gamma      = 2.2f;   // <= 0 disables the gamma encode
+    // Peak / paper white of the HDR display the picture is shown on, set by the host each frame
+    // (never saved or loaded; the files stay display independent): above 1 the tone map rolls
+    // off to it instead of to 1 (ApplyTonemap). 1 = an SDR display.
+    float           displayHeadroom = 1.0f;
 
     // Bloom. Composited additively over the HDR. Two models:
     //   Lens  - the whole exposed image convolved (FFT) with the lens point spread

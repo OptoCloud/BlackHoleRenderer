@@ -73,6 +73,7 @@ struct DisplayOutputState
     bool                       lastVr      = false;
     bool                       polled      = false;
     double                     nextPoll    = 0.0;    // glfwGetTime seconds
+    float                      headroom    = 1.0f;   // peak / paper white of the HDR output in use, else 1
 };
 
 } // namespace bhr

@@ -179,6 +179,32 @@ TEST(GpuPost, ToneMapsAndExposure)
     }
 }
 
+// A display with headroom: the GPU chain (PostParams::displayHeadroom through the uploaded
+// frame constants) against the CPU backend on the same source, and the independent fact
+// that the highlights end above paper white (1) for Reinhard, ACES and AgX, below the peak.
+TEST(GpuPost, ToneMapsWithDisplayHeadroom)
+{
+    REQUIRE_GPU_POST();
+    const float headroom = 4.0f;
+    for (TonemapOperator op : {TonemapOperator::Reinhard, TonemapOperator::ACES, TonemapOperator::AgX})
+    {
+        PostProcessSettings s = Base();
+        s.bloomEnable = false;
+        s.tonemap = op;
+        s.exposureEV = 1.0f;
+        s.gamma = 1.0f;
+        s.displayHeadroom = headroom;
+        ExpectClose(RunCase("tonemap headroom", s));
+
+        const std::vector<Half4> gpu = GpuPostHarness::Get().Run(s, 320, 180, Scene(320, 180), nullptr, nullptr);
+        float peak = 0.0f;
+        for (const Half4& p : gpu)
+            peak = std::max(peak, geo::HalfBitsToFloat(p.x));
+        EXPECT_GT(peak, 1.05f) << "op " << static_cast<int>(op);          // above paper white
+        EXPECT_LT(peak, headroom * 1.001f) << "op " << static_cast<int>(op); // never past the peak
+    }
+}
+
 TEST(GpuPost, PyramidBloomCaVignetteGrain)
 {
     REQUIRE_GPU_POST();
