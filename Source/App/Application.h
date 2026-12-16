@@ -397,8 +397,6 @@ private:
     PostState m_post;                   // settings, drivers, CPU grade (App/State/PostState.h)
     // Draws every post control on `m_post.settings`; returns true on a change.
     bool DrawPostSettingsControls();
-    void UpdatePostResolved(long frameNo);
-    void EnsurePostTrack();
 
     // ---- VR state ----------------------------------------------------------
     static constexpr float kVRMinFps = 24.0f;   // hard floor the governor defends

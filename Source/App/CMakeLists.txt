@@ -1,4 +1,5 @@
-# The pure-CPU part of the app (no Vulkan / ImGui), shared with the tests.
+# The pure-CPU part of the app (no Vulkan / ImGui), shared with the tests: the app state
+# structs in State/ and their free functions.
 add_library(AppCore STATIC
     Timeline.cpp
     FlightModel.cpp
@@ -6,11 +7,12 @@ add_library(AppCore STATIC
     UiShell.cpp
     State/CameraMotion.cpp
     State/ModeState.cpp
+    State/PostState.cpp
     State/TimelinePlayer.cpp
     PlaybackStrip.cpp
 )
 target_include_directories(AppCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
-target_link_libraries(AppCore PUBLIC Utils Scene Physics Universe nlohmann_json::nlohmann_json)
+target_link_libraries(AppCore PUBLIC Utils Scene Physics Universe PostProcessBackend nlohmann_json::nlohmann_json)
 
 add_executable(BlackHoleRenderer
     Main.cpp

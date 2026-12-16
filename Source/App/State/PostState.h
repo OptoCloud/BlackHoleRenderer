@@ -11,6 +11,9 @@
 
 namespace bhr {
 
+struct BlackHoleParams;
+class Timeline;
+
 struct PostState
 {
     // THE post settings: live preview, VR and the graded final frame all read this one struct.
@@ -37,5 +40,18 @@ struct PostState
     // GPU post FX on the live view (desktop preview and VR; BHR_VR_POST).
     bool                        livePostEnabled = false;
 };
+
+// The timeline's drivers, one sample per frame at the timeline's fps (the frames a sequence
+// job renders), mapped exactly as PostProcessor maps the rendered EXRs' telemetry, into
+// s.track. Rebuilt only when the keys or the mapping change. `params`: the parameters the
+// timeline is evaluated against (those of the body the timeline was recorded around).
+void EnsurePostTrack(PostState& s, const Timeline& tl, const BlackHoleParams& params);
+
+// This frame's grade: s.settings resolved against the drivers, into s.resolved. fromTimeline:
+// the timeline's telemetry is under the camera (and not overridden), so the drivers are the
+// track's frame at sampleTime with its history; else the manual drivers alone at frameNo.
+// Sets s.dirty (the CPU grade follows the drivers too) and returns true when the resolved
+// settings changed, the per-frame frameIndex aside.
+bool ResolvePost(PostState& s, bool fromTimeline, double sampleTime, uint32_t frameNo);
 
 } // namespace bhr

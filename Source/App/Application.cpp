@@ -1009,7 +1009,13 @@ void Application::MainLoop()
         if (shotFrame < 0 && !headless)
             ProcessInput();
         AutosaveSettings();                 // no-op for scripted runs
-        UpdatePostResolved(frameNo);        // this frame's drivers -> the grade every chain uses
+        {
+            // This frame's drivers -> the grade every chain uses (App/State/PostState.h).
+            const bool fromTimeline = CurrentTelemetry() && !m_post.manualOverride;
+            if (fromTimeline)
+                EnsurePostTrack(m_post, m_timeline, m_blackHole.Params());
+            ResolvePost(m_post, fromTimeline, m_player.sampleTime, static_cast<uint32_t>(frameNo));
+        }
 
         // VR owns the whole frame (its own pacing, per-eye renderers, submission).
         if (m_vr.IsActive())
@@ -2931,68 +2937,6 @@ TimelineKey Application::CaptureKey(double t) const
     k.fovY   = m_camera.GetFovY();
     k.params = m_blackHole.Params();
     return k;
-}
-
-// The timeline's drivers, one sample per frame at the timeline's fps (the frames a sequence
-// job renders), mapped exactly as PostProcessor maps the rendered EXRs' telemetry. Rebuilt
-// when the keys or the mapping change.
-void Application::EnsurePostTrack()
-{
-    uint64_t key = 1469598103934665603ull;
-    auto mix = [&](double v) { uint64_t b; std::memcpy(&b, &v, 8); key = (key ^ b) * 1099511628211ull; };
-    mix(m_timeline.fps);
-    mix(static_cast<double>(m_timeline.keys.size()));
-    const post::PostDriverMapping& m = m_post.settings.driverMapping;
-    for (double v : {m.fluxLo, m.fluxHi, m.tidalLo, m.tidalHi, m.tempLo, m.tempHi, m.gloadLo, m.gloadHi}) mix(v);
-    for (const TimelineKey& k : m_timeline.keys)
-    {
-        mix(k.t); mix(k.pos.x); mix(k.yaw); mix(k.pitch); mix(k.roll);
-        mix(k.hasTelemetry ? k.telemetry.tidal_g + 3.0 * k.telemetry.radiationFlux_Wm2 + 7.0 * k.telemetry.temperatureK : -1.0);
-    }
-    if (key == m_post.trackKey) return;
-    m_post.trackKey = key;
-    m_post.track.fps = m_timeline.fps > 0.0 ? m_timeline.fps : 30.0;
-    m_post.track.frames.clear();
-    Camera cam;   // SetLook alone decides the view (the basis does not depend on the rest)
-    const int n = m_timeline.FrameCount();
-    for (int i = 0; i < n; ++i)
-    {
-        const TimelineSample s = m_timeline.Evaluate(static_cast<double>(i) / m_post.track.fps, m_blackHole.Params());
-        post::PostTelemetry t;
-        if (s.hasTelemetry)
-        {
-            const TimelineTelemetry& tm = s.telemetry;
-            t.flux_Wm2 = tm.radiationFlux_Wm2; t.tidal_g = tm.tidal_g; t.temperatureK = tm.temperatureK;
-            t.properAccel_g = tm.properAccel_g; t.speedLocal = tm.speedLocal; t.thrust = tm.thrust;
-            t.hasAxis = glm::length(tm.tidalAxis) > 0.0;   // as the EXR header (TelemetryToJson)
-            for (int c = 0; c < 3; ++c) t.tidalAxis[c] = tm.tidalAxis[c];
-            cam.SetLook(s.pos, s.yaw, s.pitch, s.roll);
-            const DMat4 invV = glm::inverse(cam.GetViewMatrix());
-            for (int c = 0; c < 3; ++c) { t.right[c] = invV[0][c]; t.up[c] = invV[1][c]; }
-            t.hasBasis = true;
-        }
-        m_post.track.frames.push_back(post::PostSampleFromTelemetry(t, m_post.settings.driverMapping));
-    }
-}
-
-void Application::UpdatePostResolved(long frameNo)
-{
-    const TimelineTelemetry* tm = CurrentTelemetry();
-    if (tm && !m_post.manualOverride)
-    {
-        EnsurePostTrack();
-        const double f = std::max(0.0, std::round(m_player.sampleTime * m_post.track.fps));
-        m_post.frameIn = post::PostFrameInSequence(m_post.track, m_post.settings, static_cast<uint32_t>(f));
-    }
-    else
-        m_post.frameIn = post::PostFrameAlone(m_post.manualDrivers, m_post.settings, static_cast<uint32_t>(frameNo));
-    const post::PostProcessSettings r = post::ResolvePostFrame(m_post.settings, m_post.frameIn);
-    // frameIndex animates grain and the failures; the chains set it per frame themselves.
-    post::PostProcessSettings a = r, b = m_post.resolved;
-    a.frameIndex = b.frameIndex = 0;
-    if (!(a == b))
-        m_post.dirty = true;   // the CPU grade of a converged frame follows the drivers too
-    m_post.resolved = r;
 }
 
 void Application::ApplyTimelineSample(double t)
