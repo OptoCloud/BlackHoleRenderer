@@ -1,15 +1,15 @@
 // Cockpit overlay (H): reticle, prograde markers, pitch ladder, altitude and speed tapes,
 // heading strip.
 
-#include "App/Application.h"
-#include "VR/VRSystem.h"
+#include "App/FlightModel.h"
+#include "App/Timeline.h"
+#include "App/Ui/Panels.h"
+#include "App/Ui/UiState.h"
+#include "App/Ui/UiView.h"
 #include "App/Ui/UiHelpers.h"
 #include "UI/UiKit.h"
 
 #include <imgui.h>
-
-#define GLFW_INCLUDE_NONE
-#include <GLFW/glfw3.h>
 
 #include <algorithm>
 #include <cctype>
@@ -22,7 +22,7 @@ namespace bhr {
 // ---- Cockpit overlay (layout D, toggled with H) ---------------------------------------
 // Altitude and speed tapes, a reticle with a pitch ladder whose zero line is the disk
 // plane, and a heading strip. Sized small on purpose.
-void Application::DrawCockpit()
+void DrawCockpit(const UiView& v, const HudState& hud, const FlightModel& flight)
 {
     const auto [o, d, sc, fonts, h] = BeginHud();
     ImDrawList* dl = h.dl;
@@ -32,16 +32,14 @@ void Application::DrawCockpit()
     const float fs = 11.0f * sc, cap = 9.5f * sc;
     const double deg = 180.0 / PI;
     char buf[64];
-    double r, alt, lat;
-    HudValues(r, alt, lat);
+    const double alt = v.altOverM;
 
     const ImVec2 c(o.x + d.x * 0.5f, o.y + d.y * 0.5f);
 
     // In the headset the HUD is a head-locked cylinder (see SubmitVRPanel): angles map to pixels at
     // image width / the wrapped angle, and every marker is read against the head, not the rig.
-    DVec3 hf, hr, hu;
-    const bool vrHud = m_vr->IsActive() && VrHeadBasis(hf, hr, hu);
-    const float vrPxPerRad = d.x / static_cast<float>(glm::radians(static_cast<double>(std::clamp(m_vrs.hudFovDeg, 40.0f, 160.0f))));
+    const bool vrHud = v.vrHud;
+    const float vrPxPerRad = d.x / static_cast<float>(glm::radians(static_cast<double>(std::clamp(v.vrHudFovDeg, 40.0f, 160.0f))));
 
     // Reticle.
     const float g = 5.0f * sc, a = 16.0f * sc;
@@ -51,35 +49,30 @@ void Application::DrawCockpit()
     dl->AddLine(ImVec2(c.x, c.y - a), ImVec2(c.x, c.y - g), cLine, std::max(1.0f, sc));
     dl->AddLine(ImVec2(c.x, c.y + g), ImVec2(c.x, c.y + a), cLine, std::max(1.0f, sc));
 
-    double attPitch, attRoll, attHdg;
-    HudAttitude(attPitch, attRoll, attHdg);
+    const double attPitch = v.attPitchDeg, attRoll = v.attRollRad, attHdg = v.attHeadingDeg;
 
     // Prograde / retrograde: where the ship is going, and the opposite, relative to the hole.
-    if (m_flight.on && glm::dot(m_flight.mom, m_flight.mom) > 1e-12)
+    if (flight.on && glm::dot(flight.mom, flight.mom) > 1e-12)
     {
-        DVec3 bf, br, bu;
-        if (!vrHud)
-            m_scene.camera.GetBasis(bf, br, bu);
-        else
-            VrHeadBasis(bf, br, bu);
-        const DVec3 vd = glm::normalize(m_flight.mom);
-        const float focal = d.y * 0.5f / static_cast<float>(std::tan(m_scene.camera.GetFovY() * 0.5));
+        const DVec3 bf = v.viewF, br = v.viewR, bu = v.viewU;   // the camera's, or the head's in VR
+        const DVec3 vd = glm::normalize(flight.mom);
+        const float focal = d.y * 0.5f / static_cast<float>(std::tan(v.fovYRad * 0.5));
         const ImU32 cMark = ui::DisplayU32(0.78f, 0.96f, 0.30f, 0.95f);
         const float th = std::max(1.5f, 1.5f * sc), rad = 9.0f * sc, pad = 34.0f * sc;
-        auto mark = [&](const DVec3& v, bool pro) {
-            const double z = glm::dot(v, bf);
+        auto mark = [&](const DVec3& dir, bool pro) {
+            const double z = glm::dot(dir, bf);
             ImVec2 p;
             if (vrHud)
             {
                 // The HUD is a cylinder around the head: x is the azimuth, y the height on the cylinder.
-                const double hz = std::sqrt(z * z + glm::dot(v, br) * glm::dot(v, br));
-                p = ImVec2(c.x + static_cast<float>(std::atan2(glm::dot(v, br), z)) * vrPxPerRad,
-                           c.y - static_cast<float>(hz > 1e-9 ? glm::dot(v, bu) / hz : 0.0) * vrPxPerRad);
+                const double hz = std::sqrt(z * z + glm::dot(dir, br) * glm::dot(dir, br));
+                p = ImVec2(c.x + static_cast<float>(std::atan2(glm::dot(dir, br), z)) * vrPxPerRad,
+                           c.y - static_cast<float>(hz > 1e-9 ? glm::dot(dir, bu) / hz : 0.0) * vrPxPerRad);
             }
             else
             {
                 if (z <= 1e-3) return;                          // behind the ship
-                p = ImVec2(c.x + static_cast<float>(glm::dot(v, br) / z) * focal, c.y - static_cast<float>(glm::dot(v, bu) / z) * focal);
+                p = ImVec2(c.x + static_cast<float>(glm::dot(dir, br) / z) * focal, c.y - static_cast<float>(glm::dot(dir, bu) / z) * focal);
             }
             const bool off = p.x < o.x + pad || p.x > o.x + d.x - pad || p.y < o.y + pad || p.y > o.y + d.y - pad;
             p.x = std::clamp(p.x, o.x + pad, o.x + d.x - pad);
@@ -108,7 +101,7 @@ void Application::DrawCockpit()
     {
         const double pitch = attPitch, roll = attRoll;
         const float ppd = vrHud ? vrPxPerRad * static_cast<float>(PI / 180.0)
-                                : d.y / static_cast<float>(std::max(m_scene.camera.GetFovY() * deg, 1.0));   // pixels per degree
+                                : d.y / static_cast<float>(std::max(v.fovYRad * deg, 1.0));   // pixels per degree
         const float cr = std::cos(static_cast<float>(-roll)), sr = std::sin(static_cast<float>(-roll));
         const float reach = d.y * 0.38f;
         for (int k = -9; k <= 9; ++k)
@@ -123,7 +116,7 @@ void Application::DrawCockpit()
             dl->AddLine(rot(-half, yoff), rot(-gap, yoff), col, std::max(1.0f, sc));
             dl->AddLine(rot(gap, yoff), rot(half, yoff), col, std::max(1.0f, sc));
             if (zero)
-                h.Text(fonts.title, cap, rot(half + 6.0f * sc, yoff - cap * 0.5f), cAccent, m_flight.hudFrame ? "HORIZON" : "DISK PLANE");
+                h.Text(fonts.title, cap, rot(half + 6.0f * sc, yoff - cap * 0.5f), cAccent, flight.hudFrame ? "HORIZON" : "DISK PLANE");
             else
             {
                 std::snprintf(buf, sizeof(buf), "%+d", k * 10);
@@ -133,9 +126,9 @@ void Application::DrawCockpit()
     }
 
     // Vertical tapes.
-    const TimelineTelemetry* tm = CurrentTelemetry();
-    const bool haveC = m_flight.on || (tm && std::isfinite(tm->speedLocal));
-    const double speed = m_flight.on ? FlightSpeed() : haveC ? tm->speedLocal : m_scene.camera.GetMoveSpeed();
+    const TimelineTelemetry* tm = v.telemetry;
+    const bool haveC = flight.on || (tm && std::isfinite(tm->speedLocal));
+    const double speed = flight.on ? v.flightSpeed : haveC ? tm->speedLocal : v.moveSpeed;
     // nines: a speed tape near c. The scale is N = -log10(1 - v) (one major tick per extra 9:
     // 0.9, 0.99, 0.999, ...), so it keeps climbing and never reaches 1; eps = 1 - v, accurate.
     auto tape = [&](float x, bool right, double value, const char* label, bool nines = false, double eps = 1.0) {
@@ -151,15 +144,15 @@ void Application::DrawCockpit()
         dl->PushClipRect(ImVec2(x0, y0), ImVec2(x1, y1), true);
         for (int i = 0; i <= 9; ++i)
         {
-            const double v = first + i * step;
-            const float y = c.y - static_cast<float>((v - value) * pxPerUnit);
+            const double tv = first + i * step;
+            const float y = c.y - static_cast<float>((tv - value) * pxPerUnit);
             const float tx = right ? x0 : x1;
             dl->AddLine(ImVec2(tx, y), ImVec2(tx + (right ? 6.0f : -6.0f) * sc, y), cLine, std::max(1.0f, sc));
             if (nines)
             {
                 // Label whole nines only: 0.9, 0.99, ... then 1-1e-k.
-                const double k = std::round(v);
-                if (std::abs(v - k) > 1e-6 || k < 1.0) continue;
+                const double k = std::round(tv);
+                if (std::abs(tv - k) > 1e-6 || k < 1.0) continue;
                 if (k <= 8.0)
                 {
                     int q = 0;
@@ -171,7 +164,7 @@ void Application::DrawCockpit()
                     std::snprintf(buf, sizeof(buf), "1-1e-%d", static_cast<int>(k));
             }
             else
-                std::snprintf(buf, sizeof(buf), "%.6g", std::abs(v) < step * 1e-6 ? 0.0 : v);
+                std::snprintf(buf, sizeof(buf), "%.6g", std::abs(tv) < step * 1e-6 ? 0.0 : tv);
             h.Text(fonts.mono, cap, ImVec2(right ? x0 + 9.0f * sc : x1 - 9.0f * sc, y - cap * 0.5f), cDim, buf, right ? 0 : 1);
         }
         dl->PopClipRect();
@@ -196,19 +189,17 @@ void Application::DrawCockpit()
             std::snprintf(out, n, "%s %s", prefix, geom ? "M" : metre ? "METRES" : u);
         };
         char la[32], ls[32];
-        const units::Value va = HudDist(alt);
+        const units::Value va = HudDist(v, hud.distUnit, alt);
         label(la, sizeof(la), "ALT", va.unit);
         tape(o.x + inset, false, va.v, la);
         // Free-fly camera speed is world units per real second: a coordinate rate, shown in
         // the same units for scale (it is not a physical speed and can exceed c).
-        const BlackHoleParams& bpU = TracedBody();
-        const double inC = haveC ? speed
-                                 : speed / bpU.mass * units::MetresPerM(bpU.bhLog10SolarMass) / units::kC;
-        const units::Value vs = HudSpeed(inC);
+        const double inC = haveC ? speed : speed / v.mass * v.metresPerM / units::kC;
+        const units::Value vs = HudSpeed(hud.speedUnit, inC);
         label(ls, sizeof(ls), haveC ? "SPEED" : "FLY", vs.unit);
         // Near c the c tape switches to the nines scale. eps = 1 - v from the flight model (exact
         // to the last nine) or from the timeline telemetry's speed.
-        const double eps = m_flight.on ? m_flight.SpeedDeficit(m_scene.camera, bpU) : 1.0 - inC;
+        const double eps = flight.on ? v.flightSpeedDeficit : 1.0 - inC;
         const bool nines = haveC && std::strcmp(vs.unit, "c") == 0 && eps < 0.1;
         tape(o.x + d.x - inset, true, vs.v, ls, nines, eps);
     }
@@ -223,13 +214,13 @@ void Application::DrawCockpit()
         dl->PushClipRect(ImVec2(x0, y0 - 2.0f), ImVec2(x0 + w, y0 + sh), true);
         for (int t = -35; t <= 35; t += 5)
         {
-            const double v = std::floor(hdg / 5.0) * 5.0 + t;
-            const float x = c.x + static_cast<float>(v - hdg) * ppd;
-            const bool major = (static_cast<int>(std::lround(v)) % 15) == 0;
+            const double hv = std::floor(hdg / 5.0) * 5.0 + t;
+            const float x = c.x + static_cast<float>(hv - hdg) * ppd;
+            const bool major = (static_cast<int>(std::lround(hv)) % 15) == 0;
             dl->AddLine(ImVec2(x, y0), ImVec2(x, y0 + (major ? 5.0f : 3.0f) * sc), cLine, std::max(1.0f, sc));
             if (major)
             {
-                int lab = static_cast<int>(std::lround(v)) % 360;
+                int lab = static_cast<int>(std::lround(hv)) % 360;
                 if (lab < 0) lab += 360;
                 std::snprintf(buf, sizeof(buf), "%03d", lab);
                 h.Text(fonts.mono, cap, ImVec2(x, y0 + 6.0f * sc), cDim, buf, 2);

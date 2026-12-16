@@ -96,6 +96,14 @@ UiView Application::MakeUiView() const
     v.fovYRad  = m_scene.camera.GetFovY();
     HudAttitude(v.attPitchDeg, v.attRollRad, v.attHeadingDeg);
     v.flightSpeed = FlightSpeed();
+    if (m_flight.on)
+        v.flightSpeedDeficit = m_flight.SpeedDeficit(m_scene.camera, bp);
+    v.moveSpeed = m_scene.camera.GetMoveSpeed();
+    v.mass      = bp.mass;
+    v.vrHud = m_vr->IsActive() && VrHeadBasis(v.viewF, v.viewR, v.viewU);
+    if (!v.vrHud)
+        m_scene.camera.GetBasis(v.viewF, v.viewR, v.viewU);
+    v.vrHudFovDeg = m_vrs.hudFovDeg;
     v.telemetry   = CurrentTelemetry();
     v.binds       = &m_binds;
     return v;

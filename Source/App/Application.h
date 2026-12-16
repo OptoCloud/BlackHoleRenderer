@@ -195,11 +195,6 @@ private:
     void SetUiState(UiState s);
     void DrawMainMenu();
     void DrawHud(const UiView& view);
-    void DrawStatusBar();           // menu open / job running
-    bool RenderStateText(char* buf, size_t n, bool job) const;   // HUD render-state line; true = tracing
-    void DrawCornerHud();           // layout B: on while flying in a realtime view
-    void DrawRenderProgressHud();   // full render: progress while tracing, then a clean picture
-    void DrawCockpit();             // layout D: optional, H
     void DrawPlaybackOverlay();     // layout A (small): while a timeline plays
     void DrawTimelineDock();        // layout C: transport + scrubber, menu open
     void HudValues(double& rOverM, double& altOverM, double& latDeg) const;

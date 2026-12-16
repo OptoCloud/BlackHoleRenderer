@@ -8,6 +8,7 @@
 
 #include "App/State/ModeState.h"
 #include "App/Units.h"
+#include "Utils/Math.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -55,6 +56,13 @@ struct UiView
     double yawRad = 0.0, pitchRad = 0.0, rollRad = 0.0, fovYRad = 0.0;   // the camera
     double attPitchDeg = 0.0, attRollRad = 0.0, attHeadingDeg = 0.0;      // attitude in the HUD frame
     double flightSpeed = 0.0;           // c, seen by the local non-rotating observer
+    double flightSpeedDeficit = 1.0;    // 1 - v/c of the ship, exact near c (flight mode only)
+    double moveSpeed = 0.0;             // free-fly camera speed, world units per second
+    double mass = 1.0;                  // of the traced body (world units per M)
+    // The view axes the HUD reads against: the camera's, or the head's in a headset (vrHud).
+    DVec3  viewF{0.0, 0.0, -1.0}, viewR{1.0, 0.0, 0.0}, viewU{0.0, 1.0, 0.0};
+    bool   vrHud = false;               // the HUD is the headset's head-locked cylinder
+    float  vrHudFovDeg = 90.0f;         // the angle it wraps around
     const TimelineTelemetry* telemetry = nullptr;   // at the playhead, while the camera is there
 
     const KeyBindings* binds = nullptr;

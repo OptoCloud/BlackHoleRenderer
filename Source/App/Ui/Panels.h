@@ -7,12 +7,24 @@
 #include "App/State/ModeState.h"
 #include "App/State/SettingRanges.h"
 
+#include <cstddef>
+
 namespace bhr {
 
 struct UiView;
 struct HudState;
+class FlightModel;
 struct JobRunner;
 class UiCommands;
+
+// ---- HUD (App/Ui/Hud.cpp, CornerHud.cpp, Cockpit.cpp) ----
+// The HUD's render-state line ("PREVIEW", "FINAL 42 %", "JOB 12.0 %", ...). Returns whether
+// a full render is tracing.
+bool RenderStateText(const UiView& v, char* buf, std::size_t n, bool job);
+void DrawStatusBar(const UiView& v, const HudState& hud);           // menu open / job running
+void DrawRenderProgressHud(const UiView& v, const HudState& hud);   // full render: progress, then a clean picture
+void DrawCornerHud(const UiView& v, const HudState& hud);           // layout B: flying in a realtime view
+void DrawCockpit(const UiView& v, const HudState& hud, const FlightModel& flight);   // layout D: optional, H
 
 // Frame counter and graphs (F3).
 void DrawStatsOverlay(const UiView& v, const HudState& hud);

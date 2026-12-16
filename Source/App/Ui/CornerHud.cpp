@@ -1,13 +1,13 @@
 // Corner HUD: render state, frame counter, position and attitude in the four corners.
 
-#include "App/Application.h"
+#include "App/KeyBindings.h"
+#include "App/Ui/Panels.h"
+#include "App/Ui/UiState.h"
+#include "App/Ui/UiView.h"
 #include "App/Ui/UiHelpers.h"
 #include "UI/UiKit.h"
 
 #include <imgui.h>
-
-#define GLFW_INCLUDE_NONE
-#include <GLFW/glfw3.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -15,7 +15,7 @@
 namespace bhr {
 
 // ---- Corner HUD (layout B): everything in the four corners, the centre left free ---
-void Application::DrawCornerHud()
+void DrawCornerHud(const UiView& v, const HudState& hud)
 {
     const auto [o, d, sc, fonts, h] = BeginHud();
 
@@ -24,48 +24,46 @@ void Application::DrawCornerHud()
     const ImU32 cText = ui::DisplayU32(0.90f, 0.92f, 0.95f, 0.95f), cDim = ui::DisplayU32(0.62f, 0.66f, 0.72f, 0.90f);
     const ImU32 cAccent = ImGui::GetColorU32(ui::Accent());
     char buf[160];
-    double r, alt, lat;
-    HudValues(r, alt, lat);
+    const double r = v.rOverM, alt = v.altOverM, lat = v.latDeg;
 
     // Top left: render state.
     {
-        const bool tracing = RenderStateText(buf, sizeof(buf), false);
+        const bool tracing = RenderStateText(v, buf, sizeof(buf), false);
         float y = o.y + m;
         h.Text(fonts.title, big, ImVec2(o.x + m, y), tracing ? cAccent : cText, buf);
         y += big + 5.0f * sc;
         if (tracing)
-            y = h.Progress(ImVec2(o.x + m, y), 120.0f * sc, m_tile.GetProgress(), cAccent);
-        const auto ext = m_renderer.GetRenderExtent();
-        std::snprintf(buf, sizeof(buf), "%u x %u", ext.width, ext.height);
+            y = h.Progress(ImVec2(o.x + m, y), 120.0f * sc, v.traceProgress, cAccent);
+        std::snprintf(buf, sizeof(buf), "%u x %u", v.renderW, v.renderH);
         h.Text(fonts.mono, cap + 1.0f * sc, ImVec2(o.x + m, y), cDim, buf);
-        if (RenderLocked())
+        if (v.renderLocked)
         {
-            LockedText(buf, LockReason());
+            LockedText(buf, v.lockReason);
             h.Text(fonts.mono, cap + 1.0f * sc, ImVec2(o.x + m, y + line), ImGui::GetColorU32(ui::Warn()), buf);
         }
     }
     // Top right: frame counter with a small frame-time trace.
     {
-        const float ms = m_hud.frameMs.Last();
+        const float ms = hud.frameMs.Last();
         const float xr = o.x + d.x - m;
         float y = o.y + m;
         std::snprintf(buf, sizeof(buf), "%.1f FPS", ms > 0.0f ? 1000.0f / ms : 0.0f);
         h.Text(fonts.title, big, ImVec2(xr, y), cText, buf, 1);
         y += big + 5.0f * sc;
         const float gw = 120.0f * sc, gh = 22.0f * sc;
-        const int n = m_hud.frameMs.Size();
-        const float top = std::max(33.4f, m_hud.frameMs.Max());
+        const int n = hud.frameMs.Size();
+        const float top = std::max(33.4f, hud.frameMs.Max());
         ImVec2 pts[240];
         const int count = std::min(n, 240);
         for (int i = 0; i < count; ++i)
         {
-            const float v = m_hud.frameMs.Data()[n - count + i];
+            const float fv = hud.frameMs.Data()[n - count + i];
             pts[i] = ImVec2(xr - gw + gw * static_cast<float>(i) / static_cast<float>(count - 1),
-                            y + gh - gh * std::min(v / top, 1.0f));
+                            y + gh - gh * std::min(fv / top, 1.0f));
         }
         h.dl->AddPolyline(pts, count, ImGui::GetColorU32(ImVec4(ui::Accent().x, ui::Accent().y, ui::Accent().z, 0.85f)), 0, std::max(1.0f, sc));
         y += gh + 4.0f * sc;
-        std::snprintf(buf, sizeof(buf), "frame %.1f ms   trace %.1f ms", ms, m_hud.traceMs.Last());
+        std::snprintf(buf, sizeof(buf), "frame %.1f ms   trace %.1f ms", ms, hud.traceMs.Last());
         h.Text(fonts.mono, cap + 1.0f * sc, ImVec2(xr, y), cDim, buf, 1);
     }
     // Bottom left: position.
@@ -74,7 +72,7 @@ void Application::DrawCornerHud()
         SpacedText(h.dl, fonts.title, cap, ImVec2(o.x + m, y), cDim, "POSITION", cap * 0.22f);
         y += cap + 5.0f * sc;
         char q[64];
-        const units::Value vr = HudDist(r), va = HudDist(alt);
+        const units::Value vr = HudDist(v, hud.distUnit, r), va = HudDist(v, hud.distUnit, alt);
         units::Format(q, sizeof(q), vr.v);
         std::snprintf(buf, sizeof(buf), "r      %9s %s", q, vr.unit);  h.Text(fonts.mono, val, ImVec2(o.x + m, y), cText, buf); y += line;
         units::Format(q, sizeof(q), va.v);
@@ -88,14 +86,14 @@ void Application::DrawCornerHud()
         float y = o.y + d.y - m - 3.0f * line - cap - 4.0f * sc;
         SpacedTextRight(h.dl, fonts.title, cap, ImVec2(xr, y), cDim, "ATTITUDE", cap * 0.22f);
         y += cap + 5.0f * sc;
-        std::snprintf(buf, sizeof(buf), "yaw %+7.1f  pitch %+6.1f", m_scene.camera.GetYaw() * deg, m_scene.camera.GetPitch() * deg);
+        std::snprintf(buf, sizeof(buf), "yaw %+7.1f  pitch %+6.1f", v.yawRad * deg, v.pitchRad * deg);
         h.Text(fonts.mono, val, ImVec2(xr, y), cText, buf, 1); y += line;
-        std::snprintf(buf, sizeof(buf), "roll %+6.1f  fov %5.1f", m_scene.camera.GetRoll() * deg, m_scene.camera.GetFovY() * deg);
+        std::snprintf(buf, sizeof(buf), "roll %+6.1f  fov %5.1f", v.rollRad * deg, v.fovYRad * deg);
         h.Text(fonts.mono, val, ImVec2(xr, y), cText, buf, 1); y += line;
-        const bool bright = glfwGetTime() < m_hud.hintUntil;
-        const bool freefly = m_scene.camera.GetMode() == CameraMode::FreeFly;
+        const bool bright = v.now < hud.hintUntil;
+        const bool freefly = v.freeFly;
         char hint[256];
-        auto kn = [this](Action act) { return ImGui::GetKeyName(Key(act)); };
+        auto kn = [&v](Action act) { return ImGui::GetKeyName(v.binds->Key(act)); };
         if (!bright)
             std::snprintf(hint, sizeof(hint), "%s menu", kn(Action::Menu));
         else if (freefly)
