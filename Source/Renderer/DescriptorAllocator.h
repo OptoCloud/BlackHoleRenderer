@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Renderer/VkUnique.h"
+
 #include <vulkan/vulkan.h>
 #include <vector>
 
@@ -19,13 +21,12 @@ namespace bhr {
 //
 // API is unchanged from the old single-pool version, so existing call sites
 // keep working.
+//
+// The pools are VkUniques (move-only); the owner calls Shutdown before the device goes.
 // --------------------------------------------------------------------------
 class DescriptorAllocator
 {
 public:
-    DescriptorAllocator() = default;
-    ~DescriptorAllocator() = default;
-
     void Init(VkDevice device, uint32_t initialMaxSets);
     void Shutdown(VkDevice device);
 
@@ -40,18 +41,15 @@ public:
     [[nodiscard]] uint32_t GetPoolCount()      const { return static_cast<uint32_t>(m_ready.size() + m_used.size() + (m_current ? 1u : 0u)); }
     [[nodiscard]] uint32_t GetCurrentMaxSets() const { return m_currentMaxSets; }
 
-    DescriptorAllocator(const DescriptorAllocator&) = delete;
-    DescriptorAllocator& operator=(const DescriptorAllocator&) = delete;
-
 private:
-    static VkDescriptorPool CreatePool(VkDevice device, uint32_t maxSets);
-    VkDescriptorPool GrabPool(VkDevice device);
+    static UniqueDescriptorPool CreatePool(VkDevice device, uint32_t maxSets);
+    UniqueDescriptorPool GrabPool(VkDevice device);
 
-    VkDescriptorPool              m_current         = VK_NULL_HANDLE;
-    uint32_t                      m_currentMaxSets  = 0;
-    uint32_t                      m_nextMaxSets     = 0;     // size of the next pool to create
-    std::vector<VkDescriptorPool> m_ready;                   // reset, awaiting reuse
-    std::vector<VkDescriptorPool> m_used;                    // allocated from, need reset
+    UniqueDescriptorPool              m_current;
+    uint32_t                          m_currentMaxSets  = 0;
+    uint32_t                          m_nextMaxSets     = 0;     // size of the next pool to create
+    std::vector<UniqueDescriptorPool> m_ready;                   // reset, awaiting reuse
+    std::vector<UniqueDescriptorPool> m_used;                    // allocated from, need reset
 };
 
 } // namespace bhr

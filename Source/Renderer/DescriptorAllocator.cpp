@@ -5,6 +5,7 @@
 
 #include <array>
 #include <stdexcept>
+#include <utility>
 
 namespace bhr {
 
@@ -34,15 +35,9 @@ void DescriptorAllocator::Init(VkDevice device, uint32_t initialMaxSets)
     m_nextMaxSets   *= 2;
 }
 
-void DescriptorAllocator::Shutdown(VkDevice device)
+void DescriptorAllocator::Shutdown(VkDevice /*device: the one the pools were created on*/)
 {
-    if (m_current != VK_NULL_HANDLE)
-    {
-        vkDestroyDescriptorPool(device, m_current, nullptr);
-        m_current = VK_NULL_HANDLE;
-    }
-    for (auto p : m_ready) vkDestroyDescriptorPool(device, p, nullptr);
-    for (auto p : m_used)  vkDestroyDescriptorPool(device, p, nullptr);
+    m_current.reset();
     m_ready.clear();
     m_used.clear();
     m_currentMaxSets = 0;
@@ -52,29 +47,28 @@ void DescriptorAllocator::Shutdown(VkDevice device)
 void DescriptorAllocator::Reset(VkDevice device)
 {
     // Reset the currently-bound pool and move it to the used list.
-    if (m_current != VK_NULL_HANDLE)
+    if (m_current)
     {
-        vkResetDescriptorPool(device, m_current, 0);
-        m_ready.push_back(m_current);
-        m_current = VK_NULL_HANDLE;
+        vkResetDescriptorPool(device, m_current.get(), 0);
+        m_ready.push_back(std::move(m_current));
     }
     // Move used pools back to ready after resetting each.
-    for (auto p : m_used)
+    for (UniqueDescriptorPool& p : m_used)
     {
-        vkResetDescriptorPool(device, p, 0);
-        m_ready.push_back(p);
+        vkResetDescriptorPool(device, p.get(), 0);
+        m_ready.push_back(std::move(p));
     }
     m_used.clear();
 
     // Pick one as the current active pool.
     if (!m_ready.empty())
     {
-        m_current = m_ready.back();
+        m_current = std::move(m_ready.back());
         m_ready.pop_back();
     }
 }
 
-VkDescriptorPool DescriptorAllocator::CreatePool(VkDevice device, uint32_t maxSets)
+UniqueDescriptorPool DescriptorAllocator::CreatePool(VkDevice device, uint32_t maxSets)
 {
     std::array<VkDescriptorPoolSize, kPoolRatios.size()> sizes{};
     for (size_t i = 0; i < kPoolRatios.size(); ++i)
@@ -91,21 +85,21 @@ VkDescriptorPool DescriptorAllocator::CreatePool(VkDevice device, uint32_t maxSe
 
     VkDescriptorPool pool = VK_NULL_HANDLE;
     VK_CHECK(vkCreateDescriptorPool(device, &info, nullptr, &pool));
-    return pool;
+    return MakeDeviceUnique<&vkDestroyDescriptorPool>(device, pool);
 }
 
-VkDescriptorPool DescriptorAllocator::GrabPool(VkDevice device)
+UniqueDescriptorPool DescriptorAllocator::GrabPool(VkDevice device)
 {
     // Prefer re-using a previously-reset pool before creating a new one.
     if (!m_ready.empty())
     {
-        VkDescriptorPool p = m_ready.back();
+        UniqueDescriptorPool p = std::move(m_ready.back());
         m_ready.pop_back();
         return p;
     }
     // Otherwise create a fresh one, doubling the size each time so spike
     // allocations amortise.
-    VkDescriptorPool p = CreatePool(device, m_nextMaxSets);
+    UniqueDescriptorPool p = CreatePool(device, m_nextMaxSets);
     m_currentMaxSets   = m_nextMaxSets;
     m_nextMaxSets     *= 2;
     return p;
@@ -113,12 +107,12 @@ VkDescriptorPool DescriptorAllocator::GrabPool(VkDevice device)
 
 VkDescriptorSet DescriptorAllocator::Allocate(VkDevice device, VkDescriptorSetLayout layout)
 {
-    if (m_current == VK_NULL_HANDLE)
+    if (!m_current)
         m_current = GrabPool(device);
 
     VkDescriptorSetAllocateInfo allocInfo{};
     allocInfo.sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    allocInfo.descriptorPool     = m_current;
+    allocInfo.descriptorPool     = m_current.get();
     allocInfo.descriptorSetCount = 1;
     allocInfo.pSetLayouts        = &layout;
 
@@ -131,9 +125,9 @@ VkDescriptorSet DescriptorAllocator::Allocate(VkDevice device, VkDescriptorSetLa
     // current pool and retry with a fresh one.
     if (r == VK_ERROR_OUT_OF_POOL_MEMORY || r == VK_ERROR_FRAGMENTED_POOL)
     {
-        m_used.push_back(m_current);
+        m_used.push_back(std::move(m_current));
         m_current = GrabPool(device);
-        allocInfo.descriptorPool = m_current;
+        allocInfo.descriptorPool = m_current.get();
         VK_CHECK(vkAllocateDescriptorSets(device, &allocInfo, &set));
         LOG_INFO("DescriptorAllocator: grew to pool #{} (maxSets={})",
                  GetPoolCount(), m_currentMaxSets);
