@@ -286,7 +286,7 @@ void Application::RenderVRPanel(VkCommandBuffer cmd, VkExtent2D window)
         // One frame in flight in VR (see RenderVRFrame), and this runs before the
         // frame is submitted: nothing on the GPU still uses the old image.
         m_vrs->panelImage.Destroy(m_renderer->GetAllocator(), device);
-        m_vrs->panelImage.Create(m_renderer->GetAllocator(), device, window.width, window.height, m_renderer->GetSwapchainFormat(),
+        m_vrs->panelImage.Create(m_renderer->GetAllocator(), device, window.width, window.height, m_renderer->GetUiFormat(),
                               VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
         m_vrs->panelExtent = window;
     }
@@ -368,7 +368,7 @@ void Application::SubmitVRPanel()
     vk.queue          = m_renderer->GetGraphicsQueue();
     vk.queueFamily    = m_renderer->GetQueueFamily();
     m_vr->SubmitOverlay(vk, m_vrs->panelImage.GetImage(), m_vrs->panelExtent.width, m_vrs->panelExtent.height,
-                       m_renderer->GetSwapchainFormat());
+                       m_renderer->GetUiFormat());
     m_vr->SetOverlayVisible(true);
 }
 

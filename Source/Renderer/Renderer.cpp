@@ -41,6 +41,7 @@ void Renderer::Init(Window& window, const InitOptions& options)
         throw std::runtime_error("Failed to create VMA allocator");
 
     m_swapchain.Init(m_context, m_device, window.GetWidth(), window.GetHeight());
+    m_uiFormat = m_swapchain.GetFormat();   // the GUI's format for the run (Swapchain::kSdr8)
     m_frameResources.Init(m_device.GetDevice(), m_device.GetGraphicsQueueFamily());
     // Initial pool. Grows 2x on demand, so this is just a hint — it's
     // better to slightly over-estimate so steady-state doesn't thrash.
@@ -62,6 +63,7 @@ void Renderer::Shutdown()
     m_device.WaitIdle();
 
     m_display.Destroy(m_device.GetDevice(), m_allocator);
+    m_encode.reset();
     m_storageImage.Destroy(m_allocator, m_device.GetDevice());
     m_timestamps.Shutdown(m_device.GetDevice());
     m_pipelineCache.Shutdown(m_device.GetDevice());
@@ -313,10 +315,17 @@ bool Renderer::BeginFrame()
     // Apply any deferred resize now that the GPU is done with this slot's work.
     if (m_pendingResize)
     {
-        m_pendingResize = false;
-        m_swapchain.Recreate(m_context, m_device, m_window->GetWidth(), m_window->GetHeight());
+        m_pendingResize = m_pendingOutput = false;
+        RecreateSwapchain();
         RecreateStorageImage();
         m_resizedThisFrame = true;
+        return false;
+    }
+    // A new output mode: same size, so nothing sized from the extent changes.
+    if (m_pendingOutput)
+    {
+        m_pendingOutput = false;
+        RecreateSwapchain();
         return false;
     }
 
@@ -329,7 +338,7 @@ bool Renderer::BeginFrame()
 
     if (result == VK_ERROR_OUT_OF_DATE_KHR)
     {
-        m_swapchain.Recreate(m_context, m_device, m_window->GetWidth(), m_window->GetHeight());
+        RecreateSwapchain();
         RecreateStorageImage();
         m_resizedThisFrame = true;
         return false;
@@ -344,6 +353,8 @@ bool Renderer::BeginFrame()
     vkBeginCommandBuffer(frame.commandBuffer, &beginInfo);
 
     m_timestamps.Reset(frame.commandBuffer, m_frameResources.FrameIndex());
+    if (OutputIsDeep())
+        m_encode.BeginFrame(frame.commandBuffer);   // UI layer cleared, compose image a blit target
 
     return true;
 }
@@ -353,6 +364,8 @@ void Renderer::EndFrame()
     auto& frame = m_frameResources.Current();
     auto cmd = frame.commandBuffer;
 
+    if (OutputIsDeep())
+        EncodeOutput(cmd);   // compose + UI layer -> the swapchain image (COLOR_ATTACHMENT_OPTIMAL)
     m_timestamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, "FrameEnd");
 
     TransitionImage(cmd, m_swapchain.GetImage(m_imageIndex),

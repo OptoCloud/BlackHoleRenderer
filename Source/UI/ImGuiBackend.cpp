@@ -102,7 +102,7 @@ void ImGuiBackend::Init(GLFWwindow* window, Renderer& renderer)
     initInfo.ImageCount = 3;
     initInfo.UseDynamicRendering = true;
 
-    auto format = renderer.GetSwapchainFormat();
+    auto format = renderer.GetUiFormat();   // fixed for the run, whatever the swapchain is
     initInfo.PipelineInfoMain.PipelineRenderingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR;
     initInfo.PipelineInfoMain.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
     initInfo.PipelineInfoMain.PipelineRenderingCreateInfo.pColorAttachmentFormats = &format;

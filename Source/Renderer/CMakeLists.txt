@@ -13,6 +13,7 @@ add_library(Renderer STATIC
     FrameResources.cpp
     Renderer.cpp
     Present.cpp
+    RendererOutput.cpp
     GpuTimestamps.cpp
     VkHelpers.cpp
     BloomPyramid.cpp

@@ -38,6 +38,9 @@ public:
     // index 0 is not guaranteed to mean the same thing in both APIs).
     const std::array<uint8_t, VK_UUID_SIZE>& GetDeviceUUID() const { return m_deviceUUID; }
 
+    // VK_EXT_hdr_metadata is enabled (requested whenever the device has it; vkSetHdrMetadataEXT).
+    bool HasHdrMetadata() const { return m_hdrMetadata; }
+
     void WaitIdle() const;
 
     Device(const Device&) = delete;
@@ -48,6 +51,7 @@ private:
     VkDevice         m_device              = VK_NULL_HANDLE;
     VkQueue          m_graphicsQueue       = VK_NULL_HANDLE;
     uint32_t         m_graphicsQueueFamily = 0;
+    bool             m_hdrMetadata         = false;
     std::array<uint8_t, VK_UUID_SIZE> m_deviceUUID{};
 };
 

@@ -7,7 +7,9 @@
 #define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
 
+#include <algorithm>
 #include <stdexcept>
+#include <string_view>
 
 namespace bhr {
 
@@ -25,6 +27,15 @@ void VulkanContext::Init(Window& window, const std::vector<std::string>& extraIn
     {
         builder.enable_extension(ext.c_str());
         LOG_INFO("Vulkan instance extension requested: {}", ext);
+    }
+    // Deeper and HDR swapchains (colour spaces beyond SRGB_NONLINEAR); optional.
+    const std::string_view colourSpaceExt = VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME;
+    if (auto sys = vkb::SystemInfo::get_system_info(); sys && sys->is_extension_available(colourSpaceExt.data()))
+    {
+        m_colourSpaces = true;
+        if (std::find(extraInstanceExtensions.begin(), extraInstanceExtensions.end(), colourSpaceExt)
+            == extraInstanceExtensions.end())
+            builder.enable_extension(colourSpaceExt.data());
     }
     auto instRet = builder
         .set_app_name("BlackHole Renderer")

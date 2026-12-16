@@ -13,6 +13,8 @@
 #include "ComputePass.h"
 #include "DisplayPass.h"
 #include "GpuTimestamps.h"
+#include "OutputEncodePass.h"
+#include "Platform/OutputMode.h"
 
 #include <vk_mem_alloc.h>
 #include <functional>
@@ -132,7 +134,27 @@ public:
     VkQueue          GetGraphicsQueue() const { return m_device.GetGraphicsQueue(); }
     uint32_t         GetQueueFamily() const { return m_device.GetGraphicsQueueFamily(); }
     VkFormat         GetSwapchainFormat() const { return m_swapchain.GetFormat(); }
+    VkColorSpaceKHR  GetSwapchainColorSpace() const { return m_swapchain.GetColorSpace(); }
     VkExtent2D       GetSwapchainExtent() const { return m_swapchain.GetExtent(); }
+    // The format ImGui and the VR overlay panel draw in: the start-up swapchain's (8-bit
+    // sRGB), fixed for the run whatever format the swapchain is recreated in later.
+    VkFormat         GetUiFormat() const { return m_uiFormat; }
+
+    // Output (Platform/OutputMode.h). The swapchain starts as 8-bit sRGB; a deeper or HDR
+    // swapchain composes the frame and the UI layer through the encode pass
+    // (Renderer/OutputEncodePass) at EndFrame; 8-bit sRGB keeps the direct path.
+    // The pairs the window's surface lists that this renderer can present in.
+    std::vector<SurfaceFormat> SurfaceFormats() const;
+    // Present in `choice` from the next BeginFrame on (which recreates the swapchain and
+    // returns false, without a resize). A pair that fails to build falls back to 8-bit sRGB
+    // and is not tried again this run.
+    void             RequestOutput(const OutputChoice& choice);
+    OutputMode       GetOutputMode() const { return m_outputMode; }
+    // Nits of paper white (d = 1) and of UI white, for the HDR encodings.
+    void             SetOutputWhite(float paperWhiteNits, float uiWhiteNits);
+    // The display's luminance for the HDR10 mastering metadata (vkSetHdrMetadataEXT, best
+    // effort: a windowed compositor may ignore it); 0 = unknown.
+    void             SetDisplayLuminance(float peakNits, float minNits);
 
     // The size everything is TRACED at: the shared storage image and every render
     // target sized from it. By default it follows the window (swapchain). With an
@@ -153,7 +175,12 @@ public:
     VmaAllocator     GetAllocator() const { return m_allocator; }
     uint32_t         FrameIndex() const { return m_frameResources.FrameIndex(); }   // the frame slot being recorded
     VkCommandBuffer  GetCurrentCmd() const;
-    VkImageView      GetCurrentImageView() const { return m_swapchain.GetImageView(m_imageIndex); }
+    // The image the GUI draws into this frame: the swapchain image, or the UI layer of a
+    // deeper swapchain (format GetUiFormat in both cases).
+    VkImageView      GetCurrentImageView() const
+    {
+        return OutputIsDeep() ? m_encode.UiView() : m_swapchain.GetImageView(m_imageIndex);
+    }
 
     // Shared compute render target — the final HDR output that BlitToSwapchain
     // reads from. External passes (SparseRenderer) write into this.
@@ -189,6 +216,16 @@ private:
 
     // Blit `src` (TRANSFER_SRC_OPTIMAL, w x h) over the whole swapchain image.
     void BlitImageToSwapchain(VkImage src, uint32_t w, uint32_t h);
+    // Present targets (Present.cpp): the swapchain image, or a deep swapchain's compose image.
+    bool    OutputIsDeep() const { return m_outputMode != OutputMode::Sdr8; }
+    VkImage PresentImage() const;
+    void    PresentTargetIn(VkCommandBuffer cmd);
+    void    PresentTargetOut(VkCommandBuffer cmd);
+    // Output (RendererOutput.cpp): recreate the swapchain in the wanted pair (or 8-bit sRGB
+    // when it fails), then the encode pass; the encode at EndFrame.
+    void    RecreateSwapchain();
+    void    EncodeOutput(VkCommandBuffer cmd);
+    void    ApplyHdrMetadata();
 
     void TransitionImage(VkCommandBuffer cmd, VkImage image,
                          VkImageLayout oldLayout, VkImageLayout newLayout,
@@ -212,6 +249,17 @@ private:
     Image                m_storageImage;                   // the shared HDR target
     uint32_t             m_storageGeneration = 0;          // bumped when m_storageImage is recreated
     DisplayPass          m_display;                        // preview display transform (storage image -> its own image)
+
+    OutputEncodePass     m_encode;                         // deeper / HDR swapchains only
+    OutputMode           m_outputMode     = OutputMode::Sdr8;   // of the current swapchain
+    VkSurfaceFormatKHR   m_wantSurface    = Swapchain::kSdr8;
+    bool                 m_pendingOutput  = false;          // RequestOutput, applied at BeginFrame
+    bool                 m_deepFailed     = false;          // a deeper pair failed to build: 8-bit for the run
+    VkFormat             m_uiFormat       = VK_FORMAT_B8G8R8A8_SRGB;
+    float                m_paperWhiteNits = 80.0f;
+    float                m_uiWhiteNits    = 80.0f;
+    float                m_peakNits       = 0.0f;
+    float                m_minNits        = 0.0f;
 };
 
 } // namespace bhr

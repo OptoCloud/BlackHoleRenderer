@@ -13,7 +13,8 @@ Swapchain::Swapchain() = default;
 
 Swapchain::~Swapchain() = default;
 
-void Swapchain::Init(VulkanContext& context, Device& device, uint32_t width, uint32_t height)
+void Swapchain::Init(VulkanContext& context, Device& device, uint32_t width, uint32_t height,
+                     VkSurfaceFormatKHR surface)
 {
     // Hard cap the render/display resolution. Every downstream render target
     // (storage images, tonemap, post) is sized from
@@ -33,7 +34,8 @@ void Swapchain::Init(VulkanContext& context, Device& device, uint32_t width, uin
                .add_fallback_present_mode(VK_PRESENT_MODE_FIFO_KHR);
 
     auto swapRet = builder
-        .set_desired_format({VK_FORMAT_B8G8R8A8_SRGB, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR})
+        .set_desired_format(surface)
+        .add_fallback_format(kSdr8)
         .set_desired_extent(width, height)
         .set_image_usage_flags(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)
         .build();
@@ -44,6 +46,7 @@ void Swapchain::Init(VulkanContext& context, Device& device, uint32_t width, uin
     auto vkbSwap = swapRet.value();
     m_swapchain = vkbSwap.swapchain;
     m_format = vkbSwap.image_format;
+    m_colorSpace = vkbSwap.color_space;
     m_extent = vkbSwap.extent;
     m_images = vkbSwap.get_images().value();
 
@@ -58,7 +61,8 @@ void Swapchain::Init(VulkanContext& context, Device& device, uint32_t width, uin
             throw std::runtime_error("Failed to create swapchain present semaphore");
     }
 
-    LOG_INFO("Swapchain created: {}x{}, {} images", m_extent.width, m_extent.height, m_images.size());
+    LOG_INFO("Swapchain created: {}x{}, {} images, format {}, colour space {}", m_extent.width, m_extent.height,
+             m_images.size(), static_cast<int>(m_format), static_cast<int>(m_colorSpace));
 }
 
 void Swapchain::Shutdown(VkDevice device)
@@ -75,11 +79,12 @@ void Swapchain::Shutdown(VkDevice device)
     }
 }
 
-void Swapchain::Recreate(VulkanContext& context, Device& device, uint32_t width, uint32_t height)
+void Swapchain::Recreate(VulkanContext& context, Device& device, uint32_t width, uint32_t height,
+                         VkSurfaceFormatKHR surface)
 {
     device.WaitIdle();
     Shutdown(device.GetDevice());
-    Init(context, device, width, height);
+    Init(context, device, width, height, surface);
 }
 
 void Swapchain::CreateImageViews(VkDevice device)

@@ -48,12 +48,9 @@ void Renderer::BlitImageToSwapchain(VkImage src, uint32_t w, uint32_t h)
 {
     auto cmd        = GetCurrentCmd();
     auto swapExtent = m_swapchain.GetExtent();
-    auto swapImage  = m_swapchain.GetImage(m_imageIndex);
+    auto swapImage  = PresentImage();   // the swapchain image, or the compose image of a deep swapchain
 
-    TransitionImage(cmd, swapImage,
-                    VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
-                    VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    PresentTargetIn(cmd);
 
     VkImageBlit2 region{};
     region.sType = VK_STRUCTURE_TYPE_IMAGE_BLIT_2;
@@ -79,22 +76,16 @@ void Renderer::BlitImageToSwapchain(VkImage src, uint32_t w, uint32_t h)
 
     vkCmdBlitImage2(cmd, &blitInfo);
 
-    TransitionImage(cmd, swapImage,
-                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    PresentTargetOut(cmd);
 }
 
 void Renderer::BlitImagesToSwapchain(const std::vector<SwapchainBlit>& blits)
 {
     auto cmd        = GetCurrentCmd();
     auto swapExtent = m_swapchain.GetExtent();
-    auto swapImage  = m_swapchain.GetImage(m_imageIndex);
+    auto swapImage  = PresentImage();   // the swapchain image, or the compose image of a deep swapchain
 
-    TransitionImage(cmd, swapImage,
-                    VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
-                    VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    PresentTargetIn(cmd);
 
     for (const SwapchainBlit& b : blits)
     {
@@ -126,10 +117,7 @@ void Renderer::BlitImagesToSwapchain(const std::vector<SwapchainBlit>& blits)
         vkCmdBlitImage2(cmd, &blitInfo);
     }
 
-    TransitionImage(cmd, swapImage,
-                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    PresentTargetOut(cmd);
 }
 
 bool Renderer::PresentCpuFrame(const std::function<void(std::vector<uint32_t>&, uint32_t, uint32_t)>& draw)
@@ -139,11 +127,17 @@ bool Renderer::PresentCpuFrame(const std::function<void(std::vector<uint32_t>&, 
     const VkExtent2D ext = m_swapchain.GetExtent();
     std::vector<uint32_t> px;
     draw(px, ext.width, ext.height);
-    // The swapchain may be BGRA: swap red and blue so the bytes match.
-    const VkFormat fmt = m_swapchain.GetFormat();
+    // A deep swapchain: the bytes go to the UI layer (an 8-bit sRGB image like the 8-bit
+    // swapchain), opaque, which the encode pass shows at UI white.
+    const bool deep = OutputIsDeep();
+    // The swapchain (or the UI layer) may be BGRA: swap red and blue so the bytes match.
+    const VkFormat fmt = deep ? m_uiFormat : m_swapchain.GetFormat();
     if (fmt == VK_FORMAT_B8G8R8A8_SRGB || fmt == VK_FORMAT_B8G8R8A8_UNORM)
         for (uint32_t& p : px)
             p = (p & 0xFF00FF00u) | ((p & 0xFFu) << 16) | ((p >> 16) & 0xFFu);
+    if (deep)
+        for (uint32_t& p : px)
+            p |= 0xFF000000u;
 
     Buffer staging;
     const VkDeviceSize bytes = static_cast<VkDeviceSize>(px.size()) * sizeof(uint32_t);
@@ -154,8 +148,9 @@ bool Renderer::PresentCpuFrame(const std::function<void(std::vector<uint32_t>&, 
     staging.Flush(m_allocator);
 
     auto cmd = GetCurrentCmd();
-    auto swapImage = m_swapchain.GetImage(m_imageIndex);
-    TransitionImage(cmd, swapImage, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+    auto swapImage = deep ? m_encode.UiImage() : m_swapchain.GetImage(m_imageIndex);
+    TransitionImage(cmd, swapImage, deep ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
+                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                     VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     VkBufferImageCopy region{};
     region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -169,6 +164,33 @@ bool Renderer::PresentCpuFrame(const std::function<void(std::vector<uint32_t>&, 
     WaitQueueIdle();
     staging.Destroy(m_allocator);
     return true;
+}
+
+VkImage Renderer::PresentImage() const
+{
+    return OutputIsDeep() ? m_encode.ComposeImage() : m_swapchain.GetImage(m_imageIndex);
+}
+
+// The swapchain image is discarded and made a blit target. The compose image of a deep
+// swapchain already is one (OutputEncodePass::BeginFrame), and its contents are discarded too.
+void Renderer::PresentTargetIn(VkCommandBuffer cmd)
+{
+    TransitionImage(cmd, PresentImage(),
+                    VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
+                    VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+}
+
+// The swapchain image goes on to ImGui (color attachment); the compose image stays a
+// transfer destination for the encode pass at EndFrame.
+void Renderer::PresentTargetOut(VkCommandBuffer cmd)
+{
+    if (OutputIsDeep())
+        return;
+    TransitionImage(cmd, PresentImage(),
+                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
 }
 
 } // namespace bhr

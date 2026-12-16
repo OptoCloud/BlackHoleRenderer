@@ -6,6 +6,7 @@
 #include <iterator>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace bhr {
@@ -124,15 +125,25 @@ void Device::Init(VulkanContext& context, const ExtraExtensionsFn& extraDeviceEx
 #endif
     };
 
+    uint32_t availCount = 0;
+    vkEnumerateDeviceExtensionProperties(m_physicalDevice, nullptr, &availCount, nullptr);
+    std::vector<VkExtensionProperties> avail(availCount);
+    vkEnumerateDeviceExtensionProperties(m_physicalDevice, nullptr, &availCount, avail.data());
+    const auto available = [&avail](std::string_view name) {
+        for (const auto& a : avail)
+            if (name == a.extensionName)
+                return true;
+        return false;
+    };
+    // Optional: HDR10 mastering metadata for an HDR swapchain (Renderer::SetHdrMetadata).
+    m_hdrMetadata = available(VK_EXT_HDR_METADATA_EXTENSION_NAME);
+    if (m_hdrMetadata)
+        extensions.push_back(VK_EXT_HDR_METADATA_EXTENSION_NAME);
+
     // Client-requested extras (SteamVR): add the supported ones, once each.
     std::vector<std::string> extraNames; // owns the strings `extensions` points into
     if (extraDeviceExtensions)
     {
-        uint32_t availCount = 0;
-        vkEnumerateDeviceExtensionProperties(m_physicalDevice, nullptr, &availCount, nullptr);
-        std::vector<VkExtensionProperties> avail(availCount);
-        vkEnumerateDeviceExtensionProperties(m_physicalDevice, nullptr, &availCount, avail.data());
-
         for (const std::string& name : extraDeviceExtensions(m_physicalDevice))
         {
             bool already = false;
@@ -143,10 +154,7 @@ void Device::Init(VulkanContext& context, const ExtraExtensionsFn& extraDeviceEx
             if (already)
                 continue;
 
-            bool supported = false;
-            for (const auto& a : avail)
-                supported = supported || (name == a.extensionName);
-            if (!supported)
+            if (!available(name))
             {
                 LOG_WARN("Requested device extension {} is not supported; skipping", name);
                 continue;
