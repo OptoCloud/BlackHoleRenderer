@@ -108,7 +108,7 @@ std::vector<Half4> Cpu(const PostProcessSettings& s, int w, int h, const std::ve
     CpuPostProcessBackend b;
     b.Init(static_cast<uint32_t>(w), static_cast<uint32_t>(h));
     std::memcpy(b.InputBuffer(), in.data(), in.size() * sizeof(Half4));
-    b.ApplyWithCameraStress(s);
+    b.Grade(s);
     return std::vector<Half4>(b.OutputBuffer(), b.OutputBuffer() + in.size());
 }
 
@@ -704,9 +704,9 @@ TEST(GpuPost, PerfAt720p)
         CpuPostProcessBackend b;
         b.Init(static_cast<uint32_t>(w), static_cast<uint32_t>(h));
         std::memcpy(b.InputBuffer(), in.data(), in.size() * sizeof(Half4));
-        b.ApplyWithCameraStress(c.s);
+        b.Grade(c.s);
         const auto t0 = std::chrono::steady_clock::now();
-        b.ApplyWithCameraStress(c.s);
+        b.Grade(c.s);
         const double cpuMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         std::printf("  [perf 1280x720] %-22s GPU %.2f ms   CPU %.1f ms\n", c.name, best, cpuMs);
         EXPECT_LT(best, 1000.0);

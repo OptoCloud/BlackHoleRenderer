@@ -423,7 +423,7 @@ int RunSequence(const PostCommandLine& o, const char* argv0)
                     bw = w; bh = h;
                 }
                 std::memcpy(be.InputBuffer(), raw.data(), raw.size() * sizeof(Half4));
-                be.ApplyWithCameraStress(r);
+                be.Grade(r);
                 graded.assign(be.OutputBuffer(), be.OutputBuffer() + raw.size());
             }
             const std::string stem = (fs::path(outDir) / fs::path(files[i]).stem()).string();
@@ -554,7 +554,7 @@ int main(int argc, char** argv)
         std::memcpy(be.InputBuffer(), raw.data(), raw.size() * sizeof(Half4));
         // Full offline chain incl. camera stress (bit-identical to Apply() when all
         // stress strengths are 0). The input buffer is never modified by any stage.
-        be.ApplyWithCameraStress(r);
+        be.Grade(r);
         graded.assign(be.OutputBuffer(), be.OutputBuffer() + raw.size());
     }
 

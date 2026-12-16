@@ -1,8 +1,8 @@
 #pragma once
 
 // ParticleBackend/IParticleBackend.h — backend-neutral interface for advancing
-// massive particles on Kerr geodesics, mirroring IGeodesicBackend /
-// IPostProcessBackend. Two implementations run the SAME BHR_HD core
+// massive particles on Kerr geodesics (it mirrored the since-removed
+// IGeodesicBackend). Two implementations run the SAME BHR_HD core
 // (physics::AdvanceParticleCoordTime):
 //
 //   cuda::CudaParticleBackend — NVIDIA GPUs; one device thread per particle.

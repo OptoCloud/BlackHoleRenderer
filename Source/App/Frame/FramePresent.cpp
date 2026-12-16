@@ -84,7 +84,7 @@ void CpuGradeStep(const CpuGradeCtx& c, const FrameView& view, uint64_t frameNo)
         std::memcpy(post.cpu.InputBuffer(), linear.data(),
                     static_cast<size_t>(w) * h * 4 * sizeof(uint16_t));
         post.resolved.frameIndex = static_cast<uint32_t>(frameNo);
-        post.cpu.ApplyWithCameraStress(post.resolved);
+        post.cpu.Grade(post.resolved);
         c.renderer.UploadStorageImageRGBA16F(
             reinterpret_cast<const uint16_t*>(post.cpu.OutputBuffer()), w, h);
         post.dirty = false;

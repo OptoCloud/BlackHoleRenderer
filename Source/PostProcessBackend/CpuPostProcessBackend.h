@@ -1,12 +1,14 @@
 #pragma once
 
-// PostProcessBackend/CpuPostProcessBackend.h: the post-process backend (the only
-// one since the CUDA backend was removed). Runs the shared PostProcessCore
-// per-pixel math on a CPU thread pool over plain host Half4 buffers. No Vulkan,
-// no CUDA; it serves the app's "Post FX" grade, FlareLab and the PostProcessor CLI.
+// PostProcessBackend/CpuPostProcessBackend.h: the CPU post-process grade, the reference
+// the GPU chain (PostProcessGpu/GpuPostChain) is checked against. Runs the shared
+// PostProcessCore per-pixel math on a CPU thread pool over plain host Half4 buffers it
+// owns. No Vulkan; it serves the app's render-mode grade, FlareLab, the PostProcessor
+// CLI and the tests. The caller writes linear HDR into InputBuffer(), calls Grade(), and
+// reads the display-referred result from OutputBuffer().
 
-#include "PostProcessCore/IPostProcessBackend.h"
 #include "PostProcessCore/Fft.h"
+#include "PostProcessCore/PostSettings.h"
 #include "PostProcessCore/LensCrack.h"
 #include "PostProcessCore/LensFlareModel.h"
 
@@ -15,37 +17,51 @@
 
 namespace bhr::post {
 
-class CpuPostProcessBackend final : public IPostProcessBackend
+class CpuPostProcessBackend
 {
 public:
     CpuPostProcessBackend() = default;
-    ~CpuPostProcessBackend() override = default;
 
     CpuPostProcessBackend(const CpuPostProcessBackend&) = delete;
     CpuPostProcessBackend& operator=(const CpuPostProcessBackend&) = delete;
 
-    bool Init(uint32_t frameWidth, uint32_t frameHeight) override;
-    void Shutdown() override;
-    void Resize(uint32_t frameWidth, uint32_t frameHeight) override;
+    // Allocates the w x h buffers (always succeeds).
+    bool Init(uint32_t frameWidth, uint32_t frameHeight);
+    void Shutdown();
+    void Resize(uint32_t frameWidth, uint32_t frameHeight);
 
-    Half4*   InputBuffer()  override { return m_input.data(); }
-    Half4*   OutputBuffer() override { return m_output.data(); }
-    uint32_t Width()  const override { return m_width; }
-    uint32_t Height() const override { return m_height; }
+    // Host frame buffers, w*h Half4 each: linear HDR in, the grade out.
+    Half4*   InputBuffer()  { return m_input.data(); }
+    Half4*   OutputBuffer() { return m_output.data(); }
+    uint32_t Width()  const { return m_width; }
+    uint32_t Height() const { return m_height; }
 
-    void StageBloom(const PostProcessSettings& settings) override;
-    void StageFlare(const PostProcessSettings& settings) override;
-    void StageComposite(const PostProcessSettings& settings) override;
-    void StageGrain(const PostProcessSettings& settings) override;
-    void StageOptics(const PostProcessSettings& settings) override;
-    void StageSensorHits(const PostProcessSettings& settings) override;
-    void StageSensorFailure(const PostProcessSettings& settings) override;
-    void StageVhs(const PostProcessSettings& settings) override;
-
-    bool       IsAvailable() const override { return m_width > 0 && m_height > 0; }
-    const char* Name()        const override { return "CPU"; }
+    // The whole chain on InputBuffer() -> OutputBuffer(): optics, hits, bloom, flare,
+    // composite, grain, failure, VHS. Stages whose effects are off do nothing, so with
+    // every stress strength 0 and VHS off it is the plain grade. InputBuffer() is never
+    // modified.
+    void Grade(const PostProcessSettings& settings)
+    {
+        StageOptics(settings);
+        StageSensorHits(settings);
+        StageBloom(settings);
+        StageFlare(settings);
+        StageComposite(settings);
+        StageGrain(settings);
+        StageSensorFailure(settings);
+        StageVhs(settings);
+    }
 
 private:
+    void StageBloom(const PostProcessSettings& settings);
+    void StageFlare(const PostProcessSettings& settings);
+    void StageComposite(const PostProcessSettings& settings);
+    void StageGrain(const PostProcessSettings& settings);
+    void StageOptics(const PostProcessSettings& settings);
+    void StageSensorHits(const PostProcessSettings& settings);
+    void StageSensorFailure(const PostProcessSettings& settings);
+    void StageVhs(const PostProcessSettings& settings);
+
     uint32_t m_width = 0, m_height = 0;
 
     std::vector<Half4> m_input;   // linear HDR in

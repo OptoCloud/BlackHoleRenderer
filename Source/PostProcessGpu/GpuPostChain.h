@@ -5,7 +5,7 @@
 // passes over one RGBA16F input image. Used for the realtime desktop preview and the VR
 // eyes (one chain per view); the CPU backend stays the export reference.
 //
-// Passes, in the order of IPostProcessBackend::ApplyWithCameraStress:
+// Passes, in the order of CpuPostProcessBackend::Grade:
 //   optics (Camera style) -> blooming spill -> radiation hits -> bloom (pyramid, or the
 //   lens-PSF bloom by GPU FFT) -> flare layer -> composite + grain + Classic failure
 //   -> link failure (Physical style) -> VHS record/playback (the recording medium, one

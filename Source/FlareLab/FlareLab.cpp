@@ -107,7 +107,7 @@ private:
                 m_settings.flareLightColor[i] = L.color;
             }
 
-        m_post.Apply(m_settings);
+        m_post.Grade(m_settings);
 
         // Upload the graded RGBA16F result into the GENERAL-layout display image.
         const VkDeviceSize bytes = static_cast<VkDeviceSize>(w) * h * 8;

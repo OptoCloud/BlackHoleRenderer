@@ -46,7 +46,7 @@ std::vector<Half4> Grade(const PostProcessSettings& s, int w, int h)
     EXPECT_TRUE(be.Init(static_cast<uint32_t>(w), static_cast<uint32_t>(h)));
     const std::vector<Half4> in = TestCard(w, h);
     std::memcpy(be.InputBuffer(), in.data(), in.size() * sizeof(Half4));
-    be.ApplyWithCameraStress(s);
+    be.Grade(s);
     return std::vector<Half4>(be.OutputBuffer(), be.OutputBuffer() + in.size());
 }
 

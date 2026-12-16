@@ -91,7 +91,7 @@ TEST_F(CpuPostProcessTest, CompositeIsDisplayReferred)
     PostProcessSettings s;
     s.bloomEnable = true;
     s.bloomIntensity = 0.2f;
-    be.Apply(s);
+    be.Grade(s);
 
     Half4* out = be.OutputBuffer();
     float maxv = 0.0f;
@@ -110,7 +110,7 @@ TEST_F(CpuPostProcessTest, BloomBleedsEnergyOutward)
     PostProcessSettings s;
     s.bloomEnable = true;
     s.bloomIntensity = 0.3f;
-    be.Apply(s);
+    be.Grade(s);
 
     Half4* out = be.OutputBuffer();
     Vec4 nearCore  = LoadHalf4(out, W / 2 + 5, H / 2, W);
@@ -133,7 +133,7 @@ struct LensBloomRun
         for (uint32_t i = 0; i < W * H; ++i) StoreHalf4(in, i % W, i / W, W, Vec3(0.0f), 1.0f);
         for (uint32_t j = 0; j < 2; ++j)            // a 2x2 block = one half-res texel
             for (uint32_t i = 0; i < 2; ++i) StoreHalf4(in, sx + i, sy + j, W, Vec3(100.0f), 1.0f);
-        be.Apply(s);
+        be.Grade(s);
         out.assign(W * H, 0.0f);
         double sum = 0.0;
         for (uint32_t i = 0; i < W * H; ++i)
@@ -204,7 +204,7 @@ TEST(ImageGhosts, BrightBlockThrowsMirroredGhosts)
         StoreHalf4(in, i % LensBloomRun::W, i / LensBloomRun::W, LensBloomRun::W, Vec3(0.0f), 1.0f);
     for (uint32_t j = 0; j < 8; ++j)
         for (uint32_t i = 0; i < 8; ++i) StoreHalf4(in, sx + i, sy + j, LensBloomRun::W, Vec3(1000.0f), 1.0f);
-    run.be.Apply(s);
+    run.be.Grade(s);
 
     double farSide = 0.0, total = 0.0;
     bool finite = true;
@@ -228,7 +228,7 @@ TEST(ImageGhosts, BrightBlockThrowsMirroredGhosts)
     s.flareLightUV[0] = Vec2(0.3f, 0.3f);
     s.flareLightColor[0] = Vec3(1000.0f);
     s.diffractionEnable = false;
-    run.be.Apply(s);
+    run.be.Grade(s);
     float maxv = 0.0f;
     for (uint32_t i = 0; i < LensBloomRun::W * LensBloomRun::H; ++i)
         maxv = std::max(maxv, LoadHalf4(run.be.OutputBuffer(), i % LensBloomRun::W, i / LensBloomRun::W, LensBloomRun::W).y);
@@ -273,7 +273,7 @@ TEST_F(CpuPostProcessTest, FlarePathProducesNoNaN)
     PostProcessSettings s;
     s.flareEnable = true;
     s.flareIntensity = 0.4f;
-    be.Apply(s);
+    be.Grade(s);
 
     Half4* out = be.OutputBuffer();
     for (uint32_t i = 0; i < W * H; ++i)
@@ -404,7 +404,7 @@ TEST_F(CpuPostProcessTest, ExplicitLightAddsOffCenterFlareEnergy)
     // lens bloom and image ghosts, the defaults, both come from the image instead.)
     base.bloomMode   = PostProcessSettings::BloomMode::Pyramid;
     base.ghostSource = PostProcessSettings::GhostSource::Points;
-    be.Apply(base);
+    be.Grade(base);
     Vec4 before = LoadHalf4(be.OutputBuffer(), 6, 6, W);
 
     // Add a bright explicit point light near the (6,6) corner region.
@@ -412,7 +412,7 @@ TEST_F(CpuPostProcessTest, ExplicitLightAddsOffCenterFlareEnergy)
     lit.flareLightCount    = 1;
     lit.flareLightUV[0]    = Vec2(6.5f / W, 6.5f / H);
     lit.flareLightColor[0] = Vec3(40.0f);
-    be.Apply(lit);
+    be.Grade(lit);
     Vec4 after = LoadHalf4(be.OutputBuffer(), 6, 6, W);
 
     float lumB = before.x + before.y + before.z;
@@ -446,17 +446,21 @@ protected:
         original.assign(in, in + W * H);
     }
 
-    std::vector<Half4> Run(const PostProcessSettings& s, bool stress)
+    std::vector<Half4> Run(PostProcessSettings s, bool stress)   // false: every stress input at its default
     {
+        if (const PostProcessSettings d; !stress)
+        {
+            s.stressRadiation = d.stressRadiation; s.stressTidalCA = d.stressTidalCA; s.stressThermal = d.stressThermal;
+            s.stressLink = d.stressLink; s.stressSeed = d.stressSeed; s.stressDose = d.stressDose;
+            s.stressTidalPeak = d.stressTidalPeak; s.tidalAxisEnable = d.tidalAxisEnable; s.glitchStyle = d.glitchStyle;
+        }
         std::copy(original.begin(), original.end(), be.InputBuffer());
-        if (stress) be.ApplyWithCameraStress(s); else be.Apply(s);
+        be.Grade(s);
         return std::vector<Half4>(be.OutputBuffer(), be.OutputBuffer() + W * H);
     }
 
     static bool Same(const std::vector<Half4>& a, const std::vector<Half4>& b)
-    {
-        return a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(Half4)) == 0;
-    }
+    { return a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(Half4)) == 0; }
 
     static int CountDiff(const std::vector<Half4>& a, const std::vector<Half4>& b)
     {
@@ -472,14 +476,10 @@ TEST_F(CameraStressTest, ZeroStrengthIsBitIdentical)
     PostProcessSettings s;
     s.grainEnable = true;
     s.flareEnable = true;
-    s.flareLightCount    = 1;
-    s.flareLightUV[0]    = Vec2(0.75f, 0.3f);
-    s.flareLightColor[0] = Vec3(50.0f);
+    s.flareLightCount = 1;  s.flareLightUV[0] = Vec2(0.75f, 0.3f);  s.flareLightColor[0] = Vec3(50.0f);
     s.stressSeed = 1234u;            // a seed alone must not change anything
     s.tidalAxisEnable = true;
-    std::vector<Half4> ref    = Run(s, false);
-    std::vector<Half4> stress = Run(s, true);
-    EXPECT_TRUE(Same(ref, stress));
+    EXPECT_TRUE(Same(Run(s, false), Run(s, true)));
 }
 
 TEST_F(CameraStressTest, InputBufferNeverModified)

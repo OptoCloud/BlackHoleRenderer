@@ -432,7 +432,7 @@ TEST(Vhs, DeterministicPerFrame)
         CpuPostProcessBackend b;
         b.Init(w, h);
         std::memcpy(b.InputBuffer(), in.data(), in.size() * sizeof(Half4));
-        b.ApplyWithCameraStress(s);
+        b.Grade(s);
         return std::vector<Half4>(b.OutputBuffer(), b.OutputBuffer() + in.size());
     };
     const auto a = grade(41), b = grade(41), c = grade(42);
@@ -490,10 +490,10 @@ TEST(Vhs, DisabledIsANoOp)
         k->Init(w, h);
         std::memcpy(k->InputBuffer(), in.data(), in.size() * sizeof(Half4));
     }
-    a.ApplyWithCameraStress(s);
+    a.Grade(s);
     s.vhsEnable = false;
     s.vhsWear = 1.0f;
-    b.ApplyWithCameraStress(s);
+    b.Grade(s);
     EXPECT_EQ(std::memcmp(a.OutputBuffer(), b.OutputBuffer(), in.size() * sizeof(Half4)), 0);
 }
 
