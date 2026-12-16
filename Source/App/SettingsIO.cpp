@@ -1,9 +1,10 @@
 // Settings that belong to the user, not to a scenario (user/settings.json): the table of
-// rows, load, save and the debounced autosave.
+// rows, load, save and the debounced autosave; and the start-up environment overrides.
 
 #include "Application.h"
 #include "ScenarioIO.h"
 #include "UserSettings.h"
+#include "Utils/Env.h"
 #include "Utils/Log.h"
 
 #define GLFW_INCLUDE_NONE
@@ -12,6 +13,8 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cstring>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -146,6 +149,63 @@ void Application::LoadSettings()
     }
     SettingsScatter();
     m_autosave.MarkWritten(SettingsJson().dump());   // what is in effect now; no write at start
+}
+
+// Headless stress and A/B overrides of the camera distance and the traced body
+// (docs/Environment-Variables.md).
+void Application::ApplyEnvOverrides()
+{
+    // Headless stress/A-B overrides: BHR_DIST=<camera distance in M>, BHR_SSAA=<max samples>.
+    {
+        auto& bp = TracedBody();
+        double dist = 0.0;
+        if (EnvNumber("BHR_DIST", dist, 0.01, 1e12)) m_scene.camera.SetDistance(dist);
+        EnvNumber("BHR_SSAA", bp.ssaaSamples, 1, 256);
+        EnvNumber("BHR_DISKVIEW", bp.diskDebug, 0, 2);
+        EnvNumber("BHR_MAXSTEPS", bp.maxSteps, 1, 1 << 20);
+    }
+    {
+        auto& bp = TracedBody();
+        if (const char* di = EnvString("BHR_DISKIN"))     // "<radius in M>" or "isco"
+        {
+            double r = 0.0;   // "isco" (or anything that is not a number) puts the edge at the ISCO
+            if (std::strcmp(di, "isco") != 0) EnvNumber("BHR_DISKIN", r);
+            bp.diskInnerRadius = std::max(r, bp.IscoRadius());
+        }
+        // Comma lists, read like sscanf: the values given (from the left) are set, the
+        // rest keep their defaults; the object is switched on whenever the variable is set.
+        double v[5];
+        auto assign = [&v](int n, std::initializer_list<float*> dst, int first = 0) {
+            int i = first;
+            for (float* d : dst) { if (i < n) *d = static_cast<float>(v[i]); ++i; }
+        };
+        if (EnvString("BHR_SUN"))      // "az,el,diameterDeg" e.g. BHR_SUN=178,-12,3
+        {
+            bp.sunEnabled = true;
+            assign(EnvNumbers("BHR_SUN", v, 3), {&bp.sunAzimuthDeg, &bp.sunElevationDeg, &bp.sunDiameterDeg});
+        }
+        if (EnvString("BHR_STAR"))     // "distanceM,azDeg,elDeg,radiusRsun" e.g. BHR_STAR=28,172,-9,8
+        {
+            bp.starEnabled = true;
+            assign(EnvNumbers("BHR_STAR", v, 4),
+                   {&bp.starDistanceM, &bp.starAzimuthDeg, &bp.starElevationDeg, &bp.starRadiusSolar});
+        }
+        if (EnvString("BHR_OBJECT"))   // "shape,halfSizeM,distanceM,azDeg,elDeg" e.g. BHR_OBJECT=2,2,20,30,8
+        {
+            bp.objEnabled = true;
+            const int n = EnvNumbers("BHR_OBJECT", v, 5);
+            if (n >= 1) bp.objShape = static_cast<int>(v[0]);
+            assign(n, {&bp.objHalfSizeM, &bp.objDistanceM, &bp.objAzimuthDeg, &bp.objElevationDeg}, 1);
+        }
+    }
+    {
+        auto& bp = TracedBody();
+        EnvNumber("BHR_SKYEV", bp.skyExposureEV, -40.0, 10.0);
+        EnvNumber("BHR_DISKTEMP", bp.diskPeakTempK, 100.0, 1e9);
+        EnvNumber("BHR_DISKSCAT", bp.diskScattering, 0.0, 1.0);
+        EnvNumber("BHR_DISKH", bp.diskThickness, 0.0, 0.3);
+        EnvNumber("BHR_RINGGAIN", bp.photonRingGain, 1.0, 12.0);
+    }
 }
 
 } // namespace bhr

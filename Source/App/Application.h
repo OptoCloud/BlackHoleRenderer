@@ -91,6 +91,7 @@ private:
     [[nodiscard]] const BlackHoleParams& TracedBody() const { return m_scene.HomeHole(); }
 
     void Init();
+    void ApplyEnvOverrides();
     void InitSparseRenderer();
     void InitTileRenderer();
     void MainLoop();
