@@ -1,6 +1,7 @@
 #include "Assets/MeshBvh.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -364,7 +365,7 @@ float IntersectSegment(const MeshBvh& bvh, const Vec3& p0, const Vec3& p1, Vec3*
     bool  hit  = false;
     uint32_t bestTri = 0;
 
-    uint32_t stack[64];
+    std::array<uint32_t, 64> stack;
     int sp = 0;
     stack[sp++] = 0;
     while (sp > 0)
@@ -379,7 +380,7 @@ float IntersectSegment(const MeshBvh& bvh, const Vec3& p0, const Vec3& p1, Vec3*
                 if (HitTri(bvh.tris[i], p0, d, best, t)) { best = t; hit = true; bestTri = i; }
             }
         }
-        else if (sp + 2 <= 64)
+        else if (sp + 2 <= static_cast<int>(stack.size()))
         {
             stack[sp++] = n.leftFirst;
             stack[sp++] = n.leftFirst + 1;
