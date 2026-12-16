@@ -13,7 +13,7 @@
 #include "ComputePass.h"
 #include "DisplayPass.h"
 #include "GpuTimestamps.h"
-#include "Scene/Camera.h"
+#include "Scene/CameraData.h"
 
 #include <vk_mem_alloc.h>
 #include <functional>

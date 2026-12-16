@@ -4,7 +4,7 @@
 #include "Renderer/GpuCtx.h"
 #include "Renderer/Image.h"
 #include "Renderer/ComputePass.h"
-#include "Scene/Camera.h"
+#include "Scene/CameraData.h"
 #include "Utils/Math.h"
 
 #include <vk_mem_alloc.h>
