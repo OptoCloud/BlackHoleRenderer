@@ -121,6 +121,17 @@ This script exercises everything between the camera and the image: ray generatio
 
 Each case must be within 0.4 %. Usage: `python shadow_check.py [path/to/BlackHoleRenderer]`. The default path is `../build/bin/Release/BlackHoleRenderer.exe` relative to the script (a Windows multi-config build); elsewhere pass the path. The renderer runs with its own directory as the working directory. Exit code 0 means all pass. It needs a GPU, Python with `OpenEXR` and `numpy`, and the same GPU rules as above.
 
+## Headless smoke render: `tools/smoke-render.sh`
+
+A quick check that the whole app still renders: it runs `BlackHoleRenderer --no-startup --render-still <tmp>/smoke.exr --size 320x180 --draft` from the renderer's directory and passes when the renderer exits with code 0 and the EXR is larger than 1 KB. It does not look at the image; `shadow_check.py` above does that.
+
+```
+tools/smoke-render.sh                  # build/bin/Release/ or build/bin/, whichever exists
+tools/smoke-render.sh path/to/BlackHoleRenderer
+```
+
+Exit code 0 = pass, 1 = fail (the log and the output folder are kept and their path printed), 2 = no renderer found. It runs in Git Bash and on Linux, needs a GPU, and follows the same GPU rules as the GPU suites. It takes about ten seconds.
+
 Comparing two renders by hand: see [Headless rendering](Headless-Rendering.md#comparing-renders) (final renders are not bit-reproducible).
 
 ## Adding a test
