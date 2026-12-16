@@ -30,6 +30,7 @@
 #include "VrState.h"
 #include "State/CameraMotion.h"
 #include "State/EditWatch.h"
+#include "State/LiveView.h"
 #include "State/ModeState.h"
 #include "State/PostState.h"
 #include "State/TimelinePlayer.h"
@@ -128,7 +129,6 @@ private:
     GpuBlackHole m_farFluxBh{};         // the parameters it was measured with
     double m_farFluxTime    = -1e9;
     FarTierState m_far;
-    int    m_previewSteps  = 384;       // step budget of the realtime preview
     // Effective mode after resolving Auto. Picks Tiled when the camera has
     // been still for a while, Progressive otherwise.
     RenderMode EffectiveMode() const;
@@ -327,21 +327,6 @@ private:
     UiState    m_uiState     = UiState::Startup;
     StudioStep m_studioStep  = StudioStep::Setup;
     std::string m_studioStatus;
-    GpuPostChain m_fullPost;                 // the same grade over the full render's HDR (TileRenderer)
-    bool       m_fullPostValid = false;
-    post::PostProcessSettings m_fullPostLast{};
-    GpuPostChain* m_shownPost = nullptr;     // the chain whose image is on screen (null: none)
-    GpuPostChain m_livePost;              // desktop preview post FX (shares m_post.settings / m_post.livePostEnabled)
-    bool       m_livePostReady = false;
-    bool       m_livePostValid = false;  // the post image matches the current input and settings
-    post::PostProcessSettings m_livePostLast{};
-    bool       m_previewHold   = true;   // stop tracing the preview once it has settled
-    bool       m_previewSettled = false;
-    // The sky-only image is on the shared HDR target and nothing since has changed what it shows:
-    // the full-screen sky pass (about 15 ms at 1080p) is skipped until the camera, the parameters,
-    // the mode or the target size change.
-    bool       m_skyOnlyDrawn = false;
-    uint32_t   m_previewFullFrames = 0;  // full-density preview frames since the last change
     MenuPage   m_menuPage    = MenuPage::Home;
     bool       m_skipStartup = false;
     bool       m_relaunch    = false;
@@ -422,8 +407,7 @@ private:
     SkyRenderer       m_sky;
     Renderer          m_renderer;
     BlackHoleRenderer m_blackHole;
-    SparseRenderer    m_sparse;
-    bool              m_previewSinglePrecision = true; // float32 preview tracer; the full render stays float64
+    LiveView          m_live;        // realtime preview tracer and the GPU post chains (App/State/LiveView.h)
     TileRenderer      m_tile;
     ImGuiBackend      m_imgui;
     Timer             m_timer;

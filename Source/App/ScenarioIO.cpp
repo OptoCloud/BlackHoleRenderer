@@ -83,7 +83,7 @@ void Application::ApplyPreset(int i)
     m_camera.SetAzimuth(0.0);
     RestartShipAt(m_camera.GetWorldPosition() - p.center);
     m_player.sampleHasTelemetry = false;
-    m_sparse.Invalidate();
+    m_live.sparse.Invalidate();
     m_tile.Restart();
 }
 
@@ -118,7 +118,7 @@ bool Application::SaveScenario(const std::string& path, std::string& err) const
         // A running job forces Full; store the mode it will restore.
         r["mode"]               = static_cast<int>(RenderMode::Progressive);   // kept for old readers; not used on load
         r["fullQuality"]        = static_cast<int>(m_mode.fullQuality);
-        r["progressiveQuality"] = static_cast<int>(m_sparse.GetQuality());
+        r["progressiveQuality"] = static_cast<int>(m_live.sparse.GetQuality());
         r["exposureEV"]         = m_tile.GetExposureEV();
         r["bloom"]              = m_tile.GetBloomIntensity();
         r["analyticShadow"]     = m_tile.GetAnalyticMode();
@@ -202,15 +202,15 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
         if (auto it = root.find("livePost"); it != root.end() && it->is_object())
         {
             PostFromJson(*it, m_post.livePostEnabled, m_post.settings);
-            m_livePostValid   = false;
+            m_live.livePostValid   = false;
             m_post.dirty       = true;
         }
         if (auto it = root.find("render"); it != root.end() && it->is_object())
         {
             const json& r = *it;
             m_mode.fullQuality    = static_cast<FullQuality>(std::clamp(r.value("fullQuality", static_cast<int>(m_mode.fullQuality)), 0, 1));
-            m_sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(
-                std::clamp(r.value("progressiveQuality", static_cast<int>(m_sparse.GetQuality())), 0, 3)));
+            m_live.sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(
+                std::clamp(r.value("progressiveQuality", static_cast<int>(m_live.sparse.GetQuality())), 0, 3)));
             m_tile.SetExposureEV(r.value("exposureEV", m_tile.GetExposureEV()));
             m_tile.SetBloomIntensity(r.value("bloom", m_tile.GetBloomIntensity()));
             m_tile.SetAnalyticMode(r.value("analyticShadow", m_tile.GetAnalyticMode()));
@@ -276,7 +276,7 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
             }
         }
 
-        m_sparse.Invalidate();
+        m_live.sparse.Invalidate();
         m_tile.Restart();
         m_camMotion.havePrev = false;
         return true;

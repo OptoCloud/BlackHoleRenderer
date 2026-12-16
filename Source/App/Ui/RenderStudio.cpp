@@ -49,7 +49,7 @@ void Application::StopStudioRender()
     m_mode.renderMode = RenderMode::Progressive;
     m_post.cpuEnabled = false;
     EndJobRenderSize();
-    m_sparse.Invalidate();
+    m_live.sparse.Invalidate();
     m_studioStep = StudioStep::Setup;
 }
 

@@ -214,9 +214,9 @@ void Application::DrawMainMenu()
                                           "a limit keeps it cooler and quieter. Same as BHR_FPS_CAP.");
                 }
                 const char* presets[] = {"Ultra-fast", "Fast", "Balanced", "Quality"};
-                int pIdx = static_cast<int>(m_sparse.GetQuality());
+                int pIdx = static_cast<int>(m_live.sparse.GetQuality());
                 if (ImGui::Combo("Preview quality", &pIdx, presets, IM_ARRAYSIZE(presets)))
-                    m_sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(pIdx));
+                    m_live.sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(pIdx));
                 ImGui::Checkbox("Generated sky (off: cubemap texture)", &m_blackHole.Params().skyProcedural);
                 ImGui::SetItemTooltip("Same as BHR_SKY=procedural / texture.");
 
@@ -351,7 +351,7 @@ bool Application::EnterRender()
     ApplyDisplayChoice();
     if (m_flight.on)                       // restored from settings: flight is flown in free-fly
         m_camera.SwitchToFreeFly();
-    m_sparse.Invalidate();
+    m_live.sparse.Invalidate();
     m_tile.Restart();
     m_camMotion.havePrev = false;
     SetUiState(UiState::Fly);

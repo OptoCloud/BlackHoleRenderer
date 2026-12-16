@@ -123,7 +123,7 @@ bool Application::RenderStateText(char* buf, size_t n, bool job) const
     const bool tracing  = full && !m_tile.IsComplete();
     const char* q       = EffectiveQuality() == FullQuality::Draft ? "DRAFT" : "FINAL";
     const double progress = m_tile.GetProgress();
-    const double seconds  = (m_previewSettled && !full) ? -1.0 : m_tile.GetTraceSeconds();
+    const double seconds  = (m_live.previewSettled && !full) ? -1.0 : m_tile.GetTraceSeconds();
     if (job)               std::snprintf(buf, n, "JOB %.1f %%", progress * 100.0);
     else if (tracing)      std::snprintf(buf, n, "%s %.0f %%", q, progress * 100.0);
     else if (full)         std::snprintf(buf, n, "%s  %.1f s", q, seconds);

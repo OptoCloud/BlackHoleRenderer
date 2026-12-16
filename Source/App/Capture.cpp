@@ -65,10 +65,10 @@ void Application::ToggleFullscreen()
 // The picture on screen: the GPU post chain's image when one is shown, else the display image.
 bool Application::SaveShownView(const std::string& path, const std::string& metadata)
 {
-    if (m_shownPost == nullptr)
+    if (m_live.shownPost == nullptr)
         return m_renderer.SaveExr(path, metadata);
     const auto ext = m_renderer.GetRenderExtent();
-    const std::vector<uint16_t> px = m_renderer.ReadbackImageRGBA16F(m_shownPost->GetOutputImage(), ext.width, ext.height);
+    const std::vector<uint16_t> px = m_renderer.ReadbackImageRGBA16F(m_live.shownPost->GetOutputImage(), ext.width, ext.height);
     std::vector<ExrLayer> layers;
     layers.push_back({"", ExrLayer::Format::RGBA16F, px.data()});
     return !px.empty() && WriteMultiLayerExr(path, ext.width, ext.height, layers, metadata);

@@ -283,10 +283,10 @@ void Application::InitSparseRenderer()
 {
     // The progressive preview traces in float32 (like VR); only the final tile
     // render is float64. BHR_PREVIEW_FP64=1 puts the preview back on float64.
-    bool fp64 = !m_previewSinglePrecision;
+    bool fp64 = !m_live.previewSinglePrecision;
     if (EnvFlag("BHR_PREVIEW_FP64", fp64))
-        m_previewSinglePrecision = !fp64;
-    m_sparse.Init(MakeSparseInfo(m_renderer.GetRenderExtent(), m_renderer.GetStorageImage(),
+        m_live.previewSinglePrecision = !fp64;
+    m_live.sparse.Init(MakeSparseInfo(m_renderer.GetRenderExtent(), m_renderer.GetStorageImage(),
                                  m_renderer.GetStorageImageView()));
 }
 
@@ -297,7 +297,7 @@ void Application::InitTileRenderer()
 
 void Application::HandleResize(bool sceneChanged)
 {
-    m_skyOnlyDrawn = false;             // the shared target was recreated
+    m_live.skyOnlyDrawn = false;             // the shared target was recreated
     const VkExtent2D ext     = m_renderer.GetRenderExtent();
     const VkExtent2D tileExt = m_tile.GetExtent();
     const bool sameSize = ext.width == tileExt.width && ext.height == tileExt.height;
@@ -315,7 +315,7 @@ void Application::HandleResize(bool sceneChanged)
         // display change). Keep the traced frame: only re-point the composite at
         // the new output image. Camera history is kept, so nothing restarts.
         m_tile.RebindOutput(tinfo);
-        m_sparse.Resize(sinfo);
+        m_live.sparse.Resize(sinfo);
         m_post.dirty = true;
         InitLivePost();
         if (m_vr.IsActive())
@@ -324,7 +324,7 @@ void Application::HandleResize(bool sceneChanged)
         return;
     }
 
-    m_sparse.Resize(sinfo);
+    m_live.sparse.Resize(sinfo);
     m_tile.Resize(tinfo);
     m_post.cpu.Resize(ext.width, ext.height);
     m_post.dirty = true;
@@ -355,7 +355,7 @@ std::string Application::LoadSceneMesh(const std::string& pathIn)
         p.objEnabled = true;
         p.objShape   = 4;
         HandleResize();                                   // rewrites the descriptors onto the new buffers
-        m_sparse.Invalidate();
+        m_live.sparse.Invalidate();
         m_tile.Restart();
 
         LOG_INFO("Scene mesh loaded: {} ({} triangles, {} BVH nodes, depth {})",
@@ -668,7 +668,7 @@ bool Application::DrawPostSettingsControls()
     if (ch)
     {
         m_post.dirty = true;
-        m_livePostValid = false;
+        m_live.livePostValid = false;
     }
     return ch;
 }
@@ -711,7 +711,7 @@ SparseRenderer::InitInfo Application::MakeSparseInfo(VkExtent2D extent, VkImage 
     info.outputImageView      = outView;
     info.blackHoleRenderer    = &m_blackHole;
     info.skyRenderer          = &m_sky;
-    info.singlePrecision      = m_previewSinglePrecision;
+    info.singlePrecision      = m_live.previewSinglePrecision;
     return info;
 }
 
@@ -737,7 +737,7 @@ void Application::SetTracerUnloaded(bool unloaded)
         return;
     vkDeviceWaitIdle(m_renderer.GetDevice());
     const VkExtent2D ext = unloaded ? VkExtent2D{1u, 1u} : m_renderer.GetRenderExtent();
-    m_sparse.Resize(MakeSparseInfo(ext, m_renderer.GetStorageImage(), m_renderer.GetStorageImageView()));
+    m_live.sparse.Resize(MakeSparseInfo(ext, m_renderer.GetStorageImage(), m_renderer.GetStorageImageView()));
     if (m_farProbeReady)
     {
         // The probe goes too; it is rebuilt on the next probe.
@@ -785,7 +785,7 @@ void Application::UpdateFarPoint(double fovY, uint32_t heightPx)
             m_farProbeReady = true;
         }
         m_farProbe.SetWeakFieldImpact(-1.0f);
-        m_farProbe.SetPreviewSteps(static_cast<uint32_t>(std::clamp(m_previewSteps, 16, 4096)));
+        m_farProbe.SetPreviewSteps(static_cast<uint32_t>(std::clamp(m_live.previewSteps, 16, 4096)));
 
         // Frame the hole region with a margin; the border pixels are sky. The probe
         // looks from at most 10^4 M along the same line of sight: an unresolved source
@@ -1158,13 +1158,13 @@ void Application::MainLoop()
         // doesn't show stale temporal history from a different path.
         if (effective != m_mode.lastEffectiveMode)
         {
-            m_previewFullFrames = 0;
-            m_skyOnlyDrawn = false;
-            m_sparse.Invalidate();
+            m_live.previewFullFrames = 0;
+            m_live.skyOnlyDrawn = false;
+            m_live.sparse.Invalidate();
             if (effective == RenderMode::Full)
             {
                 m_tile.Restart();   // begin the trace under the picture that was on screen
-                const VkExtent2D pe = m_sparse.GetActiveExtent();
+                const VkExtent2D pe = m_live.sparse.GetActiveExtent();
                 const VkExtent2D se = m_renderer.GetRenderExtent();
                 if (m_mode.lastEffectiveMode == RenderMode::Progressive && !cameraMoved)
                     m_tile.SeedFromImage(m_renderer.GetStorageImage(), pe.width == se.width ? se.width : 0u,
@@ -1203,7 +1203,7 @@ void Application::MainLoop()
         // The GPU grade of the full render while it traces (and after, until a CPU grade
         // owns the view): the same chain as the preview, reading the tile HDR.
         const bool fullLive =
-            m_post.livePostEnabled && m_livePostReady && !headless && !postOwnsNormal &&
+            m_post.livePostEnabled && m_live.livePostReady && !headless && !postOwnsNormal &&
             effective == RenderMode::Full &&
             m_tile.GetDebugView() == TileRenderer::DebugView::Normal;
         m_tile.SetSkipNormalComposite(postOwnsNormal || fullLive);
@@ -1226,47 +1226,47 @@ void Application::MainLoop()
                     m_renderer.SetSkyPoint(0.0f, 0.0f, 0.0f, 0.0f);
                 // UpdateFarPoint (above) re-measures the lensed point only when its inputs moved,
                 // so it is the one thing that can change the picture with the camera still.
-                if (cameraMoved || bhChanged || !m_skyOnlyDrawn)
+                if (cameraMoved || bhChanged || !m_live.skyOnlyDrawn)
                 {
                     m_renderer.DispatchSky(camData);
-                    m_skyOnlyDrawn = true;
+                    m_live.skyOnlyDrawn = true;
                 }
                 break;
             }
             case RenderMode::Progressive:
             {
-                m_sparse.SetPreviewSteps(static_cast<uint32_t>(std::clamp(m_previewSteps, 16, 4096)));
-                m_sparse.SetWeakFieldImpact(-1.0f);   // closed-form far field, quarter-pixel accurate
-                m_sparse.SetFarCamera(glm::length(m_camera.GetWorldPosition() - m_blackHole.Params().center)
+                m_live.sparse.SetPreviewSteps(static_cast<uint32_t>(std::clamp(m_live.previewSteps, 16, 4096)));
+                m_live.sparse.SetWeakFieldImpact(-1.0f);   // closed-form far field, quarter-pixel accurate
+                m_live.sparse.SetFarCamera(glm::length(m_camera.GetWorldPosition() - m_blackHole.Params().center)
                                       > static_cast<double>(SparseRenderer::kFloat32MaxRadius));
                 // The preview refines to one ray per pixel and then repeats itself: nothing
                 // accumulates over time. Once two full-density frames are on screen and
                 // nothing has changed, stop tracing and keep showing the picture.
-                const bool changed = cameraMoved || bhChanged || m_sparse.NeedsReset() || !(m_previewHold || Paused());
-                const bool settled = !changed && m_previewFullFrames >= 2;
+                const bool changed = cameraMoved || bhChanged || m_live.sparse.NeedsReset() || !(m_live.previewHold || Paused());
+                const bool settled = !changed && m_live.previewFullFrames >= 2;
                 if (!settled)
                 {
-                    m_sparse.Render(m_renderer.GetCurrentCmd(), camData, cameraMoved);
-                    m_previewFullFrames = (!cameraMoved && m_sparse.GetDensity() >= 1.0f) ? m_previewFullFrames + 1 : 0;
+                    m_live.sparse.Render(m_renderer.GetCurrentCmd(), camData, cameraMoved);
+                    m_live.previewFullFrames = (!cameraMoved && m_live.sparse.GetDensity() >= 1.0f) ? m_live.previewFullFrames + 1 : 0;
                 }
-                m_previewSettled = settled;
-                if (m_post.livePostEnabled && m_livePostReady)
+                m_live.previewSettled = settled;
+                if (m_post.livePostEnabled && m_live.livePostReady)
                 {
-                    shownPost = &m_livePost;
+                    shownPost = &m_live.livePost;
                     // The post chain only has to run again when its input or its settings
                     // changed (film grain changes every frame by design, except while paused:
                     // Esc leaves the GPU idle).
-                    const bool postChanged = !settled || (post::PostIsTemporal(m_post.resolved) && !Paused()) || !m_livePostValid
-                                          || !(m_post.resolved == m_livePostLast);
+                    const bool postChanged = !settled || (post::PostIsTemporal(m_post.resolved) && !Paused()) || !m_live.livePostValid
+                                          || !(m_post.resolved == m_live.livePostLast);
                     if (postChanged)
                     {
-                        m_livePost.Record(m_renderer.GetCurrentCmd(), extent, m_post.resolved, static_cast<uint32_t>(frameNo));
-                        m_livePostLast = m_post.resolved;
-                        m_livePostValid = true;
+                        m_live.livePost.Record(m_renderer.GetCurrentCmd(), extent, m_post.resolved, static_cast<uint32_t>(frameNo));
+                        m_live.livePostLast = m_post.resolved;
+                        m_live.livePostValid = true;
                     }
                 }
                 else
-                    m_livePostValid = false;
+                    m_live.livePostValid = false;
                 break;
             }
             case RenderMode::Full:
@@ -1278,24 +1278,24 @@ void Application::MainLoop()
                     m_tile.Render(m_renderer.GetCurrentCmd(), camData);
                 if (fullLive)
                 {
-                    shownPost = &m_fullPost;
+                    shownPost = &m_live.fullPost;
                     // Re-grade while the trace still adds to the image, or when the grade changed.
                     const bool postChanged = (!m_tile.IsComplete() && traceNow) || (post::PostIsTemporal(m_post.resolved) && traceNow)
-                                          || !m_fullPostValid
-                                          || !(m_post.resolved == m_fullPostLast);
+                                          || !m_live.fullPostValid
+                                          || !(m_post.resolved == m_live.fullPostLast);
                     if (postChanged)
                     {
-                        m_fullPost.Record(m_renderer.GetCurrentCmd(), extent, m_post.resolved, static_cast<uint32_t>(frameNo));
-                        m_fullPostLast  = m_post.resolved;
-                        m_fullPostValid = true;
+                        m_live.fullPost.Record(m_renderer.GetCurrentCmd(), extent, m_post.resolved, static_cast<uint32_t>(frameNo));
+                        m_live.fullPostLast  = m_post.resolved;
+                        m_live.fullPostValid = true;
                     }
                 }
                 else
-                    m_fullPostValid = false;
+                    m_live.fullPostValid = false;
                 break;
             }
         }
-        m_shownPost = shownPost;
+        m_live.shownPost = shownPost;
 
         if (shownPost)
         {
@@ -1823,25 +1823,25 @@ void Application::DrawUI()
 
             ImGui::SeparatorText("Preview");
             const char* presets[] = {"Ultra-fast", "Fast", "Balanced", "Quality"};
-            int qIdx = static_cast<int>(m_sparse.GetQuality());
+            int qIdx = static_cast<int>(m_live.sparse.GetQuality());
             if (ImGui::Combo("Quality", &qIdx, presets, IM_ARRAYSIZE(presets)))
             {
-                m_sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(qIdx));
-                m_sparse.Invalidate();
+                m_live.sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(qIdx));
+                m_live.sparse.Invalidate();
             }
-            ui::Readout("Tracer       : %s", m_previewSinglePrecision ? "float32" : "float64 (BHR_PREVIEW_FP64)");
-            ui::Readout("Density      : %5.1f %%", m_sparse.GetDensity() * 100.0f);
-            ui::Readout("Frames since move: %u", m_sparse.GetFramesSinceInvalidation());
+            ui::Readout("Tracer       : %s", m_live.previewSinglePrecision ? "float32" : "float64 (BHR_PREVIEW_FP64)");
+            ui::Readout("Density      : %5.1f %%", m_live.sparse.GetDensity() * 100.0f);
+            ui::Readout("Frames since move: %u", m_live.sparse.GetFramesSinceInvalidation());
             if (ImGui::Button("Reset accumulation"))
-                m_sparse.Invalidate();
-            ImGui::SliderInt("Preview max steps", &m_previewSteps, static_cast<int>(kPreviewSteps.lo),
+                m_live.sparse.Invalidate();
+            ImGui::SliderInt("Preview max steps", &m_live.previewSteps, static_cast<int>(kPreviewSteps.lo),
                              static_cast<int>(kPreviewSteps.hi), "%d", ImGuiSliderFlags_Logarithmic);
             ImGui::SetItemTooltip("Integrator steps per ray in the realtime preview. More reaches further through the disk\n"
                                   "and closer to the photon ring, and costs frame rate. The full render has its own limit.");
-            ImGui::Checkbox("Stop tracing once the preview has settled", &m_previewHold);
+            ImGui::Checkbox("Stop tracing once the preview has settled", &m_live.previewHold);
             ImGui::SetItemTooltip("The preview reaches one ray per pixel and would then trace the same picture again "
                                   "every frame. With this on the GPU rests until the camera or a setting changes.");
-            if (m_previewSettled) { ImGui::SameLine(); ImGui::TextDisabled("idle"); }
+            if (m_live.previewSettled) { ImGui::SameLine(); ImGui::TextDisabled("idle"); }
 
             ImGui::SeparatorText("Distance");
             ImGui::Checkbox("Drop the hole when it no longer changes the picture", &m_mode.farCull);
@@ -2389,20 +2389,20 @@ void Application::InitLivePost()
     if (m_vr.IsActive())
         return;                         // VR has its own per-eye chain
     VkDevice device = m_renderer.GetDevice();
-    if (m_livePostReady)
+    if (m_live.livePostReady)
     {
         vkDeviceWaitIdle(device);
-        m_livePost.Shutdown();
-        m_fullPost.Shutdown();
-        m_shownPost = nullptr;
-        m_livePostReady = false;
+        m_live.livePost.Shutdown();
+        m_live.fullPost.Shutdown();
+        m_live.shownPost = nullptr;
+        m_live.livePostReady = false;
     }
-    m_livePost.Init(PostContext(), m_renderer.GetRenderExtent(), m_renderer.GetStorageImageView());
-    m_fullPost.Init(PostContext(), m_tile.GetExtent(), m_tile.GetHdrColorView());
-    m_fullPostValid = false;
-    m_livePostReady = true;
-    m_livePostValid = false;
-    m_previewFullFrames = 0;
+    m_live.livePost.Init(PostContext(), m_renderer.GetRenderExtent(), m_renderer.GetStorageImageView());
+    m_live.fullPost.Init(PostContext(), m_tile.GetExtent(), m_tile.GetHdrColorView());
+    m_live.fullPostValid = false;
+    m_live.livePostReady = true;
+    m_live.livePostValid = false;
+    m_live.previewFullFrames = 0;
 }
 
 // ==========================================================================
@@ -2789,7 +2789,7 @@ bool Application::PrepareTrace(RenderMode effective)
     {
         m_bhEdits.prev   = curBh;
         m_bhEdits.have = true;
-        m_sparse.Invalidate();
+        m_live.sparse.Invalidate();
         m_tile.Restart();
     }
 
@@ -2852,7 +2852,7 @@ void Application::RenderJobFrameMinimized()
         m_tile.Restart();
     if (m_mode.lastEffectiveMode != RenderMode::Full)
     {
-        m_sparse.Invalidate();
+        m_live.sparse.Invalidate();
         m_tile.Restart();
         m_mode.lastEffectiveMode = RenderMode::Full;
     }
@@ -3339,17 +3339,17 @@ void Application::Shutdown()
     if (s_scrollApp == this) s_scrollApp = nullptr;
     SaveSession();
     SaveSettings();
-    if (m_livePostReady)
+    if (m_live.livePostReady)
     {
         vkDeviceWaitIdle(m_renderer.GetDevice());
-        m_livePost.Shutdown();
-        m_fullPost.Shutdown();
-        m_shownPost = nullptr;
-        m_livePostReady = false;
+        m_live.livePost.Shutdown();
+        m_live.fullPost.Shutdown();
+        m_live.shownPost = nullptr;
+        m_live.livePostReady = false;
     }
     m_imgui.Shutdown();
     m_tile.Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
-    m_sparse.Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
+    m_live.sparse.Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());
     if (m_farProbeReady)
     {
         m_farProbe.Shutdown(m_renderer.GetDevice(), m_renderer.GetAllocator());

@@ -51,8 +51,8 @@ std::vector<settings::Row> Application::SettingsTable()
         {"vr", "panel", &m_vrs.panelEnabled}, {"vr", "hudInHeadset", &m_vrs.hudInHeadset},
         {"vr", "mirrorBoth", &m_vrs.mirrorBoth},
         {"far", "on", &m_mode.farCull}, {"far", "pixels", &m_mode.farPixels, 0.25, 8.0},
-        {"preview", "steps", &m_previewSteps, kPreviewSteps.lo, kPreviewSteps.hi},
-        {"preview", "hold", &m_previewHold}, {"preview", "idleRefine", &m_mode.idleRefine},
+        {"preview", "steps", &m_live.previewSteps, kPreviewSteps.lo, kPreviewSteps.hi},
+        {"preview", "hold", &m_live.previewHold}, {"preview", "idleRefine", &m_mode.idleRefine},
         {"preview", "idleRefineDelay", &m_mode.idleRefineDelay, 0.2, 60.0},
         {"preview", "quickQuality", &m_set.quickQuality, 0, 1},
         {"preview", "quality", &m_set.previewQuality, 0, 3},
@@ -75,7 +75,7 @@ void Application::SettingsGather()
 {
     m_set.quickQuality    = static_cast<int>(m_mode.quickQuality);
     m_set.fullQuality     = static_cast<int>(m_mode.fullQuality);
-    m_set.previewQuality  = static_cast<int>(m_sparse.GetQuality());
+    m_set.previewQuality  = static_cast<int>(m_live.sparse.GetQuality());
     m_set.lookSensitivity = m_camera.GetLookSensitivity();
 }
 
@@ -84,10 +84,10 @@ void Application::SettingsScatter()
 {
     m_mode.quickQuality = static_cast<FullQuality>(std::clamp(m_set.quickQuality, 0, 1));
     m_mode.fullQuality  = static_cast<FullQuality>(std::clamp(m_set.fullQuality, 0, 1));
-    if (m_set.previewQuality != static_cast<int>(m_sparse.GetQuality()))
+    if (m_set.previewQuality != static_cast<int>(m_live.sparse.GetQuality()))
     {
-        m_sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(std::clamp(m_set.previewQuality, 0, 3)));
-        m_sparse.Invalidate();
+        m_live.sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(std::clamp(m_set.previewQuality, 0, 3)));
+        m_live.sparse.Invalidate();
     }
     m_camera.SetLookSensitivity(m_set.lookSensitivity);
 }
