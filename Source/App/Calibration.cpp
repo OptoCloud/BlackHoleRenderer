@@ -5,6 +5,7 @@
 #include "BlackHole/BlackHoleParams.h"
 #include "Trace/TileRenderer.h"
 #include "BlackHole/UnitCosts.h"
+#include "Utils/Format.h"
 #include "Utils/Log.h"
 
 #include <nlohmann/json.hpp>
@@ -21,8 +22,8 @@ constexpr const char* kCalibrationFile = "calibration.json";
 std::string CalibrationKey(const std::string& gpu, VkExtent2D ext, int ssaa, const BlackHoleParams& p)
 {
     char buf[256];
-    std::snprintf(buf, sizeof(buf), "%s|%ux%u|ssaa%d|steps%d|h%.4g",
-                  gpu.c_str(), ext.width, ext.height, ssaa, p.maxSteps, static_cast<double>(p.stepSize));
+    FormatTo(buf, "{}|{}x{}|ssaa{}|steps{}|h{:.4g}",
+                  gpu, ext.width, ext.height, ssaa, p.maxSteps, static_cast<double>(p.stepSize));
     return buf;
 }
 

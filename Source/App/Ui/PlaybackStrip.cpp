@@ -1,4 +1,5 @@
 #include "App/Ui/PlaybackStrip.h"
+#include "Utils/Format.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +13,7 @@ std::string FormatTPlus(double seconds)
     seconds = std::max(0.0, seconds);
     const int mins = static_cast<int>(seconds) / 60;
     char buf[32];
-    std::snprintf(buf, sizeof(buf), "T+ %02d:%04.1f", mins, seconds - mins * 60.0);
+    FormatTo(buf, "T+ {:02}:{:04.1f}", mins, seconds - mins * 60.0);
     return buf;
 }
 

@@ -4,6 +4,7 @@
 #include "Trace/TracedBodyGpu.h"
 #include "FlatSpace/SkyRenderer.h"
 #include "UI/ImGuiBackend.h"
+#include "Utils/Format.h"
 #include "VR/VRSystem.h"
 #include "App/Ui/UiFormat.h"
 #include "Assets/ExrWriter.h"
@@ -28,7 +29,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -900,7 +900,7 @@ void Application::StartSequenceJob(const std::string& dir, const std::string& na
 std::string Application::SequenceFramePath(int frame) const
 {
     char file[64];
-    std::snprintf(file, sizeof(file), "_%05d.exr", frame);
+    FormatTo(file, "_{:05}.exr", frame);
     return (std::filesystem::path(m_jobs.job.path) / (m_jobs.job.name + file)).string();
 }
 
@@ -967,8 +967,8 @@ void Application::JobPreFrame()
     if (m_jobs.job.frame >= m_jobs.job.frameCount)
     {
         char msg[256];
-        std::snprintf(msg, sizeof(msg), "Sequence done: %d frames written, %d existing skipped -> %s",
-                      m_jobs.job.framesWritten, m_jobs.job.framesSkipped, m_jobs.job.path.c_str());
+        FormatTo(msg, "Sequence done: {} frames written, {} existing skipped -> {}",
+                      m_jobs.job.framesWritten, m_jobs.job.framesSkipped, m_jobs.job.path);
         FinishJob(true, msg);
         return;
     }
@@ -1016,7 +1016,7 @@ void Application::JobPostFrame()
             std::filesystem::create_directories(parent, ec);
         const bool ok = WriteCaptureExr(m_jobs.job.path, JobMetadata(0.0));
         char msg[512];
-        std::snprintf(msg, sizeof(msg), "Wrote %s (traced in %.1f s)", m_jobs.job.path.c_str(), m_tile->GetTraceSeconds());
+        FormatTo(msg, "Wrote {} (traced in {:.1f} s)", m_jobs.job.path, m_tile->GetTraceSeconds());
         FinishJob(ok, ok ? std::string(msg) : "Could not write " + m_jobs.job.path);
         return;
     }

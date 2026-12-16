@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include "Utils/Format.h"
 
 namespace bhr::units {
 
@@ -104,13 +105,13 @@ inline Value ToSpeed(double inC, Speed u)
 inline void Format(char* buf, size_t n, double v)
 {
     const double a = std::abs(v);
-    if (a == 0.0)          std::snprintf(buf, n, "0");
-    else if (a >= 1e7 || a < 1e-4) std::snprintf(buf, n, "%.3e", v);
-    else if (a >= 1000.0)  std::snprintf(buf, n, "%.0f", v);
-    else if (a >= 100.0)   std::snprintf(buf, n, "%.1f", v);
-    else if (a >= 10.0)    std::snprintf(buf, n, "%.2f", v);
-    else if (a >= 1.0)     std::snprintf(buf, n, "%.3f", v);
-    else                   std::snprintf(buf, n, "%.4f", v);
+    if (a == 0.0)          FormatTo(buf, n, "0");
+    else if (a >= 1e7 || a < 1e-4) FormatTo(buf, n, "{:.3e}", v);
+    else if (a >= 1000.0)  FormatTo(buf, n, "{:.0f}", v);
+    else if (a >= 100.0)   FormatTo(buf, n, "{:.1f}", v);
+    else if (a >= 10.0)    FormatTo(buf, n, "{:.2f}", v);
+    else if (a >= 1.0)     FormatTo(buf, n, "{:.3f}", v);
+    else                   FormatTo(buf, n, "{:.4f}", v);
 }
 
 // A fraction of light speed v < 1, given with its deficit eps = 1 - v computed accurately
@@ -121,13 +122,13 @@ inline void FormatFractionOfC(char* buf, size_t n, double v, double eps)
 {
     if (!(eps < 0.1) || !(eps > 0.0))
     {
-        std::snprintf(buf, n, "%.4f", std::floor(std::min(v, 1.0 - 1e-12) * 1e4) / 1e4);
+        FormatTo(buf, n, "{:.4f}", std::floor(std::min(v, 1.0 - 1e-12) * 1e4) / 1e4);
         return;
     }
     const int nines = static_cast<int>(std::floor(-std::log10(eps)));
     if (nines > 13)
     {
-        std::snprintf(buf, n, "1 - %.1e", eps);
+        FormatTo(buf, n, "1 - {:.1e}", eps);
         return;
     }
     // The two digits after the nines: v * 10^(nines+2) truncated is 10^(nines+2) - ceil(eps 10^(nines+2)).
@@ -137,7 +138,7 @@ inline void FormatFractionOfC(char* buf, size_t n, double v, double eps)
     int i = 0;
     for (; i < nines && i < 15; ++i) nn[i] = '9';
     nn[i] = 0;
-    std::snprintf(buf, n, "0.%s%02d", nn, 100 - m);
+    FormatTo(buf, n, "0.{}{:02}", nn, 100 - m);
 }
 
 // 1 - v from the Lorentz factor, without cancellation: 1 / (gamma^2 (1 + v)).
@@ -153,7 +154,7 @@ inline void FormatWithUnit(char* buf, size_t n, const Value& q)
 {
     char num[48];
     Format(num, sizeof(num), q.v);
-    std::snprintf(buf, n, "%s %s", num, q.unit);
+    FormatTo(buf, n, "{} {}", num, q.unit);
 }
 
 } // namespace bhr::units

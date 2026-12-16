@@ -4,6 +4,7 @@
 #include "App/Ui/UiState.h"
 #include "App/Ui/UiView.h"
 #include "UI/UiKit.h"
+#include "Utils/Format.h"
 
 #include <imgui.h>
 #include <implot.h>
@@ -72,7 +73,7 @@ void DrawStatsOverlay(const UiView& v, const HudState& hud)
     if (v.effective == RenderMode::Full)
     {
         char overlay[48];
-        std::snprintf(overlay, sizeof(overlay), "full render %.1f %%", v.traceProgress * 100.0);
+        FormatTo(overlay, "full render {:.1f} %", v.traceProgress * 100.0);
         ImGui::ProgressBar(static_cast<float>(v.traceProgress), ImVec2(plotSize.x, 0.0f), overlay);
     }
     ui::Caption("GPU passes");

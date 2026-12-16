@@ -15,6 +15,7 @@
 #include "Sky/SkyModel.h"
 #include "Utils/Math.h"
 
+#include <fmt/format.h>
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
@@ -55,9 +56,9 @@ void WritePng(const std::string& path, const std::vector<Vec3>& img, int w, int 
             rgb[i * 3 + k] = static_cast<unsigned char>(c[k] * 255.0f + 0.5f);
     }
     if (WritePngRgb8(path, w, h, rgb.data()))
-        std::printf("wrote %s\n", path.c_str());
+        fmt::print("wrote {}\n", path);
     else
-        std::fprintf(stderr, "failed to write %s\n", path.c_str());
+        fmt::print(stderr, "failed to write {}\n", path);
 }
 
 } // namespace
@@ -169,9 +170,9 @@ int main(int argc, char** argv)
         });
         const std::string path = prefix + "_allsky.png";
         if (WritePngRgb8(path, w, h, rgb.data()))
-            std::printf("wrote %s (%dx%d)\n", path.c_str(), w, h);
+            fmt::print("wrote {} ({}x{})\n", path, w, h);
         else
-            std::fprintf(stderr, "failed to write %s\n", path.c_str());
+            fmt::print(stderr, "failed to write {}\n", path);
     }
     return 0;
 }

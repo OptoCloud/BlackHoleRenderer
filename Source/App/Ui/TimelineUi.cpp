@@ -13,6 +13,7 @@
 #include "App/Ui/UiView.h"
 #include "PostProcessCore/PostSettingsJson.h"
 #include "UI/UiKit.h"
+#include "Utils/Format.h"
 
 #include <imgui.h>
 #include <nlohmann/json.hpp>
@@ -57,7 +58,7 @@ void DrawPlaybackOverlay(const UiView& v, const HudState& hud, const Timeline& t
     }
     if (tm && std::isfinite(tm->tidal_g))
     {
-        std::snprintf(buf, sizeof(buf), "%.3g", tm->tidal_g);
+        FormatTo(buf, "{:.3g}", tm->tidal_g);
         cells.push_back({buf, "TIDAL G"});
     }
 
@@ -292,7 +293,7 @@ void DrawTimelinePanel(const UiView& v, Timeline& timeline, TimelinePlayer& play
             ImGui::TableNextColumn();
             {
                 char name[64];
-                std::snprintf(name, sizeof(name), "%s", k.name.c_str());
+                FormatTo(name, "{}", k.name);
                 ImGui::SetNextItemWidth(-1.0f);
                 if (ImGui::InputTextWithHint("##name", "name", name, sizeof(name)))
                     k.name = name;

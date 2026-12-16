@@ -5,6 +5,7 @@
 #include "App/AppUtil.h"
 #include "App/Ui/SkyUi.h"
 #include "App/Ui/UiCommands.h"
+#include "Utils/Format.h"
 
 #include <imgui.h>
 
@@ -46,7 +47,7 @@ std::string DrawSkyFileRow(char* buf, size_t bufSize, const std::vector<std::str
         }
     }
     if (!pick.empty())
-        std::snprintf(buf, bufSize, "%s", pick.c_str());
+        FormatTo(buf, bufSize, "{}", pick);
     return pick;
 }
 } // namespace

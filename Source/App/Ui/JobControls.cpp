@@ -7,6 +7,7 @@
 #include "App/State/JobRunner.h"
 #include "App/State/SettingRanges.h"
 #include "UI/UiKit.h"
+#include "Utils/Format.h"
 
 #include <imgui.h>
 
@@ -88,9 +89,9 @@ std::string FormatDuration(double s)
     if (!(s >= 0.0) || s > 1e7) return "--";
     char buf[32];
     const int t = static_cast<int>(s + 0.5);
-    if (t >= 3600) std::snprintf(buf, sizeof(buf), "%dh %02dm %02ds", t / 3600, (t / 60) % 60, t % 60);
-    else if (t >= 60) std::snprintf(buf, sizeof(buf), "%dm %02ds", t / 60, t % 60);
-    else std::snprintf(buf, sizeof(buf), "%.1fs", s);
+    if (t >= 3600) FormatTo(buf, "{}h {:02}m {:02}s", t / 3600, (t / 60) % 60, t % 60);
+    else if (t >= 60) FormatTo(buf, "{}m {:02}s", t / 60, t % 60);
+    else FormatTo(buf, "{:.1f}s", s);
     return buf;
 }
 } // namespace
@@ -135,16 +136,16 @@ void DrawJobOverlay(const UiView& v, JobRunner& jobs, UiCommands& cmds)
                     std::min(jobs.job.frame + 1, jobs.job.frameCount), jobs.job.frameCount, done, jobs.job.framesSkipped);
         const double seqFrac = jobs.job.frameCount > 0
             ? (static_cast<double>(jobs.job.frame) + frac) / static_cast<double>(jobs.job.frameCount) : 0.0;
-        std::snprintf(overlay, sizeof(overlay), "%.1f %%", seqFrac * 100.0);
+        FormatTo(overlay, "{:.1f} %", seqFrac * 100.0);
         ImGui::ProgressBar(static_cast<float>(seqFrac), ImVec2(420.0f, 0.0f), overlay);
-        std::snprintf(overlay, sizeof(overlay), "frame %.1f %%", frac * 100.0);
+        FormatTo(overlay, "frame {:.1f} %", frac * 100.0);
         ImGui::ProgressBar(static_cast<float>(frac), ImVec2(420.0f, 0.0f), overlay);
         ui::Readout("Elapsed %s   ETA %s", FormatDuration(elapsed).c_str(), FormatDuration(eta).c_str());
     }
     else
     {
         ui::Readout("%s", jobs.job.path.c_str());
-        std::snprintf(overlay, sizeof(overlay), "%.1f %%", frac * 100.0);
+        FormatTo(overlay, "{:.1f} %", frac * 100.0);
         ImGui::ProgressBar(static_cast<float>(frac), ImVec2(420.0f, 0.0f), overlay);
         ui::Readout("Elapsed %s   ETA %s", FormatDuration(elapsed).c_str(), FormatDuration(frameEta).c_str());
     }

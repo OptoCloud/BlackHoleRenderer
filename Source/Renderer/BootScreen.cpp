@@ -1,4 +1,5 @@
 #include "Renderer/BootScreen.h"
+#include "Utils/Format.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -33,7 +34,7 @@ void Text(std::vector<uint32_t>& px, uint32_t w, uint32_t h, int x, int y, int s
 {
     static char vbuf[64 * 1024];
     char line[256];
-    std::snprintf(line, sizeof(line), "%s", text.c_str());
+    FormatTo(line, "{}", text);
     const int quads = stb_easy_font_print(0.0f, 0.0f, line, nullptr, vbuf, sizeof(vbuf));
     struct V { float x, y, z; unsigned char col[4]; };
     const V* v = reinterpret_cast<const V*>(vbuf);
@@ -175,7 +176,7 @@ void DrawScreen(std::vector<uint32_t>& px, uint32_t w, uint32_t h, const ScreenS
 
     const std::string name = s.lines.empty() ? std::string() : s.lines.back();
     char buf[64];
-    std::snprintf(buf, sizeof(buf), "%d / ~%d", s.done, s.expected);
+    FormatTo(buf, "{} / ~{}", s.done, s.expected);
     const TtFont& f = Font();
     if (f.ok)
     {
@@ -193,7 +194,7 @@ void DrawScreen(std::vector<uint32_t>& px, uint32_t w, uint32_t h, const ScreenS
         const int lineH = 12 * scale;
         auto centred = [&](int y, int sc, const std::string& text, uint32_t c) {
             char line[256];
-            std::snprintf(line, sizeof(line), "%s", text.c_str());
+            FormatTo(line, "{}", text);
             Text(px, w, h, (W - stb_easy_font_width(line) * sc) / 2, y, sc, text, c);
         };
         centred(topY - lineH * 2 - lineH / 2, scale + 1, "COMPILING SHADERS", white);

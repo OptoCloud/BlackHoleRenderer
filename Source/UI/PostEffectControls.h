@@ -7,6 +7,7 @@
 // the caller links PostProcessBackend (PostEffects.cpp).
 
 #include "PostProcessCore/PostEffects.h"
+#include "Utils/Format.h"
 
 #include <imgui.h>
 
@@ -47,16 +48,16 @@ inline void PostResponseSummary(const post::PostResponse& r, char* buf, size_t n
     size_t at = 0;
     buf[0] = 0;
     const char* join = r.combine == post::PostCombine::Max ? " | " : r.combine == post::PostCombine::Product ? " * " : " + ";
-    if (r.count == 0) { std::snprintf(buf, n, "off"); return; }
+    if (r.count == 0) { FormatTo(buf, n, "off"); return; }
     for (int i = 0; i < r.count && i < post::kPostMaxTerms && at < n; ++i)
     {
         const post::PostResponseTerm& t = r.term[i];
         char w[24] = "", e[24] = "", th[24] = "";
-        if (t.weight != 1.0f)    std::snprintf(w, sizeof(w), "%.3g x ", t.weight);
-        if (t.exponent != 1.0f)  std::snprintf(e, sizeof(e), "^%.3g", t.exponent);
-        if (t.threshold != 0.0f) std::snprintf(th, sizeof(th), " > %.3g", t.threshold);
-        at += static_cast<size_t>(std::snprintf(buf + at, n - at, "%s%s%s%s%s", i ? join : "", w,
-                                                post::PostDriverName(t.driver).c_str(), e, th));
+        if (t.weight != 1.0f)    FormatTo(w, "{:.3g} x ", t.weight);
+        if (t.exponent != 1.0f)  FormatTo(e, "^{:.3g}", t.exponent);
+        if (t.threshold != 0.0f) FormatTo(th, " > {:.3g}", t.threshold);
+        at += static_cast<size_t>(FormatTo(buf + at, n - at, "{}{}{}{}{}", i ? join : "", w,
+                                                post::PostDriverName(t.driver), e, th));
     }
 }
 
@@ -223,10 +224,10 @@ inline bool PostEffectsControls(post::PostProcessSettings& s, const post::PostFr
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
             char head[220];
             if (now)
-                std::snprintf(head, sizeof(head), "%s %s  (now %.3g)###resp", open ? "-" : "+", sum,
+                FormatTo(head, "{} {}  (now {:.3g})###resp", open ? "-" : "+", sum,
                               post::PostEffectEnable(s, id) ? mx * std::max(post::EvalPostResponse(r, now->drivers), 0.0f) : 0.0f);
             else
-                std::snprintf(head, sizeof(head), "%s %s###resp", open ? "-" : "+", sum);
+                FormatTo(head, "{} {}###resp", open ? "-" : "+", sum);
             if (ImGui::Selectable(head, false, ImGuiSelectableFlags_None, ImVec2(ImGui::GetContentRegionAvail().x, 0.0f)))
                 st.open ^= 1u << e;
             ImGui::PopStyleColor();

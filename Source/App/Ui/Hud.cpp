@@ -16,6 +16,7 @@
 #include "App/Ui/UiState.h"
 #include "App/Ui/UiView.h"
 #include "UI/UiKit.h"
+#include "Utils/Format.h"
 
 #include <imgui.h>
 
@@ -107,10 +108,10 @@ bool RenderStateText(const UiView& v, char* buf, size_t n, bool job)
     const char* q       = v.quality == FullQuality::Draft ? "DRAFT" : "FINAL";
     const double progress = v.traceProgress;
     const double seconds  = (v.previewSettled && !full) ? -1.0 : v.traceSeconds;
-    if (job)               std::snprintf(buf, n, "JOB %.1f %%", progress * 100.0);
-    else if (tracing)      std::snprintf(buf, n, "%s %.0f %%", q, progress * 100.0);
-    else if (full)         std::snprintf(buf, n, "%s  %.1f s", q, seconds);
-    else                   std::snprintf(buf, n, "%s", eff == RenderMode::SkyOnly ? "SKY"
+    if (job)               FormatTo(buf, n, "JOB {:.1f} %", progress * 100.0);
+    else if (tracing)      FormatTo(buf, n, "{} {:.0f} %", q, progress * 100.0);
+    else if (full)         FormatTo(buf, n, "{}  {:.1f} s", q, seconds);
+    else                   FormatTo(buf, n, "{}", eff == RenderMode::SkyOnly ? "SKY"
                                                        : (seconds < 0.0 ? "PREVIEW  idle" : "PREVIEW"));
     return tracing;
 }
@@ -145,13 +146,13 @@ void DrawStatusBar(const UiView& v, const HudState& hud)
     {
         char q[64];
         units::FormatWithUnit(q, sizeof(q), HudDist(v, hud.distUnit, r));
-        std::snprintf(buf, sizeof(buf), "r %s", q);            put(cText, buf);
+        FormatTo(buf, "r {}", q);            put(cText, buf);
         units::FormatWithUnit(q, sizeof(q), HudDist(v, hud.distUnit, alt));
-        std::snprintf(buf, sizeof(buf), "r - r+ %s", q);       put(cText, buf);
+        FormatTo(buf, "r - r+ {}", q);       put(cText, buf);
     }
-    std::snprintf(buf, sizeof(buf), "a %.3f", v.spinOverM); put(cDim, buf);
+    FormatTo(buf, "a {:.3f}", v.spinOverM); put(cDim, buf);
     const float dtMs = hud.frameMs.Last();
-    std::snprintf(buf, sizeof(buf), "%s%u x %u   %5.1f fps  %6.1f ms", v.renderOffscreen ? "offscreen " : "",
+    FormatTo(buf, "{}{} x {}   {:5.1f} fps  {:6.1f} ms", v.renderOffscreen ? "offscreen " : "",
                   v.renderW, v.renderH, dtMs > 0.0f ? 1000.0f / dtMs : 0.0f, dtMs);
     const float w = fonts.mono->CalcTextSizeA(fs, FLT_MAX, 0.0f, buf).x;
     dl->AddText(fonts.mono, fs, ImVec2(b1.x - w - 14.0f * sc, ty), cDim, buf);
@@ -181,8 +182,8 @@ void DrawRenderProgressHud(const UiView& v, const HudState& hud)
 
     float y = o.y + m;
     const double p = v.traceProgress;
-    if (tracing) std::snprintf(buf, sizeof(buf), "%s %.0f %%", q, p * 100.0);
-    else         std::snprintf(buf, sizeof(buf), "%s  %.1f s", q, v.traceSeconds);
+    if (tracing) FormatTo(buf, "{} {:.0f} %", q, p * 100.0);
+    else         FormatTo(buf, "{}  {:.1f} s", q, v.traceSeconds);
     h.Text(fonts.title, big, ImVec2(o.x + m, y), cMain, buf);
     y += big + 5.0f * sc;
     if (tracing)
@@ -191,10 +192,10 @@ void DrawRenderProgressHud(const UiView& v, const HudState& hud)
     if (tracing && p > 0.02 && elapsed > 1.0)
     {
         const double eta = elapsed * (1.0 - p) / p;
-        std::snprintf(buf, sizeof(buf), "%u x %u   %s left", v.renderW, v.renderH, FormatMinSec(eta).c_str());
+        FormatTo(buf, "{} x {}   {} left", v.renderW, v.renderH, FormatMinSec(eta));
     }
     else
-        std::snprintf(buf, sizeof(buf), "%u x %u", v.renderW, v.renderH);
+        FormatTo(buf, "{} x {}", v.renderW, v.renderH);
     h.Text(fonts.mono, small, ImVec2(o.x + m, y), cDim, buf);
     if (v.renderLocked)
     {

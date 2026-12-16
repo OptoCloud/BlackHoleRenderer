@@ -8,6 +8,7 @@
 #include "App/Ui/UiView.h"
 #include "App/Ui/UiHelpers.h"
 #include "UI/UiKit.h"
+#include "Utils/Format.h"
 
 #include <imgui.h>
 
@@ -119,7 +120,7 @@ void DrawCockpit(const UiView& v, const HudState& hud, const FlightModel& flight
                 h.Text(fonts.title, cap, rot(half + 6.0f * sc, yoff - cap * 0.5f), cAccent, flight.hudFrame ? "HORIZON" : "DISK PLANE");
             else
             {
-                std::snprintf(buf, sizeof(buf), "%+d", k * 10);
+                FormatTo(buf, "{:+}", k * 10);
                 h.Text(fonts.mono, cap, rot(half + 5.0f * sc, yoff - cap * 0.5f), cDim, buf);
             }
         }
@@ -161,10 +162,10 @@ void DrawCockpit(const UiView& v, const HudState& hud, const FlightModel& flight
                     buf[2 + q] = 0;
                 }
                 else
-                    std::snprintf(buf, sizeof(buf), "1-1e-%d", static_cast<int>(k));
+                    FormatTo(buf, "1-1e-{}", static_cast<int>(k));
             }
             else
-                std::snprintf(buf, sizeof(buf), "%.6g", std::abs(tv) < step * 1e-6 ? 0.0 : tv);
+                FormatTo(buf, "{:.6g}", std::abs(tv) < step * 1e-6 ? 0.0 : tv);
             h.Text(fonts.mono, cap, ImVec2(right ? x0 + 9.0f * sc : x1 - 9.0f * sc, y - cap * 0.5f), cDim, buf, right ? 0 : 1);
         }
         dl->PopClipRect();
@@ -186,7 +187,7 @@ void DrawCockpit(const UiView& v, const HudState& hud, const FlightModel& flight
             size_t i = 0;
             for (; unit[i] && i + 1 < sizeof(u); ++i) u[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(unit[i])));
             u[i] = 0;
-            std::snprintf(out, n, "%s %s", prefix, geom ? "M" : metre ? "METRES" : u);
+            FormatTo(out, n, "{} {}", prefix, geom ? "M" : metre ? "METRES" : u);
         };
         char la[32], ls[32];
         const units::Value va = HudDist(v, hud.distUnit, alt);
@@ -222,13 +223,13 @@ void DrawCockpit(const UiView& v, const HudState& hud, const FlightModel& flight
             {
                 int lab = static_cast<int>(std::lround(hv)) % 360;
                 if (lab < 0) lab += 360;
-                std::snprintf(buf, sizeof(buf), "%03d", lab);
+                FormatTo(buf, "{:03}", lab);
                 h.Text(fonts.mono, cap, ImVec2(x, y0 + 6.0f * sc), cDim, buf, 2);
             }
         }
         dl->PopClipRect();
         dl->AddTriangleFilled(ImVec2(c.x - 4.0f * sc, y0 - 6.0f * sc), ImVec2(c.x + 4.0f * sc, y0 - 6.0f * sc), ImVec2(c.x, y0 - 1.0f * sc), cAccent);
-        std::snprintf(buf, sizeof(buf), "%05.1f", hdg);
+        FormatTo(buf, "{:05.1f}", hdg);
         h.Text(fonts.title, fs + 1.0f * sc, ImVec2(c.x, y0 - 20.0f * sc), cText, buf, 2);
     }
 }

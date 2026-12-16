@@ -22,6 +22,7 @@
 
 #include <imgui.h>
 #include "UI/UiKit.h"
+#include "Utils/Format.h"
 
 #include <algorithm>
 #include <cmath>
@@ -133,7 +134,7 @@ void DrawRendererGroup(const UiView& view, ModeState& mode, PreviewSettings& pre
     ImGui::SeparatorText("Quick render");
     {
         char label[64];
-        std::snprintf(label, sizeof(label), "Quick render (%s)", ImGui::GetKeyName(view.binds->Key(Action::QuickRender)));
+        FormatTo(label, "Quick render ({})", ImGui::GetKeyName(view.binds->Key(Action::QuickRender)));
         ImGui::BeginDisabled(view.vrActive);
         if (ImGui::Button(label))
             cmds.Push(cmd::StartQuickRender{});
@@ -234,7 +235,7 @@ void DrawFlightGroup(const UiView& view, FlightModel& flight, HudState& hud, con
             {
                 char num[48];
                 units::FormatFractionOfC(num, sizeof(num), 1.0 - eps, eps);
-                std::snprintf(sp, sizeof(sp), "%s c (gamma %.4g)", num, flight.Gamma(scene.camera, body));
+                FormatTo(sp, "{} c (gamma {:.4g})", num, flight.Gamma(scene.camera, body));
             }
             else
                 units::FormatWithUnit(sp, sizeof(sp), vs);
@@ -338,7 +339,8 @@ void DrawCameraGroup(const UiView& view, const Scene& scene, const BlackHolePara
                 return "n/a";
             char b[48];
             const double av = std::abs(v);
-            std::snprintf(b, sizeof(b), (av != 0.0 && (av >= 1e5 || av < 1e-2)) ? "%.3e" : "%.3f", v);
+            if (av != 0.0 && (av >= 1e5 || av < 1e-2)) FormatTo(b, "{:.3e}", v);
+            else                                        FormatTo(b, "{:.3f}", v);
             return b;
         };
         ImGui::SeparatorText("Telemetry");
@@ -389,9 +391,9 @@ void DrawCameraGroup(const UiView& view, const Scene& scene, const BlackHolePara
     if (ImGui::Button("Copy pose (timeline key JSON)"))
     {
         char buf[512];
-        std::snprintf(buf, sizeof(buf),
-                      "{\"pos\": [%.17g, %.17g, %.17g], \"yaw\": %.17g, \"pitch\": %.17g, "
-                      "\"roll\": %.17g, \"fovY\": %.17g}",
+        FormatTo(buf,
+                      "{{\"pos\": [{:.17g}, {:.17g}, {:.17g}], \"yaw\": {:.17g}, \"pitch\": {:.17g}, "
+                      "\"roll\": {:.17g}, \"fovY\": {:.17g}}}",
                       pos.x, pos.y, pos.z, yaw, pitch, roll, scene.camera.GetFovY());
         ImGui::SetClipboardText(buf);
     }
@@ -426,9 +428,9 @@ void DrawNearestStars(const Scene& scene, const universe::NearStarField& field, 
         const universe::NearStarInfo& s = stars[i];
         char dist[48];
         if (s.distPc < 0.01)
-            std::snprintf(dist, sizeof(dist), "%.1f AU", s.distPc * universe::kAuPerPc);
+            FormatTo(dist, "{:.1f} AU", s.distPc * universe::kAuPerPc);
         else
-            std::snprintf(dist, sizeof(dist), "%.2f pc (%.2f ly)", s.distPc, s.distPc * 3.26156);
+            FormatTo(dist, "{:.2f} pc ({:.2f} ly)", s.distPc, s.distPc * 3.26156);
         ImGui::PushID(static_cast<int>(i));
         ImGui::Text("%s  %c  %.3g Lsun  %.0f K", universe::StarDesignation(s.id).c_str(), s.cls, s.lum, s.temp);
         ImGui::SameLine();

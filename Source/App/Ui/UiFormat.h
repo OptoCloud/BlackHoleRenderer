@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <string>
 #include <system_error>
+#include "Utils/Format.h"
 
 namespace bhr {
 
@@ -47,7 +48,7 @@ inline std::string FormatMinSec(double seconds)
 {
     const int s = seconds > 0.0 ? static_cast<int>(seconds) : 0;
     char b[32];
-    std::snprintf(b, sizeof(b), "%d:%02d", s / 60, s % 60);
+    FormatTo(b, "{}:{:02}", s / 60, s % 60);
     return b;
 }
 
@@ -56,12 +57,12 @@ inline std::string FormatMinSec(double seconds)
 template <size_t N>
 void CopyTo(char (&dst)[N], const std::string& src)
 {
-    std::snprintf(dst, N, "%s", src.c_str());
+    FormatTo(dst, N, "{}", src);
 }
 template <size_t N>
 void CopyTo(std::array<char, N>& dst, const std::string& src)
 {
-    std::snprintf(dst.data(), N, "%s", src.c_str());
+    FormatTo(dst.data(), N, "{}", src);
 }
 
 // An output file: the path typed (already trimmed), or <dir>/<date_time><suffix> when

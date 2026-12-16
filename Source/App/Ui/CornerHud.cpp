@@ -6,6 +6,7 @@
 #include "App/Ui/UiView.h"
 #include "App/Ui/UiHelpers.h"
 #include "UI/UiKit.h"
+#include "Utils/Format.h"
 
 #include <imgui.h>
 
@@ -34,7 +35,7 @@ void DrawCornerHud(const UiView& v, const HudState& hud)
         y += big + 5.0f * sc;
         if (tracing)
             y = h.Progress(ImVec2(o.x + m, y), 120.0f * sc, v.traceProgress, cAccent);
-        std::snprintf(buf, sizeof(buf), "%u x %u", v.renderW, v.renderH);
+        FormatTo(buf, "{} x {}", v.renderW, v.renderH);
         h.Text(fonts.mono, cap + 1.0f * sc, ImVec2(o.x + m, y), cDim, buf);
         if (v.renderLocked)
         {
@@ -47,7 +48,7 @@ void DrawCornerHud(const UiView& v, const HudState& hud)
         const float ms = hud.frameMs.Last();
         const float xr = o.x + d.x - m;
         float y = o.y + m;
-        std::snprintf(buf, sizeof(buf), "%.1f FPS", ms > 0.0f ? 1000.0f / ms : 0.0f);
+        FormatTo(buf, "{:.1f} FPS", ms > 0.0f ? 1000.0f / ms : 0.0f);
         h.Text(fonts.title, big, ImVec2(xr, y), cText, buf, 1);
         y += big + 5.0f * sc;
         const float gw = 120.0f * sc, gh = 22.0f * sc;
@@ -63,7 +64,7 @@ void DrawCornerHud(const UiView& v, const HudState& hud)
         }
         h.dl->AddPolyline(pts, count, ImGui::GetColorU32(ImVec4(ui::Accent().x, ui::Accent().y, ui::Accent().z, 0.85f)), 0, std::max(1.0f, sc));
         y += gh + 4.0f * sc;
-        std::snprintf(buf, sizeof(buf), "frame %.1f ms   trace %.1f ms", ms, hud.traceMs.Last());
+        FormatTo(buf, "frame {:.1f} ms   trace {:.1f} ms", ms, hud.traceMs.Last());
         h.Text(fonts.mono, cap + 1.0f * sc, ImVec2(xr, y), cDim, buf, 1);
     }
     // Bottom left: position.
@@ -74,10 +75,10 @@ void DrawCornerHud(const UiView& v, const HudState& hud)
         char q[64];
         const units::Value vr = HudDist(v, hud.distUnit, r), va = HudDist(v, hud.distUnit, alt);
         units::Format(q, sizeof(q), vr.v);
-        std::snprintf(buf, sizeof(buf), "r      %9s %s", q, vr.unit);  h.Text(fonts.mono, val, ImVec2(o.x + m, y), cText, buf); y += line;
+        FormatTo(buf, "r      {:>9} {}", q, vr.unit);  h.Text(fonts.mono, val, ImVec2(o.x + m, y), cText, buf); y += line;
         units::Format(q, sizeof(q), va.v);
-        std::snprintf(buf, sizeof(buf), "r - r+ %9s %s", q, va.unit);  h.Text(fonts.mono, val, ImVec2(o.x + m, y), cText, buf); y += line;
-        std::snprintf(buf, sizeof(buf), "lat    %+9.2f deg", lat);   h.Text(fonts.mono, val, ImVec2(o.x + m, y), cText, buf);
+        FormatTo(buf, "r - r+ {:>9} {}", q, va.unit);  h.Text(fonts.mono, val, ImVec2(o.x + m, y), cText, buf); y += line;
+        FormatTo(buf, "lat    {:+9.2f} deg", lat);   h.Text(fonts.mono, val, ImVec2(o.x + m, y), cText, buf);
     }
     // Bottom right: attitude and the key hint.
     {
@@ -86,22 +87,22 @@ void DrawCornerHud(const UiView& v, const HudState& hud)
         float y = o.y + d.y - m - 3.0f * line - cap - 4.0f * sc;
         SpacedTextRight(h.dl, fonts.title, cap, ImVec2(xr, y), cDim, "ATTITUDE", cap * 0.22f);
         y += cap + 5.0f * sc;
-        std::snprintf(buf, sizeof(buf), "yaw %+7.1f  pitch %+6.1f", v.yawRad * deg, v.pitchRad * deg);
+        FormatTo(buf, "yaw {:+7.1f}  pitch {:+6.1f}", v.yawRad * deg, v.pitchRad * deg);
         h.Text(fonts.mono, val, ImVec2(xr, y), cText, buf, 1); y += line;
-        std::snprintf(buf, sizeof(buf), "roll %+6.1f  fov %5.1f", v.rollRad * deg, v.fovYRad * deg);
+        FormatTo(buf, "roll {:+6.1f}  fov {:5.1f}", v.rollRad * deg, v.fovYRad * deg);
         h.Text(fonts.mono, val, ImVec2(xr, y), cText, buf, 1); y += line;
         const bool bright = v.now < hud.hintUntil;
         const bool freefly = v.freeFly;
         char hint[256];
         auto kn = [&v](Action act) { return ImGui::GetKeyName(v.binds->Key(act)); };
         if (!bright)
-            std::snprintf(hint, sizeof(hint), "%s menu", kn(Action::Menu));
+            FormatTo(hint, "{} menu", kn(Action::Menu));
         else if (freefly)
-            std::snprintf(hint, sizeof(hint), "%s menu   %s%s%s%s fly   wheel speed   %s orbit   %s cockpit   %s render   %s quick render   %s screenshot",
+            FormatTo(hint, "{} menu   {}{}{}{} fly   wheel speed   {} orbit   {} cockpit   {} render   {} quick render   {} screenshot",
                           kn(Action::Menu), kn(Action::Forward), kn(Action::Left), kn(Action::Back), kn(Action::Right),
                           kn(Action::Orbit), kn(Action::Cockpit), kn(Action::RenderMode), kn(Action::QuickRender), kn(Action::Screenshot));
         else
-            std::snprintf(hint, sizeof(hint), "%s menu   drag orbit   wheel zoom   %s free-fly   %s cockpit   %s render   %s quick render   %s screenshot",
+            FormatTo(hint, "{} menu   drag orbit   wheel zoom   {} free-fly   {} cockpit   {} render   {} quick render   {} screenshot",
                           kn(Action::Menu), kn(Action::FreeFly), kn(Action::Cockpit), kn(Action::RenderMode), kn(Action::QuickRender),
                           kn(Action::Screenshot));
         h.Text(fonts.body, cap + 1.5f * sc, ImVec2(xr, y), ui::DisplayU32(0.9f, 0.92f, 0.95f, bright ? 0.9f : 0.45f), hint, 1);

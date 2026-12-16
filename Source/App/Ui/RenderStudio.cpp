@@ -10,6 +10,7 @@
 #include "App/Ui/UiView.h"
 #include "BlackHole/BlackHoleParams.h"
 #include "UI/UiKit.h"
+#include "Utils/Format.h"
 
 #include <imgui.h>
 
@@ -114,7 +115,7 @@ void DrawRenderStudio(const UiView& v, ShellUiState& shellUi, const ModeState& m
             const double elapsed = v.now - hud.traceStart;
             ui::Readout("%u x %u, %s", v.renderW, v.renderH, fullQuality == FullQuality::Draft ? "draft" : "final");
             char overlay[48];
-            std::snprintf(overlay, sizeof(overlay), "%.1f %%", pr * 100.0);
+            FormatTo(overlay, "{:.1f} %", pr * 100.0);
             ImGui::ProgressBar(static_cast<float>(pr), ImVec2(-FLT_MIN, 0.0f), overlay);
             if (pr > 0.02 && elapsed > 1.0)
             {

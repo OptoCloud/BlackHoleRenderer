@@ -6,6 +6,7 @@
 #include "App/Ui/UiFormat.h"
 #include "UI/PauseMenu.h"
 #include "UI/UiKit.h"
+#include "Utils/Format.h"
 
 #include <imgui.h>
 
@@ -59,7 +60,7 @@ inline float SpacedTextCentered(ImDrawList* dl, ImFont* font, float size, ImVec2
 template <size_t N>
 void LockedText(char (&buf)[N], const char* reason)
 {
-    std::snprintf(buf, N, "LOCKED: %s", reason);
+    FormatTo(buf, N, "LOCKED: {}", reason);
 }
 
 namespace ui {

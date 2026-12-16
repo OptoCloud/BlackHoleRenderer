@@ -1,4 +1,5 @@
 #include "Universe/NearStars.h"
+#include "Utils/Format.h"
 
 #include <algorithm>
 #include <cmath>
@@ -32,7 +33,7 @@ std::string StarDesignation(uint64_t id)
     uint64_t x = id * 0x9e3779b97f4a7c15ull;
     x ^= x >> 29;
     char buf[16];
-    std::snprintf(buf, sizeof(buf), "SP-%08X", static_cast<unsigned>(x & 0xffffffffu));
+    FormatTo(buf, "SP-{:08X}", static_cast<unsigned>(x & 0xffffffffu));
     return buf;
 }
 

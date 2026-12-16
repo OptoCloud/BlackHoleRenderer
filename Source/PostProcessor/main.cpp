@@ -26,6 +26,7 @@
 #include "PostProcessGpu/HeadlessGpuPost.h"
 #include "PostProcessor/CommandLine.h"
 
+#include <fmt/format.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -116,8 +117,8 @@ PostDriverSample FrameSample(const PostMetaStress& meta, const nlohmann::json& h
         if (PostTelemetryFromHeader(hdr, t))
             smp = PostSampleFromTelemetry(t, s.driverMapping);
         else
-            std::fprintf(stderr, "--stress-from-metadata: no \"telemetry\" in '%s' (stress left as given)\n",
-                         inPath.c_str());
+            fmt::print(stderr, "--stress-from-metadata: no \"telemetry\" in '{}' (stress left as given)\n",
+                         inPath);
     }
     auto& v = smp.v;
     if (meta.setRadiation) v[static_cast<int>(PostDriverBase::Radiation)] = meta.radiation;
@@ -130,23 +131,23 @@ PostDriverSample FrameSample(const PostMetaStress& meta, const nlohmann::json& h
 void PrintResolved(const PostProcessSettings& r, const PostFrameInput& in)
 {
     const PostEventState& fr = in.events[static_cast<int>(PostEventKind::LensFracture)];
-    std::printf("resolved frame %u (t %.4f s): --radiation %.9g --tidal-ca %.9g --thermal %.9g --link %.9g "
-                "--radiation-dose %.9g --tidal-peak %.9g --crack-shear %.9g",
+    fmt::print("resolved frame {} (t {:.4f} s): --radiation {:.9g} --tidal-ca {:.9g} --thermal {:.9g} --link {:.9g} "
+                "--radiation-dose {:.9g} --tidal-peak {:.9g} --crack-shear {:.9g}",
                 in.drivers.frame, in.drivers.time, r.stressRadiation, r.stressTidalCA, r.stressThermal,
                 r.stressLink, r.stressDose, fr.fired ? in.drivers[kDriverTidalPeak] : 0.0f, r.crackShear);
     if (r.crackCount > 0)
     {
-        std::printf(" --fracture-axes ");
+        fmt::print(" --fracture-axes ");
         for (int k = 0; k < r.crackCount; ++k)
         {
             const float a = r.fractureAxis[k];
-            if (k) std::printf(",");
-            if (!(a > kFractureAxisUnknown + 1.0f))     std::printf("-");
-            else if (!(a < kFractureAxisRadial - 1.0f)) std::printf("radial");
-            else                                        std::printf("%.9g", fr.axisDeg[k]);
+            if (k) fmt::print(",");
+            if (!(a > kFractureAxisUnknown + 1.0f))     fmt::print("-");
+            else if (!(a < kFractureAxisRadial - 1.0f)) fmt::print("radial");
+            else                                        fmt::print("{:.9g}", fr.axisDeg[k]);
         }
     }
-    std::printf("  (cracks %d, grain %.6g, bloom %.6g)\n", r.crackCount, r.grainStrength, r.bloomIntensity);
+    fmt::print("  (cracks {}, grain {:.6g}, bloom {:.6g})\n", r.crackCount, r.grainStrength, r.bloomIntensity);
 }
 
 // True when `a` and `b` name the same file (or would, once created). Guards the
@@ -180,7 +181,7 @@ std::string ReadJsonFile(const std::string& path, nlohmann::json& j)
 bool LoadJsonFile(const std::string& path, nlohmann::json& j, const char* what)
 {
     const std::string err = ReadJsonFile(path, j);
-    if (!err.empty()) std::fprintf(stderr, "%s: %s\n", what, err.c_str());
+    if (!err.empty()) fmt::print(stderr, "{}: {}\n", what, err);
     return err.empty();
 }
 
@@ -223,7 +224,7 @@ PostProcessSettings ResolveFrame(const PostCommandLine& o, const PostProcessSett
         const PostDriverSample smp = FrameSample(meta, hdr, inPath, s);
         in = PostFrameAlone(smp, s, s.frameIndex, 0.0, meta.pin.data());
         if (meta.enable)
-            std::printf("stress-from-metadata: radiation %.3f%s, tidal %.3f%s, thermal %.3f%s, axis %s (%.1f deg), frame %u\n",
+            fmt::print("stress-from-metadata: radiation {:.3f}{}, tidal {:.3f}{}, thermal {:.3f}{}, axis {} ({:.1f} deg), frame {}\n",
                         in.drivers[kDriverRadiation], meta.setRadiation ? " (flag)" : "",
                         in.drivers[kDriverTidal], meta.setTidal ? " (flag)" : "",
                         in.drivers[kDriverThermal], meta.setThermal ? " (flag)" : "",
@@ -260,13 +261,13 @@ std::filesystem::path ShaderDir(const char* argv0)
 void PrintApprox(uint32_t approx)
 {
     if (approx & GpuPostChain::kApproxAutoSources)
-        std::printf("  note: auto flare sources are CPU-only (explicit --flare-light only)\n");
+        fmt::print("  note: auto flare sources are CPU-only (explicit --flare-light only)\n");
     if (approx & GpuPostChain::kApproxImageGhosts)
-        std::printf("  note: image ghosts are CPU-only (drawn as point ghosts)\n");
+        fmt::print("  note: image ghosts are CPU-only (drawn as point ghosts)\n");
     if (approx & GpuPostChain::kApproxCrackScatter)
-        std::printf("  note: crack-face scatter is CPU-only (direct light only)\n");
+        fmt::print("  note: crack-face scatter is CPU-only (direct light only)\n");
     if (approx & GpuPostChain::kApproxLensGridLimit)
-        std::printf("  note: image too large for the GPU lens FFT (pyramid bloom instead)\n");
+        fmt::print("  note: image too large for the GPU lens FFT (pyramid bloom instead)\n");
 }
 
 bool WriteOutputs(const std::string& exrPath, const std::string& pngPath, uint32_t w, uint32_t h,
@@ -283,14 +284,14 @@ bool WriteOutputs(const std::string& exrPath, const std::string& pngPath, uint32
         };
         if (!WriteMultiLayerExr(exrPath, w, h, layers, "PostProcessor grade"))
         {
-            std::fprintf(stderr, "Failed to write '%s'\n", exrPath.c_str());
+            fmt::print(stderr, "Failed to write '{}'\n", exrPath);
             return false;
         }
     }
     // Optional 8-bit PNG of the graded (display-referred) layer, dithered (seed: the frame; BHR_DITHER).
     if (!pngPath.empty() && !WriteHalf4Png(pngPath, static_cast<int>(w), static_cast<int>(h), graded.data(), PngDitherFromEnv(frame)))
     {
-        std::fprintf(stderr, "Failed to write '%s'\n", pngPath.c_str());
+        fmt::print(stderr, "Failed to write '{}'\n", pngPath);
         return false;
     }
     return true;
@@ -306,7 +307,7 @@ int RunSequence(const PostCommandLine& o, const char* argv0)
     std::error_code ec;
     if (SamePath(inDir, outDir))
     {
-        std::fprintf(stderr, "Refusing: the output directory is the input directory '%s'\n", inDir.c_str());
+        fmt::print(stderr, "Refusing: the output directory is the input directory '{}'\n", inDir);
         return 1;
     }
     std::vector<std::string> files;
@@ -316,7 +317,7 @@ int RunSequence(const PostCommandLine& o, const char* argv0)
     std::sort(files.begin(), files.end());
     if (files.empty())
     {
-        std::fprintf(stderr, "--sequence: no .exr in '%s'\n", inDir.c_str());
+        fmt::print(stderr, "--sequence: no .exr in '{}'\n", inDir);
         return 1;
     }
     fs::create_directories(outDir, ec);
@@ -332,7 +333,7 @@ int RunSequence(const PostCommandLine& o, const char* argv0)
         std::string err;
         if (!LoadJsonFile(o.driversPath, j, "--drivers") || !PostDriverTrackFromJson(j, track, &err))
         {
-            std::fprintf(stderr, "--drivers: %s\n", err.c_str());
+            fmt::print(stderr, "--drivers: {}\n", err);
             return 1;
         }
     }
@@ -356,7 +357,7 @@ int RunSequence(const PostCommandLine& o, const char* argv0)
             std::string err;
             if (!LoadJsonFile(o.driverArtPath, art, "--driver-art") || !MergePostDriverArt(track, art, &err))
             {
-                std::fprintf(stderr, "--driver-art: %s\n", err.c_str());
+                fmt::print(stderr, "--driver-art: {}\n", err);
                 return 1;
             }
         }
@@ -365,12 +366,12 @@ int RunSequence(const PostCommandLine& o, const char* argv0)
     {
         std::ofstream f(o.writeDrivers);
         f << PostDriverTrackToJson(track).dump(1) << "\n";
-        if (!f) { std::fprintf(stderr, "Failed to write '%s'\n", o.writeDrivers.c_str()); return 1; }
+        if (!f) { fmt::print(stderr, "Failed to write '{}'\n", o.writeDrivers); return 1; }
     }
 
     const int last = o.last < 0 ? static_cast<int>(files.size()) - 1 : std::min(o.last, static_cast<int>(files.size()) - 1);
     const int first = std::min(o.first, last);
-    std::printf("Sequence: %zu frames in '%s', grading %d..%d at %.4g fps (%s drivers)%s\n", files.size(), inDir.c_str(),
+    fmt::print("Sequence: {} frames in '{}', grading {}..{} at {:.4g} fps ({} drivers){}\n", files.size(), inDir,
                 first, last, track.fps, o.driversPath.empty() ? "EXR telemetry" : "file", o.gpu ? " on the GPU" : "");
 
     std::unique_ptr<HeadlessGpuPost> gpu;
@@ -380,7 +381,7 @@ int RunSequence(const PostCommandLine& o, const char* argv0)
         std::string why;
         if (!gpu->Init(ShaderDir(argv0).string(), &why))
         {
-            std::fprintf(stderr, "--gpu: no usable GPU (%s)\n", why.c_str());
+            fmt::print(stderr, "--gpu: no usable GPU ({})\n", why);
             return 2;
         }
     }
@@ -402,7 +403,7 @@ int RunSequence(const PostCommandLine& o, const char* argv0)
             try { img = ImageLoader::Load(files[i]); }
             catch (const std::exception& e)
             {
-                std::fprintf(stderr, "Failed to load '%s': %s\n", files[i].c_str(), e.what());
+                fmt::print(stderr, "Failed to load '{}': {}\n", files[i], e.what());
                 ++failed;
                 break;
             }
@@ -419,7 +420,7 @@ int RunSequence(const PostCommandLine& o, const char* argv0)
             {
                 if (w != bw || h != bh)
                 {
-                    if (!be.Init(w, h)) { std::fprintf(stderr, "Failed to init post-process backend\n"); ++failed; break; }
+                    if (!be.Init(w, h)) { fmt::print(stderr, "Failed to init post-process backend\n"); ++failed; break; }
                     bw = w; bh = h;
                 }
                 std::memcpy(be.InputBuffer(), raw.data(), raw.size() * sizeof(Half4));
@@ -433,7 +434,7 @@ int RunSequence(const PostCommandLine& o, const char* argv0)
             const int n = ++done;
             std::lock_guard<std::mutex> lk(printMx);
             if (o.printResolved) PrintResolved(r, in);
-            if (n % 24 == 0 || i == last) std::printf("  %d / %d frames\n", n, last - first + 1);
+            if (n % 24 == 0 || i == last) fmt::print("  {} / {} frames\n", n, last - first + 1);
         }
     };
     const int jobs = gpu ? 1 : o.jobs;
@@ -443,7 +444,7 @@ int RunSequence(const PostCommandLine& o, const char* argv0)
     for (auto& t : pool) t.join();
     if (gpu) PrintApprox(approxAll);
     if (failed) return 1;
-    std::printf("Wrote %d frames to %s\n", done.load(), outDir.c_str());
+    fmt::print("Wrote {} frames to {}\n", done.load(), outDir);
     return 0;
 }
 
@@ -457,7 +458,7 @@ int main(int argc, char** argv)
     if (const auto* quit = std::get_if<PostCommandLineExit>(&parsed))
     {
         std::fputs(quit->out.c_str(), stdout);
-        if (!quit->err.empty()) std::fprintf(stderr, "%s\n", quit->err.c_str());
+        if (!quit->err.empty()) fmt::print(stderr, "{}\n", quit->err);
         return quit->code;
     }
     const PostCommandLine& o = std::get<PostCommandLine>(parsed);
@@ -469,8 +470,8 @@ int main(int argc, char** argv)
 
     if (SamePath(inPath, outPath) || (!o.pngPath.empty() && SamePath(inPath, o.pngPath)))
     {
-        std::fprintf(stderr, "Refusing to write over the input '%s': choose a different output path.\n",
-                     inPath.c_str());
+        fmt::print(stderr, "Refusing to write over the input '{}': choose a different output path.\n",
+                     inPath);
         return 1;
     }
 
@@ -481,7 +482,7 @@ int main(int argc, char** argv)
         std::string err;
         if (!LoadJsonFile(o.driversPath, j, "--drivers") || !PostDriverTrackFromJson(j, track, &err))
         {
-            std::fprintf(stderr, "--drivers: %s\n", err.c_str());
+            fmt::print(stderr, "--drivers: {}\n", err);
             return 1;
         }
     }
@@ -489,14 +490,14 @@ int main(int argc, char** argv)
     const nlohmann::json hdr = ReadHeader(inPath);
     if (o.meta.enable && hdr.is_null())
     {
-        std::fprintf(stderr, "--stress-from-metadata: '%s' has no JSON header\n", inPath.c_str());
+        fmt::print(stderr, "--stress-from-metadata: '{}' has no JSON header\n", inPath);
         return 1;
     }
     PostFrameInput in;
     PostProcessSettings r = ResolveFrame(o, s, hdr, inPath, o.driversPath.empty() ? nullptr : &track, &in);
     if (!o.motionPrev.empty() && !ApplyMotionPrev(hdr, ReadHeader(o.motionPrev), r))
-        std::fprintf(stderr, "--motion-prev: no camera header in '%s' or '%s' (rolling shutter off)\n",
-                     inPath.c_str(), o.motionPrev.c_str());
+        fmt::print(stderr, "--motion-prev: no camera header in '{}' or '{}' (rolling shutter off)\n",
+                     inPath, o.motionPrev);
     if (o.printResolved) PrintResolved(r, in);
 
     HdrImage img;
@@ -506,12 +507,12 @@ int main(int argc, char** argv)
     }
     catch (const std::exception& e)
     {
-        std::fprintf(stderr, "Failed to load '%s': %s\n", inPath.c_str(), e.what());
+        fmt::print(stderr, "Failed to load '{}': {}\n", inPath, e.what());
         return 1;
     }
     if (img.width <= 0 || img.height <= 0)
     {
-        std::fprintf(stderr, "Empty image '%s'\n", inPath.c_str());
+        fmt::print(stderr, "Empty image '{}'\n", inPath);
         return 1;
     }
 
@@ -526,7 +527,7 @@ int main(int argc, char** argv)
         std::string why;
         if (!gpu.Init(ShaderDir(argv[0]).string(), &why))
         {
-            std::fprintf(stderr, "--gpu: no usable GPU (%s)\n", why.c_str());
+            fmt::print(stderr, "--gpu: no usable GPU ({})\n", why);
             return 2;
         }
         double ms = 0.0;
@@ -537,10 +538,10 @@ int main(int argc, char** argv)
         }
         catch (const std::exception& e)
         {
-            std::fprintf(stderr, "--gpu: %s\n", e.what());
+            fmt::print(stderr, "--gpu: {}\n", e.what());
             return 2;
         }
-        std::printf("GPU grade on %s: %.2f ms\n", gpu.DeviceName().c_str(), ms);
+        fmt::print("GPU grade on {}: {:.2f} ms\n", gpu.DeviceName(), ms);
         PrintApprox(approx);
     }
     else
@@ -548,7 +549,7 @@ int main(int argc, char** argv)
         CpuPostProcessBackend be;
         if (!be.Init(w, h))
         {
-            std::fprintf(stderr, "Failed to init post-process backend\n");
+            fmt::print(stderr, "Failed to init post-process backend\n");
             return 1;
         }
         std::memcpy(be.InputBuffer(), raw.data(), raw.size() * sizeof(Half4));
@@ -560,7 +561,7 @@ int main(int argc, char** argv)
 
     if (!WriteOutputs(outPath, o.pngPath, w, h, raw, graded, r.frameIndex))
         return 1;
-    std::printf("Wrote %s (%ux%u): base=raw(linear), layer 'post'=graded\n",
-                outPath.c_str(), w, h);
+    fmt::print("Wrote {} ({}x{}): base=raw(linear), layer 'post'=graded\n",
+                outPath, w, h);
     return 0;
 }

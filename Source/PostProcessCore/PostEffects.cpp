@@ -1,6 +1,7 @@
 #include "PostProcessCore/PostEffects.h"
 
 #include "PostProcessCore/LensCrack.h"   // kCrackCount, kCrackThreshold
+#include "Utils/Format.h"
 
 #include <nlohmann/json.hpp>
 
@@ -182,7 +183,7 @@ void RecordAxis(const PostDriverFrame& d, float& axis, float& deg)
     if (d.axis == PostAxis::Unknown) { axis = kFractureAxisUnknown; deg = 0.0f; return; }
     if (d.axis == PostAxis::Radial)  { axis = kFractureAxisRadial;  deg = 0.0f; return; }
     char buf[64];
-    std::snprintf(buf, sizeof(buf), "%.3f", d.axisRad * (180.0 / 3.141592653589793));
+    FormatTo(buf, "{:.3f}", d.axisRad * (180.0 / 3.141592653589793));
     deg  = std::strtof(buf, nullptr);
     axis = deg * 3.14159265358979f / 180.0f;
 }
