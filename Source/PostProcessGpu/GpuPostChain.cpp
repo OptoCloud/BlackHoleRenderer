@@ -44,12 +44,12 @@ struct Push
     uint32_t pad0 = 0, pad1 = 0;
 };
 
-const char* const kPassFile[] = {
+constexpr std::array kPassFile = {
     "PostOptics", "PostSmear", "PostHits", "PostBloomBright", "PostBloomDown", "PostBloomUp",
     "PostLensLoad", "PostFft", "PostFftMul", "PostLensStore", "PostFlare", "PostComposite", "PostLink",
     "PostVhs",
 };
-static_assert(sizeof(kPassFile) / sizeof(kPassFile[0]) == 14, "one shader per pass");
+static_assert(kPassFile.size() == 14, "one shader per pass");
 
 uint32_t Groups(uint32_t n, uint32_t g) { return (n + g - 1u) / g; }
 

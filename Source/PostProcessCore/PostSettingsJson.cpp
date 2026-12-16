@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 
 namespace bhr::post {
 
@@ -108,7 +109,7 @@ void ReadEnum(const json& j, const char* key, E& v, uint32_t maxValue)
         v = static_cast<E>(std::clamp<int64_t>(it->get<int64_t>(), 0, maxValue));
 }
 
-const char* kCombineNames[] = {"sum", "max", "product"};
+constexpr std::array<const char*, 3> kCombineNames = {"sum", "max", "product"};
 
 json DriverJson(uint8_t id) { return PostDriverName(id); }
 

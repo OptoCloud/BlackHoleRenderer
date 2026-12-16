@@ -29,6 +29,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <fstream>
 #include <memory>
@@ -66,7 +67,7 @@ bool ReadCameraHeader(const nlohmann::json& j, double basis[3][3], double& fovYD
     try
     {
         const auto& c = j.at("camera");
-        const char* keys[3] = {"basisRight", "basisUp", "basisForward"};
+        constexpr std::array<const char*, 3> keys = {"basisRight", "basisUp", "basisForward"};
         for (int k = 0; k < 3; ++k)
             for (int i = 0; i < 3; ++i)
                 basis[k][i] = c.at(keys[k]).at(i).get<double>();

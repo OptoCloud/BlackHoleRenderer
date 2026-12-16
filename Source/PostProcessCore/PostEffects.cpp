@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 
@@ -17,12 +18,12 @@ using json = nlohmann::json;
 // --------------------------------------------------------------------------
 namespace {
 
-constexpr const char* kBaseKey[kPostDriverBases]   = {"one", "radiation", "tidal", "thermal", "gload", "speed", "thrust", "time"};
-constexpr const char* kBaseLabel[kPostDriverBases] = {"One (constant)", "Radiation", "Tidal", "Thermal", "G-load", "Speed",
-                                                      "Thrust", "Time"};
-constexpr const char* kKindSuffix[kPostDriverKinds] = {"", ".peak", ".int"};
+constexpr std::array<const char*, kPostDriverBases> kBaseKey   = {"one", "radiation", "tidal", "thermal", "gload", "speed", "thrust", "time"};
+constexpr std::array<const char*, kPostDriverBases> kBaseLabel = {"One (constant)", "Radiation", "Tidal", "Thermal", "G-load",
+                                                                   "Speed", "Thrust", "Time"};
+constexpr std::array<const char*, kPostDriverKinds> kKindSuffix = {"", ".peak", ".int"};
 
-const PostEffectInfo kEffects[kPostEffectCount] = {
+const std::array<PostEffectInfo, kPostEffectCount> kEffects = {{
     {PostEffect::Bloom,       "bloom",       "Bloom",              "Optics",         0.5f,  false,
      "Glare: the lens PSF halo (lens model) or the bright-pass pyramid. Max = bloom intensity."},
     {PostEffect::Diffraction, "diffraction", "Diffraction spikes", "Optics",         20.0f, true,
@@ -60,7 +61,7 @@ const PostEffectInfo kEffects[kPostEffectCount] = {
     {PostEffect::Vhs,         "vhs",         "VHS tape (wear)",    "Recording",      2.0f,  false,
      "The picture recorded to VHS and played back, simulated as signals (FM luma, colour-under chroma, "
      "heads, tape, servo, playback electronics). Max = tape and head wear (0 = off; 0.05 = a nearly fresh tape)."},
-};
+}};
 
 int Idx(PostEffect e) { return static_cast<int>(e); }
 
@@ -91,7 +92,7 @@ const char* PostDriverLabel(uint8_t id)
 {
     static std::array<std::string, kPostDriverCount> labels = [] {
         std::array<std::string, kPostDriverCount> l;
-        const char* kinds[kPostDriverKinds] = {"", " (peak)", " (integral)"};
+        constexpr std::array<const char*, kPostDriverKinds> kinds = {"", " (peak)", " (integral)"};
         for (int i = 0; i < kPostDriverCount; ++i)
             l[i] = std::string(kBaseLabel[i / kPostDriverKinds]) + kinds[i % kPostDriverKinds];
         l[kDriverDose] = "Radiation dose (integral)";
@@ -450,8 +451,8 @@ bool PostTelemetryFromHeader(const json& j, PostTelemetry& t)
 // --------------------------------------------------------------------------
 namespace {
 
-constexpr PostDriverBase kFileBases[] = {PostDriverBase::Radiation, PostDriverBase::Tidal, PostDriverBase::Thermal,
-                                         PostDriverBase::GLoad, PostDriverBase::Speed, PostDriverBase::Thrust};
+constexpr std::array kFileBases = {PostDriverBase::Radiation, PostDriverBase::Tidal, PostDriverBase::Thermal,
+                                    PostDriverBase::GLoad, PostDriverBase::Speed, PostDriverBase::Thrust};
 
 const json* FramesOf(const json& j, double* fps)
 {
