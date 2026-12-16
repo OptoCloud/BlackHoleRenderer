@@ -410,40 +410,13 @@ void Application::RecenterVR()
 // scales head motion and the eye separation together.
 CameraData Application::BuildVREyeCamera(int eye, VkExtent2D activeExtent) const
 {
-    const double scale = static_cast<double>(m_vrs.worldScale);
-
-    DMat4 rigFromHead = m_vrs.recenterInv * m_vr->GetHeadPose();
-    rigFromHead[3] = DVec4(DVec3(rigFromHead[3]) * scale, 1.0);
-
-    DMat4 headFromEye = m_vr->GetEyeToHead(eye);
-    headFromEye[3] = DVec4(DVec3(headFromEye[3]) * scale, 1.0);
-
-    const DMat4 worldFromRig = glm::inverse(m_scene.camera.GetViewMatrix());
-    const DMat4 worldFromEye = worldFromRig * rigFromHead * headFromEye;
-    const DMat4 viewD        = glm::inverse(worldFromEye);
-
-    // Off-axis frustum straight from the headset's per-eye tangents. The shaders
-    // only unproject NDC through invViewProj, so any valid projection works.
-    double l, r, b, t;
-    m_vr->GetEyeTangents(eye, l, r, b, t);
-    const double n = m_scene.camera.GetNearPlane();
-    const double f = m_scene.camera.GetFarPlane();
-    const DMat4 projD     = glm::frustumRH_ZO(l * n, r * n, b * n, t * n, n, f);
-    const DMat4 viewProjD = projD * viewD;
-
-    CameraData data{};
-    data.view        = Mat4(viewD);
-    data.proj        = Mat4(projD);
-    data.invView     = Mat4(worldFromEye);
-    data.invProj     = Mat4(glm::inverse(projD));
-    data.viewProj    = Mat4(viewProjD);
-    data.invViewProj = Mat4(glm::inverse(projD * CameraRelative(viewD)));
-    data.positionWS  = Vec3(DVec3(worldFromEye[3]));
-    data.time        = m_timer.ElapsedTime();
-    data.resolution  = Vec2(static_cast<float>(activeExtent.width), static_cast<float>(activeExtent.height));
-    data.nearPlane   = static_cast<float>(n);
-    data.farPlane    = static_cast<float>(f);
-    return data;
+    VrEyePose pose;
+    pose.headPose    = m_vr->GetHeadPose();
+    pose.recenterInv = m_vrs.recenterInv;
+    pose.eyeToHead   = m_vr->GetEyeToHead(eye);
+    m_vr->GetEyeTangents(eye, pose.left, pose.right, pose.bottom, pose.top);
+    pose.worldScale  = static_cast<double>(m_vrs.worldScale);
+    return BuildVrEyeCamera(m_scene.camera, pose, m_timer.ElapsedTime(), activeExtent.width, activeExtent.height);
 }
 
 // --------------------------------------------------------------------------

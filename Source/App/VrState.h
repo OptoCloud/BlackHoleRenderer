@@ -7,6 +7,7 @@
 #include "Progressive/SparseRenderer.h"
 #include "Renderer/DisplayPass.h"
 #include "Renderer/Image.h"
+#include "App/State/VrEye.h"
 #include "App/State/VrGovernor.h"
 
 #include <cstdint>
