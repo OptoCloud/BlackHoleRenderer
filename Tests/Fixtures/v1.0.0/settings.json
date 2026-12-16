@@ -1,0 +1,14 @@
+{
+  "flight": {"on": false, "gravity": true, "stabilize": true, "shipView": false, "thrust": 0.02, "turn": 2.5, "mouse": 4.0, "spinDamping": 1.0, "timeRate": 1.0, "hudFrame": 1},
+  "hud": {"corner": true, "cockpit": true, "graphs": false, "page": "Disk"},
+  "units": {"distance": 1, "speed": 0},
+  "vr": {"minScale": 0.5, "minDensity": 0.25, "targetFps": 90.0, "maxSteps": 96, "weakFieldM": 30.0, "turnRate": 120.0, "panel": true, "hudInHeadset": false, "mirrorBoth": false},
+  "far": {"on": true, "pixels": 1.5},
+  "preview": {"steps": 128, "hold": false, "idleRefine": true, "idleRefineDelay": 2.0, "quickQuality": 0, "quality": 2},
+  "render": {"fullQuality": 1, "width": 1920, "height": 1080},
+  "gpu": {"share": 0.5, "jobBudgetMs": 40.0, "liveBudgetMs": 12.0},
+  "input": {"rollRate": 90.0, "lookSensitivity": 0.0025},
+  "timeline": {"loop": false, "keySpacing": 4.0, "recordInterval": 0.5},
+  "window": {"display": 0},
+  "post": {"on": true, "bloom": true, "bloomIntensity": 0.5, "exposureEV": -0.5, "grain": false, "grainStrength": 0.04, "tonemap": 2}
+}

@@ -1,0 +1,16 @@
+{
+  "scenario": 1,
+  "name": "legacy-flat-sky",
+  "camera": {"pos": [0.0, -42.0, 9.0], "yaw": 1.5707963267948966, "pitch": -0.2, "roll": 0.0, "fovY": 1.0471975511965976, "mode": "orbit", "moveSpeed": 3.0},
+  "params": {
+    "mass": 1.0, "spin": 0.9, "diskEnabled": true, "diskInnerRadius": 2.32, "diskOuterRadius": 18.0,
+    "diskThickness": 0.05, "skyExposureEV": 1.5, "skyStarfield": false, "starfieldSeed": 7,
+    "sunEnabled": false, "starEnabled": true, "starRadiance": 3.0, "objEnabled": false,
+    "maxSteps": 4096, "center": [0.0, 0.0, 0.0], "objColor": [0.5, 0.25, 0.125]
+  },
+  "render": {"mode": 0, "fullQuality": 1, "progressiveQuality": 2, "exposureEV": 0.5, "bloom": 0.25, "analyticShadow": false},
+  "livePost": {"on": true, "bloom": true, "bloomIntensity": 0.5, "tonemap": 2},
+  "sky": {"layout": 0, "equirect": "", "merged": "", "faces": ["", "", "", "", "", ""]},
+  "timeline": "",
+  "mesh": ""
+}

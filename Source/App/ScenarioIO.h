@@ -6,6 +6,8 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <string>
+
 namespace bhr {
 
 // Realtime post FX settings <-> JSON. One writer and one reader, used by the user settings
@@ -16,5 +18,10 @@ nlohmann::json PostToJson(bool on, const post::PostProcessSettings& ps);
 
 // Missing or wrongly typed keys keep their current value.
 void PostFromJson(const nlohmann::json& j, bool& on, post::PostProcessSettings& ps);
+
+// A parameter block saved by v1.0.0 with skyStarfield=false loads with a different sky (the
+// switch is gone, the generated sky is always the starfield): logs one warning per `source`
+// and process. Does nothing otherwise.
+void WarnLegacyStarfield(const nlohmann::json& params, const std::string& source);
 
 } // namespace bhr

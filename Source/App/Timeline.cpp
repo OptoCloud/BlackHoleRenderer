@@ -1,4 +1,5 @@
 #include "App/Timeline.h"
+#include "App/ScenarioIO.h"
 
 #include "Physics/KerrSchild.h"
 
@@ -533,6 +534,7 @@ bool Timeline::ParamsFromJsonText(const std::string& text, BlackHoleParams& p)
     if (!j.is_object())
         return false;
     ParamsFromJson(j, p);
+    WarnLegacyStarfield(j, "parameter block");
     return true;
 }
 
@@ -681,7 +683,7 @@ bool Timeline::Save(const std::string& path, std::string& err) const
 {
     try {
         json root = json::object();
-        root["version"]       = 1;
+        root["version"]       = 2;   // 2: skyStarfield ignored on load
         root["fps"]           = fps;
         root["smooth"]        = smooth;
         root["animateParams"] = animateParams;
@@ -764,9 +766,7 @@ bool Timeline::Load(const std::string& path, const BlackHoleParams& current, std
                 ReadNumber(jk, "pitch", k.pitch);
                 ReadNumber(jk, "roll", k.roll);
                 ReadNumber(jk, "fovY", k.fovY);
-                auto itP = jk.find("params");
-                if (itP != jk.end() && itP->is_object())
-                    ParamsFromJson(*itP, k.params);
+                if (auto itP = jk.find("params"); itP != jk.end() && itP->is_object()) { ParamsFromJson(*itP, k.params); WarnLegacyStarfield(*itP, path); }
                 k.params.cameraVel = DVec4(0.0);
                 if (auto itN = jk.find("name"); itN != jk.end() && itN->is_string())
                     k.name = itN->get<std::string>();

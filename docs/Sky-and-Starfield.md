@@ -124,7 +124,11 @@ stable to a Lorentz factor of 1e12).
 All of these are scene parameters (`starfieldSeed`,
 `starfieldGlowGain`, `starfieldDustGain`, `starfieldReach`, `starfieldPcX/Y/Z` in
 timeline and scenario files), so they can be animated (see [Timeline](Timeline.md)).
-`skyStarfield` is still read from old files but ignored.
+`skyStarfield` is still written and read but ignored: the generated sky is always the
+starfield. A v1.0.0 timeline or scenario saved with it `false` (the old flat procedural sky)
+therefore loads with a different sky; the log says so (`skyStarfield=false`). Timeline
+`version` and scenario `scenario` are 2 from the build that dropped the switch (v1.0.0 wrote 1);
+both versions load the same way.
 
 ## Nearby sun
 

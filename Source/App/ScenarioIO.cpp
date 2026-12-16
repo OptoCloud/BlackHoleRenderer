@@ -89,7 +89,7 @@ bool Application::SaveScenario(const std::string& path, std::string& err) const
     {
         if (path.empty()) { err = "no file name"; return false; }
         json root = json::object();
-        root["scenario"] = 1;
+        root["scenario"] = 2;   // 2: skyStarfield is written but ignored on load (1: v1.0.0)
         root["name"] = FileStem(path);
 
         const DVec3 pos = m_scene.camera.GetWorldPosition();

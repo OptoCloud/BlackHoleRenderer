@@ -46,7 +46,7 @@ Shape of the file (placeholders in place of values):
 
 ```
 {
-  "version": 1,
+  "version": 2,
   "fps": 30,
   "smooth": true,
   "animateParams": true,

@@ -78,6 +78,8 @@ add_executable(BlackHoleTests
     TestPostCommandLine.cpp
     # Display detection's pure parts and the swapchain output mode choice (Platform, no OS calls).
     TestOutputMode.cpp
+    # Files saved by the v1.0.0 release (Tests/Fixtures/v1.0.0) still load.
+    TestLegacyFiles.cpp
 )
 # AppCore: Timeline and FlightModel (pure CPU). Vulkan for the GPU harness: the same
 # loader the renderer links (BHR_VULKAN_LIB, cmake/BhrTargets.cmake).
@@ -85,7 +87,8 @@ target_link_libraries(BlackHoleTests PRIVATE GTest::gtest_main AppCore UI Utils 
     nlohmann_json::nlohmann_json ${BHR_VULKAN_LIB} Vulkan::Headers unofficial::spirv-reflect)
 target_compile_definitions(BlackHoleTests PRIVATE
     BHR_SHADER_TEST_SPV="${CMAKE_BINARY_DIR}/Shaders/Tests/ShaderTests.spv"
-    BHR_SHADER_DIR="${CMAKE_BINARY_DIR}/Shaders")
+    BHR_SHADER_DIR="${CMAKE_BINARY_DIR}/Shaders"
+    BHR_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Fixtures")
 if(TARGET Shaders)
     add_dependencies(BlackHoleTests Shaders)
 endif()

@@ -220,7 +220,7 @@ files). Top-level keys:
 
 | Key | Content |
 |---|---|
-| `scenario`, `name` | Format version (1) and the file's stem. |
+| `scenario`, `name` | Format version (2; v1.0.0 wrote 1, both load the same) and the file's stem. |
 | `camera` | `pos` [x,y,z], `yaw`, `pitch`, `roll`, `fovY` (radians), `mode` (`orbit` or `freefly`), `moveSpeed`. |
 | `params` | The parameter block, the same object a timeline key's `params` holds (see [Timeline](Timeline.md)). Missing fields keep their current value. |
 | `render` | `fullQuality` (0 draft, 1 final), `progressiveQuality` (0..3), `exposureEV`, `bloom`, `analyticShadow`. |

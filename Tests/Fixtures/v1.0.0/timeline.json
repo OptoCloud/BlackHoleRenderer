@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "fps": 24.0,
+  "smooth": true,
+  "animateParams": true,
+  "keys": [
+    {"t": 0.0, "pos": [0.0, -50.0, 8.0], "yaw": 1.5707963267948966, "pitch": -0.15, "roll": 0.0, "fovY": 1.0471975511965976,
+     "params": {"mass": 1.0, "spin": 0.9, "skyStarfield": false, "skyExposureEV": 1.0, "center": [0.0, 0.0, 0.0], "objColor": [1.0, 1.0, 1.0]}},
+    {"t": 5.0, "pos": [0.0, -30.0, 6.0], "yaw": 1.5707963267948966, "pitch": -0.1, "roll": 0.0, "fovY": 0.9,
+     "name": "close",
+     "params": {"mass": 1.0, "spin": 0.5, "skyStarfield": true, "skyExposureEV": 2.0, "center": [0.0, 0.0, 0.0], "objColor": [1.0, 1.0, 1.0]}}
+  ]
+}
