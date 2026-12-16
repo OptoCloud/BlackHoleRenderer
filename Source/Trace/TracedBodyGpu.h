@@ -10,18 +10,20 @@
 namespace bhr {
 
 // --------------------------------------------------------------------------
-// BlackHoleRenderer: the GPU side of a black hole: its uniform buffer and the
-// scene object's mesh buffers. It does not own the hole's parameters: the
-// scene does (App/State/Scene.h), and hands them to Upload / Record.
+// TracedBodyGpu: the GPU side of the traced body (the black hole today): its
+// uniform buffer (GpuBlackHole) and the scene object's mesh BVH buffers, which
+// TileRenderer, SparseRenderer and the sky pass bind. It renders nothing and does
+// not own the body's parameters: the scene does (App/State/Scene.h), and hands
+// them to Upload / Record.
 // --------------------------------------------------------------------------
-class BlackHoleRenderer
+class TracedBodyGpu
 {
 public:
-    BlackHoleRenderer() = default;
-    ~BlackHoleRenderer() = default;
+    TracedBodyGpu() = default;
+    ~TracedBodyGpu() = default;
 
-    BlackHoleRenderer(const BlackHoleRenderer&) = delete;
-    BlackHoleRenderer& operator=(const BlackHoleRenderer&) = delete;
+    TracedBodyGpu(const TracedBodyGpu&) = delete;
+    TracedBodyGpu& operator=(const TracedBodyGpu&) = delete;
 
     void Init(VmaAllocator allocator, const BlackHoleParams& initial);
     void Shutdown(VmaAllocator allocator);

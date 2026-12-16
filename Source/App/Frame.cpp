@@ -124,7 +124,7 @@ bool Application::Frame(bool poll, const ShotRequest& shot, FrameClock& clock)
     // Detect black-hole parameter edits (from the UI last frame) and restart
     // the render so the change isn't half-applied across the swept frame.
     SyncCameraVelocity();   // drop the timeline 4-velocity once the camera leaves the sample pose
-    view.paramsChanged = PrepareTrace({m_bhEdits, m_mode, m_live->sparse, *m_tile, m_jobs, *m_blackHole, *m_renderer},
+    view.paramsChanged = PrepareTrace({m_bhEdits, m_mode, m_live->sparse, *m_tile, m_jobs, *m_bodyGpu, *m_renderer},
                                       TracedBody(), view.effective);
     if (view.paramsChanged)
     {
@@ -243,7 +243,7 @@ void Application::RenderJobFrameMinimized()
     }
     UpdateUniverseNav(m_scene, TracedBody(), *m_nearStars, m_nearStarsOn);   // the starfield inputs, as in Frame
     SyncCameraVelocity();
-    (void)PrepareTrace({m_bhEdits, m_mode, m_live->sparse, *m_tile, m_jobs, *m_blackHole, *m_renderer}, TracedBody(),
+    (void)PrepareTrace({m_bhEdits, m_mode, m_live->sparse, *m_tile, m_jobs, *m_bodyGpu, *m_renderer}, TracedBody(),
                        RenderMode::Full);   // a minimised frame only exists while a job runs
     m_post.dirty = true;
 

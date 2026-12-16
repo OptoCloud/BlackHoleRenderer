@@ -5,7 +5,7 @@
 
 namespace bhr {
 
-void BlackHoleRenderer::Init(VmaAllocator allocator, const BlackHoleParams& initial)
+void TracedBodyGpu::Init(VmaAllocator allocator, const BlackHoleParams& initial)
 {
     m_ubo.Create(allocator, sizeof(GpuBlackHole),
                  VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -14,14 +14,14 @@ void BlackHoleRenderer::Init(VmaAllocator allocator, const BlackHoleParams& init
     SetMesh(allocator, mesh::MakePlaceholder());
 }
 
-void BlackHoleRenderer::Shutdown(VmaAllocator allocator)
+void TracedBodyGpu::Shutdown(VmaAllocator allocator)
 {
     m_ubo.Destroy(allocator);
     m_meshNodes.Destroy(allocator);
     m_meshTris.Destroy(allocator);
 }
 
-void BlackHoleRenderer::SetMesh(VmaAllocator allocator, const mesh::MeshBvh& bvh)
+void TracedBodyGpu::SetMesh(VmaAllocator allocator, const mesh::MeshBvh& bvh)
 {
     m_meshNodes.Destroy(allocator);
     m_meshTris.Destroy(allocator);
@@ -39,7 +39,7 @@ void BlackHoleRenderer::SetMesh(VmaAllocator allocator, const mesh::MeshBvh& bvh
     m_meshTris.Unmap(allocator);
 }
 
-void BlackHoleRenderer::Upload(VmaAllocator allocator, const BlackHoleParams& params)
+void TracedBodyGpu::Upload(VmaAllocator allocator, const BlackHoleParams& params)
 {
     const GpuBlackHole gpu = ToGpu(params);
     void* mapped = m_ubo.Map(allocator);
@@ -47,14 +47,14 @@ void BlackHoleRenderer::Upload(VmaAllocator allocator, const BlackHoleParams& pa
     m_ubo.Unmap(allocator);
 }
 
-void BlackHoleRenderer::Record(VkCommandBuffer cmd, const BlackHoleParams& params)
+void TracedBodyGpu::Record(VkCommandBuffer cmd, const BlackHoleParams& params)
 {
     static_assert(sizeof(GpuBlackHole) % 4 == 0 && sizeof(GpuBlackHole) <= 65536);
     const GpuBlackHole gpu = ToGpu(params);
     CmdUpdateUniform(cmd, m_ubo.GetBuffer(), &gpu, static_cast<uint32_t>(sizeof(GpuBlackHole)));
 }
 
-VkDeviceSize BlackHoleRenderer::GetUBOSize() {
+VkDeviceSize TracedBodyGpu::GetUBOSize() {
     return sizeof(GpuBlackHole);
 }
 

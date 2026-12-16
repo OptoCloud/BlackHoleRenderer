@@ -66,7 +66,7 @@ void TileRenderer::Init(const InitInfo& info)
     m_extent      = info.extent;
     m_outputImage = info.outputImage;
     m_outputView  = info.outputImageView;
-    m_bh          = info.blackHoleRenderer;
+    m_bodyGpu     = info.bodyGpu;
     m_params      = info.params;
     m_sky         = info.skyRenderer;
 
@@ -402,9 +402,9 @@ void TileRenderer::WriteDescriptors(VkDevice device, const InitInfo& info) {
     camInfo.range  = sizeof(CameraData);
 
     VkDescriptorBufferInfo bhInfo{};
-    bhInfo.buffer = m_bh->GetUBO();
+    bhInfo.buffer = m_bodyGpu->GetUBO();
     bhInfo.offset = 0;
-    bhInfo.range  = BlackHoleRenderer::GetUBOSize();
+    bhInfo.range  = TracedBodyGpu::GetUBOSize();
 
     VkDescriptorImageInfo hdrInfo{};
     hdrInfo.imageView   = m_hdrColor.GetView();
@@ -443,14 +443,14 @@ void TileRenderer::WriteDescriptors(VkDevice device, const InitInfo& info) {
     bloomLevel0Info.imageView   = m_bloom.Level0View();
     bloomLevel0Info.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
 
-    // Imported-mesh BVH (set 3). BlackHoleRenderer always holds valid buffers (a
+    // Imported-mesh BVH (set 3). TracedBodyGpu always holds valid buffers (a
     // placeholder until a model is loaded), so these are never null.
     VkDescriptorBufferInfo meshNodeInfo{};
-    meshNodeInfo.buffer = m_bh->GetMeshNodeBuffer();
-    meshNodeInfo.range  = m_bh->GetMeshNodeBytes();
+    meshNodeInfo.buffer = m_bodyGpu->GetMeshNodeBuffer();
+    meshNodeInfo.range  = m_bodyGpu->GetMeshNodeBytes();
     VkDescriptorBufferInfo meshTriInfo{};
-    meshTriInfo.buffer = m_bh->GetMeshTriBuffer();
-    meshTriInfo.range  = m_bh->GetMeshTriBytes();
+    meshTriInfo.buffer = m_bodyGpu->GetMeshTriBuffer();
+    meshTriInfo.range  = m_bodyGpu->GetMeshTriBytes();
 
     std::array<VkWriteDescriptorSet, 40> writes{};
     uint32_t n = 0;

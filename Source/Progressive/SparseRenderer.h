@@ -18,7 +18,7 @@ namespace bhr {
 
 class DescriptorAllocator;
 class PipelineCache;
-class BlackHoleRenderer;
+class TracedBodyGpu;
 class SkyRenderer;
 
 // --------------------------------------------------------------------------
@@ -44,7 +44,7 @@ public:
         VkExtent2D           extent;
         VkImage              outputImage;
         VkImageView          outputImageView;
-        BlackHoleRenderer*   blackHoleRenderer;
+        TracedBodyGpu*       bodyGpu;
         SkyRenderer*         skyRenderer;
         // True traces with the single-precision build of the transport shader
         // (SparseTransportF32): several times faster, less accurate close to the
@@ -233,7 +233,7 @@ private:
     QualityParams m_qualityParams{};
 
     // Cached layouts for rebinding after resize
-    BlackHoleRenderer* m_bh = nullptr;
+    TracedBodyGpu* m_bodyGpu = nullptr;
     SkyRenderer*       m_sky = nullptr;
 };
 

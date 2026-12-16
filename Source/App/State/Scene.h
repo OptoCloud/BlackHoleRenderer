@@ -2,7 +2,7 @@
 
 // App/State/Scene.h - what is in the world, as opposed to how it is drawn: the camera, its exact
 // place in the tiered universe, the objects held one by one around it and the generator's seed.
-// The renderers (BlackHoleRenderer, the tracers) do not own any of it; they are handed what they
+// The renderers (TracedBodyGpu, the tracers) do not own any of it; they are handed what they
 // draw. Tested in Tests/TestScene.cpp.
 //
 // The black hole is one kind of object among others (Universe/ActiveSet.h). A hole's parameters

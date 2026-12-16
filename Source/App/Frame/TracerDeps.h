@@ -11,14 +11,14 @@
 namespace bhr {
 
 class Renderer;
-class BlackHoleRenderer;
+class TracedBodyGpu;
 class SkyRenderer;
 struct BlackHoleParams;
 
 struct TracerDeps
 {
     Renderer&          renderer;
-    BlackHoleRenderer& blackHole;
+    TracedBodyGpu& bodyGpu;
     SkyRenderer&       sky;
 };
 

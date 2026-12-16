@@ -14,7 +14,7 @@ namespace bhr {
 class  Renderer;
 class  TileRenderer;
 class  SparseRenderer;
-class  BlackHoleRenderer;
+class  TracedBodyGpu;
 class  NearStarStream;
 struct FrameView;
 struct JobRunner;
@@ -47,7 +47,7 @@ struct PrepareCtx
     SparseRenderer&          preview;
     TileRenderer&            tile;
     const JobRunner&         jobs;
-    BlackHoleRenderer&       blackHole;
+    TracedBodyGpu&           bodyGpu;
     Renderer&                renderer;   // this frame's command buffer
 };
 [[nodiscard]] bool PrepareTrace(const PrepareCtx& c, const BlackHoleParams& body, RenderMode effective);

@@ -61,7 +61,7 @@ Application::Application(bool hiddenWindow)
         return info;
     }())
     , m_sky(std::make_unique<SkyRenderer>())
-    , m_blackHole(std::make_unique<BlackHoleRenderer>())
+    , m_bodyGpu(std::make_unique<TracedBodyGpu>())
     , m_imgui(std::make_unique<ImGuiBackend>())
     , m_vr(std::make_unique<VRSystem>())
 {
@@ -76,7 +76,7 @@ Application::Application(bool hiddenWindow)
 
 TracerDeps Application::Tracers()
 {
-    return {*m_renderer, *m_blackHole, *m_sky};
+    return {*m_renderer, *m_bodyGpu, *m_sky};
 }
 
 ImGuiKey Application::Key(Action a) const
@@ -170,7 +170,7 @@ void Application::Init()
     s_scrollApp = this;
     m_input.prevScrollCb = glfwSetScrollCallback(m_window.GetHandle(), &Application::ScrollCallback);
 
-    m_blackHole->Init(m_renderer->GetAllocator(), TracedBody());
+    m_bodyGpu->Init(m_renderer->GetAllocator(), TracedBody());
     m_nearStars->Init(m_renderer->GetAllocator(), m_renderer->GetDevice());
     m_nearStarsOn = !EnvFlag("BHR_NO_NEAR_STARS");
     {
@@ -178,7 +178,7 @@ void Application::Init()
         if (EnvNumber("BHR_FPS_CAP", cap, 0.0, 1000.0))
             m_pacing.fpsCap = static_cast<int>(cap);
     }
-    m_renderer->SetSkyBlackHoleBuffer(m_blackHole->GetUBO(), BlackHoleRenderer::GetUBOSize());
+    m_renderer->SetSkyBlackHoleBuffer(m_bodyGpu->GetUBO(), TracedBodyGpu::GetUBOSize());
 
     // The live view is blitted to an sRGB swapchain, which applies the display encode
     // itself (Tonemap.hlsl relies on the same thing). PostProcessSettings defaults to
@@ -335,7 +335,7 @@ std::string Application::LoadSceneMesh(const std::string& pathIn)
         const mesh::MeshBvh bvh = mesh::BuildBvh(tris);
 
         vkDeviceWaitIdle(m_renderer->GetDevice());        // the old buffers may still be in flight
-        m_blackHole->SetMesh(m_renderer->GetAllocator(), bvh);
+        m_bodyGpu->SetMesh(m_renderer->GetAllocator(), bvh);
         auto& p = TracedBody();
         p.objEnabled = true;
         p.objShape   = 4;
@@ -1160,7 +1160,7 @@ void Application::Shutdown()
     m_live->sparse.Shutdown(m_renderer->GetDevice(), m_renderer->GetAllocator());
     ReleaseFarProbe(*m_farProbe, *m_renderer);
     m_nearStars->Shutdown();
-    m_blackHole->Shutdown(m_renderer->GetAllocator());
+    m_bodyGpu->Shutdown(m_renderer->GetAllocator());
     m_sky->Shutdown(m_renderer->GetDevice(), m_renderer->GetAllocator());
     m_renderer->Shutdown();
     LOG_INFO("Application shutdown");

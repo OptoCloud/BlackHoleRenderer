@@ -91,7 +91,7 @@ void SparseRenderer::Init(const InitInfo& info)
     m_extent          = info.extent;
     m_outputImage     = info.outputImage;
     m_outputImageView = info.outputImageView;
-    m_bh              = info.blackHoleRenderer;
+    m_bodyGpu         = info.bodyGpu;
     m_sky             = info.skyRenderer;
 
     // Camera UBO
@@ -251,9 +251,9 @@ void SparseRenderer::WriteDescriptors(VkDevice device, const InitInfo& info)
     camInfo.range  = sizeof(CameraData);
 
     VkDescriptorBufferInfo bhInfo{};
-    bhInfo.buffer = m_bh->GetUBO();
+    bhInfo.buffer = m_bodyGpu->GetUBO();
     bhInfo.offset = 0;
-    bhInfo.range  = m_bh->GetUBOSize();
+    bhInfo.range  = m_bodyGpu->GetUBOSize();
 
     VkDescriptorImageInfo skyImageInfo{};
     skyImageInfo.imageView   = m_sky->GetCubemapView();

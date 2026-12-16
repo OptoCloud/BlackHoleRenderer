@@ -41,7 +41,7 @@ namespace bhr {
 // Held by pointer: only the files that use them include their headers (no Vulkan, ImGui or
 // GLFW header here).
 class  SkyRenderer;
-class  BlackHoleRenderer;
+class  TracedBodyGpu;
 class  ImGuiBackend;
 class  VRSystem;
 class  Renderer;
@@ -303,7 +303,7 @@ private:
     WindowPacing      m_pacing;      // full screen, frame limit (App/State/WindowPacing.h)
     std::unique_ptr<SkyRenderer>       m_sky;
     std::unique_ptr<Renderer>          m_renderer;
-    std::unique_ptr<BlackHoleRenderer> m_blackHole;
+    std::unique_ptr<TracedBodyGpu> m_bodyGpu;
     std::unique_ptr<LiveView>          m_live;        // realtime preview tracer and the GPU post chains (App/State/LiveView.h)
     std::unique_ptr<TileRenderer>      m_tile;
     std::unique_ptr<ImGuiBackend>      m_imgui;

@@ -114,7 +114,7 @@ bool PrepareTrace(const PrepareCtx& c, const BlackHoleParams& body, RenderMode e
         BlackHoleParams up = body;
         if (draft)
             up.ssaaSamples = 1;
-        c.blackHole.Record(c.renderer.GetCurrentCmd(), up);
+        c.bodyGpu.Record(c.renderer.GetCurrentCmd(), up);
     }
     return bhChanged;
 }

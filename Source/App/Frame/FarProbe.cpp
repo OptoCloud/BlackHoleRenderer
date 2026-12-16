@@ -100,7 +100,7 @@ void UpdateFarPoint(const SkyLensCtx& c, const BlackHoleParams& bp, const Camera
                 // to the ship, not to this camera, and is cleared like in the change test above.
                 BlackHoleParams probeBp = bp;
                 probeBp.cameraVel = DVec4(0.0);
-                c.deps.blackHole.Record(cmd, probeBp);
+                c.deps.bodyGpu.Record(cmd, probeBp);
                 p.tracer.Render(cmd, cam, /*cameraMoved=*/true);
             });
         if (px.size() == static_cast<size_t>(kProbe) * kProbe * 4)

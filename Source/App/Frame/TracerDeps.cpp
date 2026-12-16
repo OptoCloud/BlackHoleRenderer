@@ -15,7 +15,7 @@ SparseRenderer::InitInfo MakeSparseInfo(const TracerDeps& d, VkExtent2D extent, 
     info.extent               = extent;
     info.outputImage          = out;
     info.outputImageView      = outView;
-    info.blackHoleRenderer    = &d.blackHole;
+    info.bodyGpu              = &d.bodyGpu;
     info.skyRenderer          = &d.sky;
     info.singlePrecision      = singlePrecision;
     return info;
@@ -28,7 +28,7 @@ TileRenderer::InitInfo MakeTileInfo(const TracerDeps& d, VkExtent2D extent, cons
     info.extent               = extent;
     info.outputImage          = d.renderer.GetStorageImage();
     info.outputImageView      = d.renderer.GetStorageImageView();
-    info.blackHoleRenderer    = &d.blackHole;
+    info.bodyGpu              = &d.bodyGpu;
     info.params               = &body;
     info.skyRenderer          = &d.sky;
     return info;
