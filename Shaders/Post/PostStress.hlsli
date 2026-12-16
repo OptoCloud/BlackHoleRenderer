@@ -7,6 +7,7 @@
 #define POST_STRESS_HLSLI
 
 #include "Post/PostBloom.hlsli"
+#include "Post/PostFrameTypes.hlsli"
 
 // --------------------------------------------------------------------------
 // Camera stress & failure: hashes and per-pixel effects (block comment in PostProcessCore.h).
@@ -311,16 +312,6 @@ PP_FN bool PhysicalGlitch(PP_IN(PostParams) s)
     return s.glitchStyle == kGlitchPhysical;
 }
 
-// The register state of the camera this frame (one per frame, built on the host).
-struct SensorUpset
-{
-    float gain     PP_INIT(1.0f);   // gain register step
-    float offset   PP_INIT(0.0f);   // black-level register step (exposed units)
-    uint  adcClear PP_INIT(0u);     // ADC bits stuck low
-    uint  adcSet   PP_INIT(0u);     // ADC bits stuck high
-    uint  reset    PP_INIT(0u);     // the camera resets this frame: black
-};
-
 // The sensor's response at (px,py): exposed linear signal in and out.
 PP_FN float3 SensorPixel(float3 c, int px, int py, int w, int h, PP_IN(SensorUpset) up, PP_IN(PostParams) s)
 {
@@ -405,8 +396,6 @@ PP_FN float NaturalVignette(int px, int py, int w, int h, PP_IN(PostParams) s)
 }
 
 // --- e) Physical style, link side (display image, at the very end) ------------
-PP_CONST int kLinkMaxDrops  = 6;
-PP_CONST int kLinkMaxSlices = 8;
 PP_CONST int kCodecGop      = 30;
 PP_CONST int kCodecMaxAge   = 15;
 
@@ -414,47 +403,6 @@ PP_FN float LinkStrength(PP_IN(PostParams) s)
 {
     return s.stressLink < 0.0f ? s.stressThermal : s.stressLink;
 }
-
-struct LinkSlice
-{
-    int  m0   PP_INIT(0);
-    int  n    PP_INIT(0);
-    int  mode PP_INIT(0);
-    int  age  PP_INIT(0);
-    int  mvx  PP_INIT(0);
-    int  mvy  PP_INIT(0);
-    uint seed PP_INIT(0u);
-};
-
-struct LinkFrame
-{
-    uint      active PP_INIT(0u);
-    int       nDrops PP_INIT(0);
-    int       dropY[kLinkMaxDrops] PP_INIT({});
-    int       dropN[kLinkMaxDrops] PP_INIT({});
-    int       dropMode[kLinkMaxDrops] PP_INIT({});
-    int       rollV PP_INIT(0);
-    int       rollBar PP_INIT(0);
-    int       shearY PP_INIT(-1);
-    int       shearX PP_INIT(0);
-    int       shearK PP_INIT(0);
-    int       slipY PP_INIT(-1);
-    int       slipX PP_INIT(0);
-    int       slipRows PP_INIT(0);
-    float     flipRate PP_INIT(0.0f);
-    uint      flipSeed PP_INIT(0u);
-    int       gmx PP_INIT(0);
-    int       gmy PP_INIT(0);
-    int       nSlices PP_INIT(0);
-    LinkSlice slice[kLinkMaxSlices];
-    int       jpegRow PP_INIT(-1);
-    int       jpegBx0 PP_INIT(0);
-    int       jpegShift PP_INIT(0);
-    float     jdY PP_INIT(0.0f);
-    float     jdCb PP_INIT(0.0f);
-    float     jdCr PP_INIT(0.0f);
-    uint      jpegSeed PP_INIT(0u);
-};
 
 PP_FN float LinkU(uint seed, uint a, uint b)
 {
