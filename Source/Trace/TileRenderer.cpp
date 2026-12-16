@@ -824,10 +824,10 @@ void TileRenderer::RecordComposite(VkCommandBuffer cmd, const CameraData& camDat
     const uint32_t h = m_extent.height;
 
     CompositeKey key;
-    key.out = m_outputImage; key.w = w; key.h = h; key.debugView = (uint32_t) m_debugView;
-    key.maxSteps = (uint32_t) Params().maxSteps; key.ssaa = (uint32_t) std::max(1, Params().ssaaSamples);
+    key.out = m_outputImage; key.w = w; key.h = h; key.debugView = static_cast<uint32_t>(m_debugView);
+    key.maxSteps = static_cast<uint32_t>(Params().maxSteps); key.ssaa = static_cast<uint32_t>(std::max(1, Params().ssaaSamples));
     key.exposureEV = m_exposureEV; key.bloom = m_bloomIntensity;
-    key.influence = (float) Params().InfluenceRadius(); key.skipNormal = m_skipNormalComposite;
+    key.influence = static_cast<float>(Params().InfluenceRadius()); key.skipNormal = m_skipNormalComposite;
     if (m_complete && m_compositeValid && key == m_compositeKey)
         return;                         // the image on screen is already this composite
     m_compositeKey   = key;
@@ -852,12 +852,12 @@ void TileRenderer::RecordComposite(VkCommandBuffer cmd, const CameraData& camDat
     PushTonemap tm{};
     tm.width          = w;
     tm.height         = h;
-    tm.debugView      = (uint32_t) m_debugView;
+    tm.debugView      = static_cast<uint32_t>(m_debugView);
     tm.exposureEV     = m_exposureEV;
-    tm.maxStepBudget  = (uint32_t) Params().maxSteps;
+    tm.maxStepBudget  = static_cast<uint32_t>(Params().maxSteps);
     tm.bloomIntensity = m_bloomIntensity;
-    tm.maxClosestR    = (float) Params().InfluenceRadius();
-    tm.maxSsaaSamples = (uint32_t) std::max(1, Params().ssaaSamples);
+    tm.maxClosestR    = static_cast<float>(Params().InfluenceRadius());
+    tm.maxSsaaSamples = static_cast<uint32_t>(std::max(1, Params().ssaaSamples));
     m_tonemap.Push(cmd, tm);
     vkCmdDispatch(cmd, (w + 7) / 8, (h + 7) / 8, 1);
 }
