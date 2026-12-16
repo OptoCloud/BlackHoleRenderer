@@ -13,7 +13,24 @@
 
 namespace bhr::sky::model {
 
-using namespace glm;
+// The glm names the model calls, next to the C library's overloads of the same names: the
+// overload sets a `using namespace glm` gave, without pulling all of glm into the namespace.
+using glm::abs;   using ::abs;
+using glm::asin;  using ::asin;
+using glm::cos;   using ::cos;
+using glm::exp;   using ::exp;
+using glm::floor; using ::floor;
+using glm::sin;   using ::sin;
+using glm::sqrt;  using ::sqrt;
+using glm::clamp;
+using glm::cross;
+using glm::dot;
+using glm::length;
+using glm::max;
+using glm::min;
+using glm::normalize;
+using glm::smoothstep;
+using glm::uint;
 
 using float3 = glm::vec3;
 using float4 = glm::vec4;

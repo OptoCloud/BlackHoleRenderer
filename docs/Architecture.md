@@ -61,7 +61,7 @@ Every library includes `Source/`, so the link graph does not stop an include; `t
 | 8 UI | `UI`, `LabHost` | |
 | 9 programs | `App`, `Tools`, `PostProcessor`, `FlareLab`, `ParticleLab` | |
 
-The GPU device layer sits under the domain so that it knows neither cameras nor files. Known exceptions, listed in `tools/layer-allowlist.txt` until they are fixed: `Sky/SkyModel.h` has `using namespace glm` to mirror the HLSL. `App` is one folder for both `AppCore` (no Vulkan) and the executable, so the check does not separate them.
+The GPU device layer sits under the domain so that it knows neither cameras nor files. `tools/layer-allowlist.txt` lists no exception (it may only shrink; new code follows the table). `App` is one folder for both `AppCore` (no Vulkan) and the executable, so the check does not separate them.
 
 ## Shaders (`Shaders/`)
 
