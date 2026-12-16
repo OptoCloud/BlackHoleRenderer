@@ -200,7 +200,7 @@ void Application::DrawCockpit()
         tape(o.x + inset, false, va.v, la);
         // Free-fly camera speed is world units per real second: a coordinate rate, shown in
         // the same units for scale (it is not a physical speed and can exceed c).
-        const BlackHoleParams& bpU = m_blackHole.Params();
+        const BlackHoleParams& bpU = TracedBody();
         const double inC = haveC ? speed
                                  : speed / bpU.mass * units::MetresPerM(bpU.bhLog10SolarMass) / units::kC;
         const units::Value vs = HudSpeed(inC);

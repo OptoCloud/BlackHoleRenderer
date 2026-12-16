@@ -69,12 +69,12 @@ void Application::ApplyPreset(int i)
 {
     const Preset& pr = kPresets[std::clamp(i, 0, PresetCount() - 1)];
     BlackHoleParams p;                          // start from the defaults
-    p.skyProcedural = m_blackHole.Params().skyProcedural;   // the sky source is not part of a preset
+    p.skyProcedural = TracedBody().skyProcedural;   // the sky source is not part of a preset
     p.spin = pr.spin * p.mass;
     if (pr.spin == 0.0) p.diskInnerRadius = 6.0;
     if (pr.tweak) pr.tweak(p);
     Timeline::ApplyInvariants(p);
-    m_blackHole.Params() = p;
+    TracedBody() = p;
 
     m_camera.SwitchToOrbit();
     m_camera.SetTarget(DVec3(0.0));
@@ -108,7 +108,7 @@ bool Application::SaveScenario(const std::string& path, std::string& err) const
         root["camera"] = cam;
 
         {
-            BlackHoleParams sp = m_blackHole.Params();
+            BlackHoleParams sp = TracedBody();
             if (m_flight.blendHeld)                  // flight mode holds the blend at 1: store the scene's own value
                 sp.cameraVelocityBlend = m_flight.prevBlend;
             root["params"] = json::parse(Timeline::ParamsToJsonText(sp));
@@ -161,7 +161,7 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
 {
     // A file that fails half way (a wrong type further down) must not leave the scene half
     // loaded: the parameters are put back.
-    const BlackHoleParams paramsBefore = m_blackHole.Params();
+    const BlackHoleParams paramsBefore = TracedBody();
     try
     {
         std::ifstream in(path, std::ios::binary);
@@ -173,7 +173,7 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
             return false;
         }
 
-        BlackHoleParams p = m_blackHole.Params();
+        BlackHoleParams p = TracedBody();
         if (!Timeline::ParamsFromJsonText(root["params"].dump(), p))
         {
             err = "bad params";
@@ -181,7 +181,7 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
         }
         p.cameraVel = DVec4(0.0);
         Timeline::ApplyInvariants(p);
-        m_blackHole.Params() = p;
+        TracedBody() = p;
         m_player.sampleHasTelemetry = false;
 
         if (auto it = root.find("camera"); it != root.end() && it->is_object())
@@ -283,7 +283,7 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
     }
     catch (const std::exception& e)
     {
-        m_blackHole.Params() = paramsBefore;
+        TracedBody() = paramsBefore;
         err = e.what();
         return false;
     }

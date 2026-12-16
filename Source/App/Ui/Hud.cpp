@@ -24,7 +24,7 @@ namespace bhr {
 
 void Application::HudValues(double& rOverM, double& altOverM, double& latDeg) const
 {
-    const BlackHoleParams& bp = m_blackHole.Params();
+    const BlackHoleParams& bp = TracedBody();
     const DVec3  rel = m_camera.GetWorldPosition() - bp.center;
     const double r   = physics::KerrRadius<double>(rel, bp.spin);
     rOverM   = r / bp.mass;
@@ -34,7 +34,7 @@ void Application::HudValues(double& rOverM, double& altOverM, double& latDeg) co
 
 units::Value Application::HudDist(double inM) const
 {
-    return units::ToDist(inM, units::MetresPerM(m_blackHole.Params().bhLog10SolarMass),
+    return units::ToDist(inM, units::MetresPerM(TracedBody().bhLog10SolarMass),
                          static_cast<units::Dist>(std::clamp(m_hud.distUnit, 0, static_cast<int>(units::Dist::Count) - 1)));
 }
 
@@ -137,7 +137,7 @@ void Application::DrawStatusBar()
 {
     const auto [o, d, sc, fonts, h] = BeginHud();
     ImDrawList* dl = h.dl;
-    const BlackHoleParams& bp = m_blackHole.Params();
+    const BlackHoleParams& bp = TracedBody();
     double r, alt, lat;
     HudValues(r, alt, lat);
 

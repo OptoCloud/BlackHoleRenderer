@@ -77,6 +77,10 @@ public:
     Application& operator=(const Application&) = delete;
 
 private:
+    // The parameters of the body being traced (today: the home hole).
+    [[nodiscard]] BlackHoleParams&       TracedBody()       { return m_blackHole.Params(); }
+    [[nodiscard]] const BlackHoleParams& TracedBody() const { return m_blackHole.Params(); }
+
     void Init();
     void InitSparseRenderer();
     void InitTileRenderer();

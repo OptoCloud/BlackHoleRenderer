@@ -110,7 +110,7 @@ void Application::DrawRenderStudio()
             // they do not call for another look at the preview before rendering.
             ImGui::SeparatorText("Sampling and accuracy");
             {
-                BlackHoleParams& p = m_blackHole.Params();
+                BlackHoleParams& p = TracedBody();
                 ImGui::BeginDisabled(m_mode.fullQuality == FullQuality::Draft);
                 int ssaa = p.ssaaSamples;
                 if (ImGui::SliderInt("Sub-pixel samples", &ssaa, 1, 16))

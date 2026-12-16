@@ -217,7 +217,7 @@ void Application::DrawMainMenu()
                 int pIdx = static_cast<int>(m_live.sparse.GetQuality());
                 if (ImGui::Combo("Preview quality", &pIdx, presets, IM_ARRAYSIZE(presets)))
                     m_live.sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(pIdx));
-                ImGui::Checkbox("Generated sky (off: cubemap texture)", &m_blackHole.Params().skyProcedural);
+                ImGui::Checkbox("Generated sky (off: cubemap texture)", &TracedBody().skyProcedural);
                 ImGui::SetItemTooltip("Same as BHR_SKY=procedural / texture.");
 
                 ImGui::SeparatorText("GPU budget");
@@ -263,14 +263,14 @@ void Application::DrawMainMenu()
                     Timeline probe;
                     std::string err;
                     const std::string tl = TrimPath(m_timelineUi.path.data());
-                    if (!probe.Load(tl, m_blackHole.Params(), err))
+                    if (!probe.Load(tl, TracedBody(), err))
                         m_startup.status = "Could not load timeline " + tl + ": " + err;
                     else if (EnterRender())
                     {
                         // EnterRender may load a scenario, which carries its own timeline path:
                         // the one typed here wins, and a failed reload stops the job.
                         CopyTo(m_timelineUi.path, tl);
-                        if (m_timeline.Load(tl, m_blackHole.Params(), err))
+                        if (m_timeline.Load(tl, TracedBody(), err))
                             StartSequenceJob(m_timelineUi.seqDir.data(), m_timelineUi.seqName.data(), false);
                         else
                             ShowToast("Could not load timeline " + tl + ": " + err, 5.0);

@@ -168,13 +168,13 @@ void Application::Init()
     // BHR_SKY=texture|procedural picks the sky source at startup (headless A/B; the
     // "Procedural sky" checkbox does the same interactively).
     if (const char* skyEnv = EnvString("BHR_SKY"))
-        m_blackHole.Params().skyProcedural = (std::strcmp(skyEnv, "texture") != 0);
+        TracedBody().skyProcedural = (std::strcmp(skyEnv, "texture") != 0);
 
     m_camera.SetDistance(50.0);
     m_camera.SetElevation(0.3);
     // Headless stress/A-B overrides: BHR_DIST=<camera distance in M>, BHR_SSAA=<max samples>.
     {
-        auto& bp = m_blackHole.Params();
+        auto& bp = TracedBody();
         double dist = 0.0;
         if (EnvNumber("BHR_DIST", dist, 0.01, 1e12)) m_camera.SetDistance(dist);
         EnvNumber("BHR_SSAA", bp.ssaaSamples, 1, 256);
@@ -182,7 +182,7 @@ void Application::Init()
         EnvNumber("BHR_MAXSTEPS", bp.maxSteps, 1, 1 << 20);
     }
     {
-        auto& bp = m_blackHole.Params();
+        auto& bp = TracedBody();
         if (const char* di = EnvString("BHR_DISKIN"))     // "<radius in M>" or "isco"
         {
             double r = 0.0;   // "isco" (or anything that is not a number) puts the edge at the ISCO
@@ -216,7 +216,7 @@ void Application::Init()
         }
     }
     {
-        auto& bp = m_blackHole.Params();
+        auto& bp = TracedBody();
         EnvNumber("BHR_SKYEV", bp.skyExposureEV, -40.0, 10.0);
         EnvNumber("BHR_DISKTEMP", bp.diskPeakTempK, 100.0, 1e9);
         EnvNumber("BHR_DISKSCAT", bp.diskScattering, 0.0, 1.0);
@@ -353,7 +353,7 @@ std::string Application::LoadSceneMesh(const std::string& pathIn)
 
         vkDeviceWaitIdle(m_renderer.GetDevice());        // the old buffers may still be in flight
         m_blackHole.SetMesh(m_renderer.GetAllocator(), bvh);
-        auto& p = m_blackHole.Params();
+        auto& p = TracedBody();
         p.objEnabled = true;
         p.objShape   = 4;
         HandleResize();                                   // rewrites the descriptors onto the new buffers
@@ -393,7 +393,7 @@ bool Application::ReloadSky(const std::function<void()>& load, const std::string
     {
         if (load) load(); else initProcedural();
         m_skyUI.lastError.clear();
-        m_blackHole.Params().skyProcedural = !load;
+        TracedBody().skyProcedural = !load;
     }
     catch (const std::exception& e)
     {
@@ -720,7 +720,7 @@ void Application::SetTracerUnloaded(bool unloaded)
 
 void Application::UpdateFarPoint(double fovY, uint32_t heightPx)
 {
-    const BlackHoleParams& bp = m_blackHole.Params();
+    const BlackHoleParams& bp = TracedBody();
     const DVec3  rel    = m_camera.GetWorldPosition() - bp.center;      // hole -> camera
     const double d      = glm::length(rel);
     const double reach  = FarFeatureRadius(bp) + 4.0 * bp.mass;
@@ -850,7 +850,7 @@ std::string Application::BuildScreenshotMetadata() const
 
 nlohmann::json Application::MetadataJson() const
 {
-    const auto& p   = m_blackHole.Params();
+    const auto& p   = TracedBody();
     const DVec3 pos = m_camera.GetWorldPosition();
     const DVec3 fwd = m_camera.GetForward();
     const DQuat q   = m_camera.GetOrientation();
@@ -980,7 +980,7 @@ void Application::MainLoop()
     if (shotPreview && m_jobs.headless.kind == HeadlessRequest::Kind::None && !m_jobs.headless.timeline.empty())
     {
         std::string err;
-        if (m_timeline.Load(m_jobs.headless.timeline, m_blackHole.Params(), err))
+        if (m_timeline.Load(m_jobs.headless.timeline, TracedBody(), err))
             ApplyTimelineSample(m_jobs.headless.time);
         else
             LOG_ERROR("BHR_SHOT_PREVIEW: could not load timeline {}: {}", m_jobs.headless.timeline, err);
@@ -1005,7 +1005,7 @@ void Application::MainLoop()
             // This frame's drivers -> the grade every chain uses (App/State/PostState.h).
             const bool fromTimeline = CurrentTelemetry() && !m_post.manualOverride;
             if (fromTimeline)
-                EnsurePostTrack(m_post, m_timeline, m_blackHole.Params());
+                EnsurePostTrack(m_post, m_timeline, TracedBody());
             ResolvePost(m_post, fromTimeline, m_player.sampleTime, static_cast<uint32_t>(frameNo));
         }
 
@@ -1097,7 +1097,7 @@ void Application::MainLoop()
         }
 
         UpdateUniverseNav();
-        m_far = UpdateFarTier(m_far, m_blackHole.Params(),
+        m_far = UpdateFarTier(m_far, TracedBody(),
                               {.camPos = m_camera.GetWorldPosition(), .forward = m_camera.GetForward(),
                                .fovY = m_camera.GetFovY(), .heightPx = extent.height, .aspect = aspect,
                                .tolerancePx = m_mode.farPixels});
@@ -1166,7 +1166,7 @@ void Application::MainLoop()
             {
                 // Far tier: the hole is unresolved but still lenses the stars beside it.
                 // The explicit "sky only" render mode stays a plain flat-space sky.
-                const BlackHoleParams& bp = m_blackHole.Params();
+                const BlackHoleParams& bp = TracedBody();
                 const DVec3 rel = bp.center - m_camera.GetWorldPosition();
                 const bool  lens = m_mode.renderMode == RenderMode::Progressive;
                 m_renderer.SetSkyLens(static_cast<float>(rel.x), static_cast<float>(rel.y), static_cast<float>(rel.z),
@@ -1188,7 +1188,7 @@ void Application::MainLoop()
             {
                 m_live.sparse.SetPreviewSteps(static_cast<uint32_t>(std::clamp(m_live.previewSteps, 16, 4096)));
                 m_live.sparse.SetWeakFieldImpact(-1.0f);   // closed-form far field, quarter-pixel accurate
-                m_live.sparse.SetFarCamera(glm::length(m_camera.GetWorldPosition() - m_blackHole.Params().center)
+                m_live.sparse.SetFarCamera(glm::length(m_camera.GetWorldPosition() - TracedBody().center)
                                       > static_cast<double>(SparseRenderer::kFloat32MaxRadius));
                 // The preview refines to one ray per pixel and then repeats itself: nothing
                 // accumulates over time. Once two full-density frames are on screen and
@@ -1556,20 +1556,20 @@ void Application::SetFlightMode(bool on)
     ShowToast(on ? "Flight mode on: keys and mouse are thrusters" : "Flight mode off", 3.0);
 }
 
-double Application::FlightSpeed() const { return m_flight.Speed(m_camera, m_blackHole.Params()); }
+double Application::FlightSpeed() const { return m_flight.Speed(m_camera, TracedBody()); }
 
 void Application::HudAttitude(double& pitchDeg, double& rollRad, double& headingDeg) const
 {
     DVec3 hf, hr, hu;
     if (VrHeadBasis(hf, hr, hu))       // the headset: the horizon and heading are where the head looks
     {
-        m_flight.Attitude(hf, hu, m_camera.GetWorldPosition() - m_blackHole.Params().center, pitchDeg, rollRad, headingDeg);
+        m_flight.Attitude(hf, hu, m_camera.GetWorldPosition() - TracedBody().center, pitchDeg, rollRad, headingDeg);
         return;
     }
-    m_flight.Attitude(m_camera, m_blackHole.Params(), pitchDeg, rollRad, headingDeg);
+    m_flight.Attitude(m_camera, TracedBody(), pitchDeg, rollRad, headingDeg);
 }
 
-void Application::LevelShip() { m_flight.Level(m_camera, m_blackHole.Params()); }
+void Application::LevelShip() { m_flight.Level(m_camera, TracedBody()); }
 
 // The live view's frame limit. Vsync paces a 60 Hz monitor, but a 144 Hz one would run the far
 // sky pass (about 15 ms of GPU a frame at 1080p) flat out, pegging the GPU. Not for jobs (they
@@ -1599,7 +1599,7 @@ void Application::LimitFrameRate()
 
 void Application::SyncNav()
 {
-    const BlackHoleParams& bp = m_blackHole.Params();
+    const BlackHoleParams& bp = TracedBody();
     const double mpu = units::MetresPerM(bp.bhLog10SolarMass) / std::max(bp.mass, 1e-30);
     if (m_navScale != mpu)
     {
@@ -1617,7 +1617,7 @@ void Application::FlyToStar(const universe::NearStarInfo& star)
     const double standoffPc = std::max(200.0 * star.radiusPc, 5.0 / universe::kAuPerPc);
     const DVec3 dir = star.rel / std::max(star.distPc, 1e-30);
     const double travelPc = std::max(star.distPc - standoffPc, 0.0);
-    const BlackHoleParams& bp = m_blackHole.Params();
+    const BlackHoleParams& bp = TracedBody();
     const DVec3 pos = bp.center + m_nav.HoleRelative() + dir * (travelPc * m_nav.UnitsPerPc());
     m_flight.Stop();
     m_camera.SetLook(pos, std::atan2(dir.y, dir.x), std::asin(std::clamp(dir.z, -1.0, 1.0)), 0.0);
@@ -1654,7 +1654,7 @@ void Application::DrawNearestStars()
 void Application::UpdateUniverseNav()
 {
     SyncNav();
-    BlackHoleParams& bp = m_blackHole.Params();
+    BlackHoleParams& bp = TracedBody();
     bp.starfieldObserverPc = m_nav.HoleRelative() / m_nav.UnitsPerPc();
 
     // The generated stars around the camera replace the starfield's own inside their radius.
@@ -1692,13 +1692,13 @@ void Application::UpdateFlight(double dt, const bool* keys, double mouseDx, doub
                                const DVec3* analogDir)
 {
     SyncNav();
-    if (m_flight.Update(m_camera, m_blackHole.Params(), dt, keys, mouseDx, mouseDy, rollDir, brake, analogDir))
+    if (m_flight.Update(m_camera, TracedBody(), dt, keys, mouseDx, mouseDy, rollDir, brake, analogDir))
         ShowToast("The ship reached the horizon. Gravity on the ship is now off.", 6.0);
     if (m_flight.lastReset)                     // FlightModel logs it
         ShowToast("The ship's state became non-finite and was reset", 6.0);
     // Apply the displacement to the exact tiered position, and let the camera follow it.
     m_nav.Move(m_flight.lastMove);
-    m_camera.SetPosition(m_blackHole.Params().center + m_nav.HoleRelative());
+    m_camera.SetPosition(TracedBody().center + m_nav.HoleRelative());
 }
 
 void Application::DrawUI()
@@ -1812,7 +1812,7 @@ void Application::DrawUI()
         if (BeginPanelGroup("Black Hole", "Black Hole|Disk|Objects|Sky|Camera"))
         {
             ImGui::BeginDisabled(RenderLocked());
-            auto& p = m_blackHole.Params();
+            auto& p = TracedBody();
             auto mass = static_cast<float>(p.mass);
             auto spin = static_cast<float>(p.spin / p.mass); // display as a/M
 
@@ -2066,12 +2066,12 @@ void Application::DrawUI()
                 {
                     char sp[96];   // a 48-char number plus " c (gamma ...)" or a unit
                     const units::Value vs = HudSpeed(FlightSpeed());
-                    const double eps = m_flight.SpeedDeficit(m_camera, m_blackHole.Params());
+                    const double eps = m_flight.SpeedDeficit(m_camera, TracedBody());
                     if (std::strcmp(vs.unit, "c") == 0 && eps < 0.1)
                     {
                         char num[48];
                         units::FormatFractionOfC(num, sizeof(num), 1.0 - eps, eps);
-                        std::snprintf(sp, sizeof(sp), "%s c (gamma %.4g)", num, m_flight.Gamma(m_camera, m_blackHole.Params()));
+                        std::snprintf(sp, sizeof(sp), "%s c (gamma %.4g)", num, m_flight.Gamma(m_camera, TracedBody()));
                     }
                     else
                         units::FormatWithUnit(sp, sizeof(sp), vs);
@@ -2125,7 +2125,7 @@ void Application::DrawUI()
                             ImGui::GetKeyName(Key(Action::Sprint)));
 
             // ---- Detailed pose readout ----
-            const BlackHoleParams& bp = m_blackHole.Params();
+            const BlackHoleParams& bp = TracedBody();
             const DVec3  pos   = m_camera.GetWorldPosition();
             const DVec3  rel   = pos - bp.center;                 // hole-relative (KS Cartesian, spin along +Z)
             const double M     = bp.mass, a = bp.spin;
@@ -2399,7 +2399,7 @@ int Application::CurrentTraceSsaa() const
 {
     if (EffectiveQuality(m_mode, JobActive()) == FullQuality::Draft)
         return 1;
-    return std::clamp(m_blackHole.Params().ssaaSamples, 1, 16);
+    return std::clamp(TracedBody().ssaaSamples, 1, 16);
 }
 
 // ==========================================================================
@@ -2433,7 +2433,7 @@ nlohmann::json ReadCalibration()
 void Application::SeedCalibration()
 {
     const int ssaa = CurrentTraceSsaa();
-    const std::string key = CalibrationKey(m_tile.GetGpuName(), m_tile.GetExtent(), ssaa, m_blackHole.Params());
+    const std::string key = CalibrationKey(m_tile.GetGpuName(), m_tile.GetExtent(), ssaa, TracedBody());
     const nlohmann::json j = ReadCalibration();
     auto it = j.find(key);
     if (it == j.end() || !it->is_object())
@@ -2456,7 +2456,7 @@ void Application::SaveCalibration()
         return;
     nlohmann::json j = ReadCalibration();
     const std::string key = CalibrationKey(m_tile.GetGpuName(), m_tile.GetExtent(), m_tile.GetCostSsaa(),
-                                           m_blackHole.Params());
+                                           TracedBody());
     nlohmann::json e = j.contains(key) && j[key].is_object() ? j[key] : nlohmann::json::object();
     const char* names[TileRenderer::kCostClasses] = {"far", "near", "ring"};
     bool any = false;
@@ -2714,7 +2714,7 @@ bool Application::PrepareTrace(RenderMode effective)
     // Detect black-hole parameter edits (from the UI last frame) and restart the render,
     // so the change is not half-applied across the swept frame.
     SyncCameraVelocity();   // drop the timeline 4-velocity once the camera leaves the sample pose
-    const bool bhChanged = Edited(m_bhEdits, SceneChangeKey(ToGpu(m_blackHole.Params())));
+    const bool bhChanged = Edited(m_bhEdits, SceneChangeKey(ToGpu(TracedBody())));
     if (bhChanged)
     {
         m_live.sparse.Invalidate();
@@ -2740,12 +2740,12 @@ bool Application::PrepareTrace(RenderMode effective)
     // goes into the uploaded copy only, never into the UI params (that would trip the
     // change detection above).
     // (The sky-only pass reads them for the physical starfield.)
-    const BlackHoleParams& cur = m_blackHole.Params();
+    const BlackHoleParams& cur = TracedBody();
     if (effective != RenderMode::SkyOnly || cur.skyProcedural)
     {
         if (draft)
         {
-            BlackHoleParams dp = m_blackHole.Params();
+            BlackHoleParams dp = TracedBody();
             dp.ssaaSamples = 1;
             m_blackHole.Record(m_renderer.GetCurrentCmd(), dp);
         }
@@ -2881,7 +2881,7 @@ void Application::StartHeadlessJob()
     if (!r.timeline.empty())
     {
         std::string err;
-        if (!m_timeline.Load(r.timeline, m_blackHole.Params(), err))
+        if (!m_timeline.Load(r.timeline, TracedBody(), err))
         {
             m_jobs.status = "Could not load timeline " + r.timeline + ": " + err;
             LOG_ERROR("Headless: {}", m_jobs.status);
@@ -2915,7 +2915,7 @@ TimelineKey Application::CaptureKey(double t) const
     k.pitch  = m_camera.GetPitch();
     k.roll   = m_camera.GetRoll();
     k.fovY   = m_camera.GetFovY();
-    k.params = m_blackHole.Params();
+    k.params = TracedBody();
     return k;
 }
 
@@ -2923,7 +2923,7 @@ void Application::ApplyTimelineSample(double t)
 {
     if (m_timeline.Empty())
         return;
-    ApplySample(m_player, m_timeline, t, m_camera, m_blackHole.Params());
+    ApplySample(m_player, m_timeline, t, m_camera, TracedBody());
     SyncCameraVelocity();
 }
 
@@ -2938,22 +2938,22 @@ void Application::SyncCameraVelocity()
     const bool flightView = m_flight.on && m_flight.shipView && m_camera.GetMode() == CameraMode::FreeFly;
     if (flightView && !m_flight.blendHeld)
     {
-        m_flight.prevBlend = m_blackHole.Params().cameraVelocityBlend;
+        m_flight.prevBlend = TracedBody().cameraVelocityBlend;
         m_flight.blendHeld = true;
     }
     else if (!flightView && m_flight.blendHeld)
     {
-        m_blackHole.Params().cameraVelocityBlend = m_flight.prevBlend;
+        TracedBody().cameraVelocityBlend = m_flight.prevBlend;
         m_flight.blendHeld = false;
     }
-    if (flightView) m_blackHole.Params().cameraVelocityBlend = 1.0f;
+    if (flightView) TracedBody().cameraVelocityBlend = 1.0f;
     if (m_flight.on && m_camera.GetMode() == CameraMode::FreeFly)
     {
-        m_blackHole.Params().cameraVel = m_flight.u;     // the ship's own 4-velocity
+        TracedBody().cameraVel = m_flight.u;     // the ship's own 4-velocity
         return;
     }
     const TimelineTelemetry* tm = CurrentTelemetry();
-    m_blackHole.Params().cameraVel = (tm && tm->hasU) ? tm->u : DVec4(0.0);
+    TracedBody().cameraVel = (tm && tm->hasU) ? tm->u : DVec4(0.0);
 }
 
 void Application::UpdateTimelinePlayback()
@@ -3136,7 +3136,7 @@ void Application::DrawTimelinePanel()
     if (ImGui::Button("Load"))
     {
         std::string err;
-        if (m_timeline.Load(m_timelineUi.path.data(), m_blackHole.Params(), err))
+        if (m_timeline.Load(m_timelineUi.path.data(), TracedBody(), err))
         {
             m_timelineUi.status = std::string("Loaded ") + m_timelineUi.path.data();
             if (!m_timeline.postJson.empty())
