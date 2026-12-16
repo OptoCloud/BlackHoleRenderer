@@ -40,7 +40,7 @@ void Application::DrawCockpit()
     // image width / the wrapped angle, and every marker is read against the head, not the rig.
     DVec3 hf, hr, hu;
     const bool vrHud = m_vr.IsActive() && VrHeadBasis(hf, hr, hu);
-    const float vrPxPerRad = d.x / static_cast<float>(glm::radians(static_cast<double>(std::clamp(m_vrHudFovDeg, 40.0f, 160.0f))));
+    const float vrPxPerRad = d.x / static_cast<float>(glm::radians(static_cast<double>(std::clamp(m_vrs.hudFovDeg, 40.0f, 160.0f))));
 
     // Reticle.
     const float g = 5.0f * sc, a = 16.0f * sc;

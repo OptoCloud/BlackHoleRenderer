@@ -27,6 +27,7 @@
 #include "RenderJob.h"
 #include "SkyUi.h"
 #include "Ui/UiState.h"
+#include "VrState.h"
 
 #include <array>
 #include <chrono>
@@ -152,7 +153,7 @@ private:
     bool RenderVRFrame(long frameNo);
     // Frame-rate governor: picks the render scale + sample density for the next
     // frame from the last frame's duration so the headset never drops below
-    // kVRMinFps (and aims for m_vrTargetFps).
+    // kVRMinFps (and aims for m_vrGov.targetFps).
     void UpdateVRQuality();
     CameraData BuildVREyeCamera(int eye, VkExtent2D activeExtent) const;
     void RecenterVR();
@@ -470,7 +471,6 @@ private:
     GpuBlackHole m_prevBhParams{};
     bool         m_haveBhSnapshot = false;
 
-
     SkyUIState m_skyUI;                 // the Sky panel (App/SkyUi.h)
 
     // CPU post-process (CPU path). Default OFF — when off the live
@@ -506,59 +506,10 @@ private:
 
     VRRequest      m_vrRequest = VRRequest::Off;
     VRSystem       m_vr;
-    SparseRenderer m_vrSparse[2];               // one preview tracer per eye
-    Image          m_vrEyeHdr[2];               // RGBA16F, traced at the active (scaled) extent
-    Image          m_vrEyeSubmit[2];            // RGBA8 sRGB, full eye size, what the compositor gets
-    GpuPostChain        m_vrPost[2];            // per-frame GPU grade of each eye (m_postSettings)
-    DisplayPass         m_vrDisplay[2];         // post off: exposure + Reinhard of each eye (as the desktop preview)
+    VrState        m_vrs;                       // eyes, in-headset panel, rig (App/VrState.h)
+    VrGovernor     m_vrGov;                     // frame-rate governor state
     bool                m_vrPostEnabled = false;
-    uint32_t            m_vrFrameCounter = 0;
-    VkExtent2D     m_vrEyeExtent{};             // full per-eye size (runtime recommendation)
-    VkExtent2D     m_vrActiveExtent{};          // traced this frame (<= m_vrEyeExtent)
 
-    Image          m_vrPanelImage;              // the GUI as shown in the headset (swapchain format)
-    VkExtent2D     m_vrPanelExtent{};
-    bool           m_vrPanelDrawn    = false;   // drawn this frame, hand it over after submit
-    bool           m_vrPanelEnabled  = true;    // show the GUI inside the headset
-    bool           m_vrHudInHeadset  = true;    // head-locked HUD while flying
-    bool           m_vrPanelWasMenu  = false;
-    DMat4          m_vrMenuPose{1.0};           // tracking-from-panel, set when the menu opens
-    float          m_vrPanelWidthM   = 1.6f;    // menu panel width in metres
-    float          m_vrPanelDistM    = 1.7f;
-    float          m_vrHudFovDeg     = 90.0f;   // horizontal angle the head-locked HUD wraps around you
-    float          m_vrTurnRate      = 70.0f;   // smooth turn, degrees per second at full stick
-    bool           m_vrPrevMenuBtn   = false;
-    bool           m_vrPrevRecenterBtn = false;
-    bool           m_vrPrevTrigger   = false;
-    bool           m_vrLaserOnPanel  = false;
-
-    DMat4          m_vrRecenterInv{1.0};        // tracking space -> rig space (yaw + position)
-    bool           m_vrRecentered   = false;
-    float          m_vrWorldScale   = 1.0f;     // scene units (M) per real metre
-    bool           m_vrMirrorBoth   = true;     // desktop mirror: both eyes or left only
-    bool           m_vrSinglePrecision = true;  // float32 tracer (BHR_VR_FP64=1 selects the double one)
-    float          m_vrWeakFieldM   = 12.0f;    // analytic far-field beyond this impact parameter (0 = off)
-    int            m_vrMaxSteps     = 192;      // geodesic step cap in VR (latency of the slowest ray)
-
-    float          m_vrTargetFps    = 45.0f;    // governor aim (>= kVRMinFps)
-    float          m_vrMinScale     = 0.6f;     // governor floor: eye resolution scale
-    float          m_vrMinDensity   = 0.4f;     // governor floor: near-hole ray density
-    float          m_vrBudget       = 0.25f;    // fraction of the full eye's pixels traced per frame
-    float          m_vrResScale     = 0.5f;     // per-axis render scale derived from the budget
-    float          m_vrDensity      = 1.0f;     // sample density derived from the budget
-    float          m_vrFrameMs      = 0.0f;     // smoothed frame cost the governor steers by (GPU + CPU, or wall time)
-    float          m_vrWallMs       = 0.0f;     // smoothed wall time between frames (the frame rate shown)
-    float          m_vrCpuMs        = 0.0f;     // last frame: CPU time from the queue-idle wait to the submit
-    float          m_vrGpuMs        = 0.0f;     // last frame: GPU time of its command buffer (timestamps)
-    bool           m_vrCostTimed    = false;    // the last governor step used GPU + CPU cost (not wall time)
-    bool           m_vrLastSubmitted = false;   // the previous frame was recorded and submitted
-    uint32_t       m_vrLastSlot     = 0;        // its frame slot (for its timestamps)
-    float          m_vrWorstMs      = 0.0f;     // worst frame in the current stats window
-    int            m_vrHitchFrames  = 0;
-    float          m_vrCeiling      = 1.0f;     // budget at the last overrun (relaxes slowly)
-    int            m_vrOverruns     = 0;        // consecutive frames slower than the target
-    long           m_vrFramesBelowFloor = 0;    // frames slower than kVRMinFps (after warm-up)
-    double         m_vrStatsClock   = 0.0;
 };
 
 } // namespace bhr

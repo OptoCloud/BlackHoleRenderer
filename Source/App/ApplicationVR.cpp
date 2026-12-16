@@ -64,8 +64,8 @@ double NowSeconds()
 
 SparseRenderer::InitInfo Application::MakeVREyeInfo(int eye)
 {
-    SparseRenderer::InitInfo info = MakeSparseInfo(m_vrEyeExtent, m_vrEyeHdr[eye].GetImage(), m_vrEyeHdr[eye].GetView());
-    info.singlePrecision = m_vrSinglePrecision;
+    SparseRenderer::InitInfo info = MakeSparseInfo(m_vrs.eyeExtent, m_vrs.eyeHdr[eye].GetImage(), m_vrs.eyeHdr[eye].GetView());
+    info.singlePrecision = m_vrs.singlePrecision;
     return info;
 }
 
@@ -74,10 +74,10 @@ SparseRenderer::InitInfo Application::MakeVREyeInfo(int eye)
 void Application::ApplyVREnvOverrides()
 {
     EnvFlag("BHR_VR_POST", m_vrPostEnabled);   // BHR_VR_POST=1: start with post-FX on
-    EnvNumber("BHR_VR_FPS", m_vrTargetFps, kVRMinFps, 240.0);
-    EnvNumber("BHR_VR_STEPS", m_vrMaxSteps, 8, 192);
-    EnvNumber("BHR_VR_WEAKFIELD", m_vrWeakFieldM, 0.0, 1e6);
-    EnvNumber("BHR_VR_SCALE", m_vrWorldScale, 0.01, 100.0);
+    EnvNumber("BHR_VR_FPS", m_vrGov.targetFps, kVRMinFps, 240.0);
+    EnvNumber("BHR_VR_STEPS", m_vrs.maxSteps, 8, 192);
+    EnvNumber("BHR_VR_WEAKFIELD", m_vrs.weakFieldM, 0.0, 1e6);
+    EnvNumber("BHR_VR_SCALE", m_vrs.worldScale, 0.01, 100.0);
 }
 
 void Application::InitVR()
@@ -87,25 +87,25 @@ void Application::InitVR()
 
     // BHR_VR_FP64=1: trace the eyes in double precision (the desktop preview's
     // shader) instead of float32. Much slower; for comparing the two.
-    bool fp64 = !m_vrSinglePrecision;
+    bool fp64 = !m_vrs.singlePrecision;
     if (EnvFlag("BHR_VR_FP64", fp64))
-        m_vrSinglePrecision = !fp64;
+        m_vrs.singlePrecision = !fp64;
 
-    m_vrEyeExtent    = m_vr.GetEyeExtent();
-    m_vrActiveExtent = m_vrEyeExtent;
+    m_vrs.eyeExtent    = m_vr.GetEyeExtent();
+    m_vrs.activeExtent = m_vrs.eyeExtent;
 
     for (int eye = 0; eye < 2; ++eye)
     {
-        m_vrEyeHdr[eye].Create(allocator, device, m_vrEyeExtent.width, m_vrEyeExtent.height,
+        m_vrs.eyeHdr[eye].Create(allocator, device, m_vrs.eyeExtent.width, m_vrs.eyeExtent.height,
                                kEyeHdrFormat,
                                VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
-        m_vrEyeSubmit[eye].Create(allocator, device, m_vrEyeExtent.width, m_vrEyeExtent.height,
+        m_vrs.eyeSubmit[eye].Create(allocator, device, m_vrs.eyeExtent.width, m_vrs.eyeExtent.height,
                                   kEyeSubmitFormat,
                                   VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                                   VK_IMAGE_USAGE_SAMPLED_BIT);
-        m_vrSparse[eye].Init(MakeVREyeInfo(eye));
-        m_vrDisplay[eye].Create(device, &m_renderer.GetPipelineCache());
-        m_vrDisplay[eye].Bind(device, allocator, m_renderer.GetDescriptorAllocator(), m_vrEyeHdr[eye].GetView(), m_vrEyeExtent);
+        m_vrs.sparse[eye].Init(MakeVREyeInfo(eye));
+        m_vrs.display[eye].Create(device, &m_renderer.GetPipelineCache());
+        m_vrs.display[eye].Bind(device, allocator, m_renderer.GetDescriptorAllocator(), m_vrs.eyeHdr[eye].GetView(), m_vrs.eyeExtent);
     }
 
     // Hidden-area mask: the pixels the lenses never show are drawn black and never traced.
@@ -123,9 +123,9 @@ void Application::InitVR()
             if (mesh.empty())
                 continue;
             const std::vector<uint8_t> mask =
-                hmd::RasterizeHiddenArea(mesh, m_vrEyeExtent.width, m_vrEyeExtent.height, flipV);
+                hmd::RasterizeHiddenArea(mesh, m_vrs.eyeExtent.width, m_vrs.eyeExtent.height, flipV);
             const size_t hidden = static_cast<size_t>(std::count(mask.begin(), mask.end(), uint8_t{1}));
-            m_vrSparse[eye].SetHiddenAreaMask(mask.data(), m_vrEyeExtent.width, m_vrEyeExtent.height);
+            m_vrs.sparse[eye].SetHiddenAreaMask(mask.data(), m_vrs.eyeExtent.width, m_vrs.eyeExtent.height);
             LOG_INFO("VR: {} eye hidden-area mask, {} triangles, {:.1f}% of the pixels never traced{}",
                      eye == 0 ? "left" : "right", mesh.size() / 3,
                      100.0 * static_cast<double>(hidden) / static_cast<double>(mask.size()), flipV ? " (flipped)" : "");
@@ -134,11 +134,11 @@ void Application::InitVR()
 
     {
         for (int eye = 0; eye < 2; ++eye)
-            m_vrPost[eye].Init(PostContext(), m_vrEyeExtent, m_vrEyeHdr[eye].GetView());
+            m_vrs.post[eye].Init(PostContext(), m_vrs.eyeExtent, m_vrs.eyeHdr[eye].GetView());
     }
     // Aim for half the display rate (45 on a 90 Hz headset): the compositor
     // reprojects in between, and it leaves most of the frame for the tracer.
-    m_vrTargetFps = std::max(30.0f, m_vr.GetDisplayHz() * 0.5f);
+    m_vrGov.targetFps = std::max(30.0f, m_vr.GetDisplayHz() * 0.5f);
     ApplyVREnvOverrides();
 
     // The sky is the physical starfield in VR too (skyProcedural, the default): the cubemap is
@@ -149,27 +149,27 @@ void Application::InitVR()
     if (m_camera.GetMode() != CameraMode::FreeFly)
         m_camera.SwitchToFreeFly();
 
-    m_vrStatsClock = NowSeconds();
+    m_vrGov.statsClock = NowSeconds();
     LOG_INFO("VR initialized: '{}', {}x{} per eye, target {:.0f} fps (floor {:.0f} fps)",
-             m_vr.GetHmdName(), m_vrEyeExtent.width, m_vrEyeExtent.height, m_vrTargetFps, kVRMinFps);
+             m_vr.GetHmdName(), m_vrs.eyeExtent.width, m_vrs.eyeExtent.height, m_vrGov.targetFps, kVRMinFps);
 }
 
 void Application::ShutdownVR()
 {
     VkDevice device = m_renderer.GetDevice();
-    if (device != VK_NULL_HANDLE && m_vrEyeExtent.width != 0)
+    if (device != VK_NULL_HANDLE && m_vrs.eyeExtent.width != 0)
     {
         vkDeviceWaitIdle(device);
-        for (GpuPostChain& p : m_vrPost) p.Shutdown();
+        for (GpuPostChain& p : m_vrs.post) p.Shutdown();
         for (int eye = 0; eye < 2; ++eye)
         {
-            m_vrSparse[eye].Shutdown(device, m_renderer.GetAllocator());
-            m_vrDisplay[eye].Destroy(device, m_renderer.GetAllocator());
-            m_vrEyeHdr[eye].Destroy(m_renderer.GetAllocator(), device);
-            if (eye == 0) m_vrPanelImage.Destroy(m_renderer.GetAllocator(), device);
-            m_vrEyeSubmit[eye].Destroy(m_renderer.GetAllocator(), device);
+            m_vrs.sparse[eye].Shutdown(device, m_renderer.GetAllocator());
+            m_vrs.display[eye].Destroy(device, m_renderer.GetAllocator());
+            m_vrs.eyeHdr[eye].Destroy(m_renderer.GetAllocator(), device);
+            if (eye == 0) m_vrs.panelImage.Destroy(m_renderer.GetAllocator(), device);
+            m_vrs.eyeSubmit[eye].Destroy(m_renderer.GetAllocator(), device);
         }
-        m_vrEyeExtent = {};
+        m_vrs.eyeExtent = {};
     }
     m_vr.Shutdown();
 }
@@ -177,7 +177,7 @@ void Application::ShutdownVR()
 void Application::RefreshVRRenderers()
 {
     for (int eye = 0; eye < 2; ++eye)
-        m_vrSparse[eye].Resize(MakeVREyeInfo(eye));
+        m_vrs.sparse[eye].Resize(MakeVREyeInfo(eye));
 }
 
 // Zero the rig on the current head pose: where the head is now becomes the
@@ -200,48 +200,48 @@ void Application::UpdateVRControls()
     ImGuiIO& io = ImGui::GetIO();
 
     const bool menuBtn = R.connected && (R.menu || R.a);
-    if (menuBtn && !m_vrPrevMenuBtn)
+    if (menuBtn && !m_vrs.prevMenuBtn)
         SetUiState(m_uiState == UiState::Menu ? UiState::Fly : UiState::Menu);
-    m_vrPrevMenuBtn = menuBtn;
+    m_vrs.prevMenuBtn = menuBtn;
 
     const bool recenterBtn = L.connected && (L.menu || L.a);
-    if (recenterBtn && !m_vrPrevRecenterBtn)
+    if (recenterBtn && !m_vrs.prevRecenterBtn)
         RecenterVR();
-    m_vrPrevRecenterBtn = recenterBtn;
+    m_vrs.prevRecenterBtn = recenterBtn;
 
     // ---- Menu: the right controller is the mouse ---------------------------------
-    m_vrLaserOnPanel = false;
-    if (m_uiState == UiState::Menu && m_vrPanelEnabled && R.poseValid && m_vrPanelExtent.width != 0)
+    m_vrs.laserOnPanel = false;
+    if (m_uiState == UiState::Menu && m_vrs.panelEnabled && R.poseValid && m_vrs.panelExtent.width != 0)
     {
         // Ray in the panel's own space: the panel is the z = 0 plane, x right, y up.
-        const DMat4 panelFromTracking = glm::inverse(m_vrMenuPose);
+        const DMat4 panelFromTracking = glm::inverse(m_vrs.menuPose);
         const DVec3 o = DVec3(panelFromTracking * R.pose * DVec4(0.0, 0.0, 0.0, 1.0));
         const DVec3 d = DVec3(panelFromTracking * R.pose * DVec4(0.0, 0.0, -1.0, 0.0));
         if (d.z < -1e-6 && o.z > 0.0)
         {
             const double t = -o.z / d.z;
-            const double w = static_cast<double>(m_vrPanelWidthM);
-            const double h = w * static_cast<double>(m_vrPanelExtent.height) / static_cast<double>(m_vrPanelExtent.width);
+            const double w = static_cast<double>(m_vrs.panelWidthM);
+            const double h = w * static_cast<double>(m_vrs.panelExtent.height) / static_cast<double>(m_vrs.panelExtent.width);
             const double u = (o.x + d.x * t) / w + 0.5;
             const double v = 0.5 - (o.y + d.y * t) / h;
             if (u >= 0.0 && u <= 1.0 && v >= 0.0 && v <= 1.0)
             {
-                m_vrLaserOnPanel = true;
+                m_vrs.laserOnPanel = true;
                 io.AddMousePosEvent(static_cast<float>(u) * io.DisplaySize.x, static_cast<float>(v) * io.DisplaySize.y);
             }
         }
-        if (m_vrLaserOnPanel && R.triggerClick != m_vrPrevTrigger)
+        if (m_vrs.laserOnPanel && R.triggerClick != m_vrs.prevTrigger)
             io.AddMouseButtonEvent(0, R.triggerClick);
-        else if (!m_vrLaserOnPanel && m_vrPrevTrigger)
+        else if (!m_vrs.laserOnPanel && m_vrs.prevTrigger)
             io.AddMouseButtonEvent(0, false);            // never leave the button held
-        m_vrPrevTrigger = m_vrLaserOnPanel && R.triggerClick;
+        m_vrs.prevTrigger = m_vrs.laserOnPanel && R.triggerClick;
     }
-    else if (m_vrPrevTrigger)
+    else if (m_vrs.prevTrigger)
     {
         io.AddMouseButtonEvent(0, false);
-        m_vrPrevTrigger = false;
+        m_vrs.prevTrigger = false;
     }
-    io.MouseDrawCursor = m_vrLaserOnPanel;               // the pointer has to be visible in the headset
+    io.MouseDrawCursor = m_vrs.laserOnPanel;               // the pointer has to be visible in the headset
 
     // ---- Flying -----------------------------------------------------------------------
     // The sticks are thrusters, like the keys and mouse on the desktop (the flight model): the
@@ -260,7 +260,7 @@ void Application::UpdateVRControls()
     const double dt = std::min(static_cast<double>(m_timer.DeltaTime()), 0.1);
     // Directions come from where the head looks, levelled to the rig's up axis.
     const DMat4 worldFromRig  = glm::inverse(m_camera.GetViewMatrix());
-    const DMat4 worldFromHead = worldFromRig * (m_vrRecenterInv * m_vr.GetHeadPose());
+    const DMat4 worldFromHead = worldFromRig * (m_vrs.recenterInv * m_vr.GetHeadPose());
     const DVec3 up    = glm::normalize(DVec3(worldFromRig[1]));
     DVec3 fwd   = -DVec3(worldFromHead[2]);
     DVec3 right = DVec3(worldFromHead[0]);
@@ -277,7 +277,7 @@ void Application::UpdateVRControls()
     // Yaw: the stick adds turn rate (the flight model's spin; positive turns right). The turn
     // setting is the rate a held stick builds up to, reached in about a quarter of a second.
     const double sens = std::max(m_camera.GetLookSensitivity(), 1e-9) * std::max(static_cast<double>(m_flight.mouse), 1e-9);
-    const double yawAccel = glm::radians(static_cast<double>(m_vrTurnRate)) * 4.0;
+    const double yawAccel = glm::radians(static_cast<double>(m_vrs.turnRate)) * 4.0;
     const double yawInput = tx * yawAccel * dt / sens;
     UpdateFlight(dt, keys, yawInput, 0.0, 0.0, L.trigger > 0.5f, &thrustDir);
 }
@@ -287,38 +287,38 @@ void Application::UpdateVRControls()
 // --------------------------------------------------------------------------
 void Application::RenderVRPanel(VkCommandBuffer cmd, VkExtent2D window)
 {
-    m_vrPanelDrawn = false;
+    m_vrs.panelDrawn = false;
     // BHR_VR_PANEL_TEST=1 draws the panel image on the simulated headset too (it is
     // never shown there): exercises this path under the validation layers.
     static const bool testOnSim = EnvFlag("BHR_VR_PANEL_TEST");
-    const bool wanted = m_vrPanelEnabled && (m_uiState == UiState::Menu || m_vrHudInHeadset);
+    const bool wanted = m_vrs.panelEnabled && (m_uiState == UiState::Menu || m_vrs.hudInHeadset);
     const bool usable = m_vr.EnsureOverlay() || testOnSim;
     if (!wanted || !usable || window.width == 0 || window.height == 0)
         return;
 
     VkDevice device = m_renderer.GetDevice();
-    if (m_vrPanelExtent.width != window.width || m_vrPanelExtent.height != window.height)
+    if (m_vrs.panelExtent.width != window.width || m_vrs.panelExtent.height != window.height)
     {
         // One frame in flight in VR (see RenderVRFrame), and this runs before the
         // frame is submitted: nothing on the GPU still uses the old image.
-        m_vrPanelImage.Destroy(m_renderer.GetAllocator(), device);
-        m_vrPanelImage.Create(m_renderer.GetAllocator(), device, window.width, window.height, m_renderer.GetSwapchainFormat(),
+        m_vrs.panelImage.Destroy(m_renderer.GetAllocator(), device);
+        m_vrs.panelImage.Create(m_renderer.GetAllocator(), device, window.width, window.height, m_renderer.GetSwapchainFormat(),
                               VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
-        m_vrPanelExtent = window;
+        m_vrs.panelExtent = window;
     }
 
     auto barrier = [&](VkImageLayout from, VkImageLayout to, VkAccessFlags srcAccess, VkAccessFlags dstAccess,
                        VkPipelineStageFlags srcStage, VkPipelineStageFlags dstStage) {
-        CmdImageBarrier(cmd, m_vrPanelImage.GetImage(), from, to, srcStage, srcAccess, dstStage, dstAccess);
+        CmdImageBarrier(cmd, m_vrs.panelImage.GetImage(), from, to, srcStage, srcAccess, dstStage, dstAccess);
     };
     // The whole image is cleared each frame, so its old contents (and layout) do not matter.
     barrier(VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
             VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
-    ImGuiBackend::RenderAgain(cmd, m_vrPanelImage.GetView(), window, /*clear=*/true);
+    ImGuiBackend::RenderAgain(cmd, m_vrs.panelImage.GetView(), window, /*clear=*/true);
     barrier(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-    m_vrPanelDrawn = true;
+    m_vrs.panelDrawn = true;
 }
 
 bool Application::VrHeadBasis(DVec3& fwd, DVec3& right, DVec3& up) const
@@ -326,7 +326,7 @@ bool Application::VrHeadBasis(DVec3& fwd, DVec3& right, DVec3& up) const
     if (!m_vr.IsActive() || !m_vr.HasHeadPose())
         return false;
     const DMat4 worldFromRig  = glm::inverse(m_camera.GetViewMatrix());
-    const DMat4 worldFromHead = worldFromRig * (m_vrRecenterInv * m_vr.GetHeadPose());
+    const DMat4 worldFromHead = worldFromRig * (m_vrs.recenterInv * m_vr.GetHeadPose());
     fwd   = glm::normalize(-DVec3(worldFromHead[2]));
     right = glm::normalize(DVec3(worldFromHead[0]));
     up    = glm::normalize(DVec3(worldFromHead[1]));
@@ -337,10 +337,10 @@ void Application::SubmitVRPanel()
 {
     if (!m_vr.HasOverlay())
         return;
-    if (!m_vrPanelDrawn)
+    if (!m_vrs.panelDrawn)
     {
         m_vr.SetOverlayVisible(false);
-        m_vrPanelWasMenu = false;
+        m_vrs.panelWasMenu = false;
         return;
     }
     const bool menu = m_uiState == UiState::Menu;
@@ -348,34 +348,34 @@ void Application::SubmitVRPanel()
     {
         // Opened: put the panel in front of where the head faces now, upright, and
         // leave it there (a panel that follows the head cannot be pointed at).
-        if (!m_vrPanelWasMenu && m_vr.HasHeadPose())
+        if (!m_vrs.panelWasMenu && m_vr.HasHeadPose())
         {
             const DMat4& head = m_vr.GetHeadPose();
             DVec3 fwd = -DVec3(head[2]);
             fwd.y = 0.0;
             fwd = glm::length(fwd) > 1e-6 ? glm::normalize(fwd) : DVec3(0.0, 0.0, -1.0);
-            const DVec3 pos = DVec3(head[3]) + fwd * static_cast<double>(m_vrPanelDistM);
+            const DVec3 pos = DVec3(head[3]) + fwd * static_cast<double>(m_vrs.panelDistM);
             const double yaw = std::atan2(-fwd.x, -fwd.z);
             DMat4 pose = glm::rotate(DMat4(1.0), yaw, DVec3(0.0, 1.0, 0.0));
             pose[3] = DVec4(pos, 1.0);
-            m_vrMenuPose = pose;
+            m_vrs.menuPose = pose;
         }
         m_vr.SetOverlayCurvature(1e-4f);            // the menu stays flat: it is pointed at
-        m_vr.SetOverlayInTracking(m_vrMenuPose, m_vrPanelWidthM);
+        m_vr.SetOverlayInTracking(m_vrs.menuPose, m_vrs.panelWidthM);
     }
     else
     {
         // Flying: the HUD rides with the head and wraps around the field of view: a cylinder of
         // radius r = the panel distance with the head on its axis, theta wide (arc = r theta),
         // centred on the line of sight. curvature = width / (2 pi r) = theta / (2 pi).
-        const double r     = static_cast<double>(m_vrPanelDistM);
-        const double theta = glm::radians(static_cast<double>(std::clamp(m_vrHudFovDeg, 40.0f, 160.0f)));
+        const double r     = static_cast<double>(m_vrs.panelDistM);
+        const double theta = glm::radians(static_cast<double>(std::clamp(m_vrs.hudFovDeg, 40.0f, 160.0f)));
         DMat4 pose(1.0);
         pose[3] = DVec4(0.0, 0.0, -r, 1.0);
         m_vr.SetOverlayCurvature(static_cast<float>(theta / (2.0 * glm::pi<double>())));
         m_vr.SetOverlayHeadLocked(pose, static_cast<float>(r * theta));
     }
-    m_vrPanelWasMenu = menu;
+    m_vrs.panelWasMenu = menu;
 
     VRSystem::VulkanHandles vk{};
     vk.instance       = m_renderer.GetInstance();
@@ -383,7 +383,7 @@ void Application::SubmitVRPanel()
     vk.device         = m_renderer.GetDevice();
     vk.queue          = m_renderer.GetGraphicsQueue();
     vk.queueFamily    = m_renderer.GetQueueFamily();
-    m_vr.SubmitOverlay(vk, m_vrPanelImage.GetImage(), m_vrPanelExtent.width, m_vrPanelExtent.height,
+    m_vr.SubmitOverlay(vk, m_vrs.panelImage.GetImage(), m_vrs.panelExtent.width, m_vrs.panelExtent.height,
                        m_renderer.GetSwapchainFormat());
     m_vr.SetOverlayVisible(true);
 }
@@ -398,20 +398,20 @@ void Application::RecenterVR()
 
     DMat4 zero = glm::rotate(DMat4(1.0), yaw, DVec3(0.0, 1.0, 0.0));
     zero[3] = head[3];
-    m_vrRecenterInv = glm::inverse(zero);
-    m_vrRecentered  = true;
+    m_vrs.recenterInv = glm::inverse(zero);
+    m_vrs.recentered  = true;
 }
 
 // The desktop camera (orbit / free-fly) is the RIG: its view space is the
 // headset's tracking space after recentering, so the mouse and keyboard still
 // fly the viewer around while the head looks about within it. Tracking-space
-// distances are metres; m_vrWorldScale converts them to scene units (M), which
+// distances are metres; m_vrs.worldScale converts them to scene units (M), which
 // scales head motion and the eye separation together.
 CameraData Application::BuildVREyeCamera(int eye, VkExtent2D activeExtent) const
 {
-    const double scale = static_cast<double>(m_vrWorldScale);
+    const double scale = static_cast<double>(m_vrs.worldScale);
 
-    DMat4 rigFromHead = m_vrRecenterInv * m_vr.GetHeadPose();
+    DMat4 rigFromHead = m_vrs.recenterInv * m_vr.GetHeadPose();
     rigFromHead[3] = DVec4(DVec3(rigFromHead[3]) * scale, 1.0);
 
     DMat4 headFromEye = m_vr.GetEyeToHead(eye);
@@ -472,7 +472,7 @@ void Application::UpdateVRQuality()
     const float wallMs = m_timer.DeltaTime() * 1000.0f;
     if (wallMs <= 0.0f)
         return;
-    m_vrWallMs = (m_vrWallMs <= 0.0f) ? wallMs : glm::mix(m_vrWallMs, wallMs, 0.15f);
+    m_vrGov.wallMs = (m_vrGov.wallMs <= 0.0f) ? wallMs : glm::mix(m_vrGov.wallMs, wallMs, 0.15f);
 
     // What the frame cost, rather than how far apart the compositor let the frames be: the
     // wall time is quantised to display refreshes (a frame that fits reads exactly one
@@ -482,76 +482,76 @@ void Application::UpdateVRQuality()
     // timestamps are complete here. Without timestamps (none recorded, not available) the
     // wall time is used as before.
     float gpuMs = 0.0f;
-    m_vrCostTimed = m_vrLastSubmitted && m_renderer.GetTimestamps().SlotSpanMs(m_renderer.GetDevice(), m_vrLastSlot, gpuMs);
-    m_vrGpuMs = m_vrCostTimed ? gpuMs : 0.0f;
-    const float dtMs = m_vrCostTimed ? gpuMs + m_vrCpuMs : wallMs;
+    m_vrGov.costTimed = m_vrGov.lastSubmitted && m_renderer.GetTimestamps().SlotSpanMs(m_renderer.GetDevice(), m_vrGov.lastSlot, gpuMs);
+    m_vrGov.gpuMs = m_vrGov.costTimed ? gpuMs : 0.0f;
+    const float dtMs = m_vrGov.costTimed ? gpuMs + m_vrGov.cpuMs : wallMs;
     // The measured cost leaves out the compositor's own GPU work (distortion, reprojection)
     // and the CPU outside the measured span; it aims a tenth below the frame interval.
     // Wall time already contains both.
     constexpr float kCostAim = 0.9f;
-    const float aim = m_vrCostTimed ? kCostAim : 1.0f;
+    const float aim = m_vrGov.costTimed ? kCostAim : 1.0f;
 
     // A lone stall (file dialog, window drag, shader compile) says nothing about
     // render cost; only react if it persists.
-    if (dtMs > 250.0f && ++m_vrHitchFrames < 3)
+    if (dtMs > 250.0f && ++m_vrGov.hitchFrames < 3)
         return;
     if (dtMs <= 250.0f)
-        m_vrHitchFrames = 0;
+        m_vrGov.hitchFrames = 0;
 
-    m_vrFrameMs = (m_vrFrameMs <= 0.0f) ? dtMs : glm::mix(m_vrFrameMs, dtMs, 0.15f);
-    m_vrWorstMs = std::max(m_vrWorstMs, dtMs);
+    m_vrGov.frameMs = (m_vrGov.frameMs <= 0.0f) ? dtMs : glm::mix(m_vrGov.frameMs, dtMs, 0.15f);
+    m_vrGov.worstMs = std::max(m_vrGov.worstMs, dtMs);
 
-    const float targetFps = std::max(m_vrTargetFps, kVRMinFps);
+    const float targetFps = std::max(m_vrGov.targetFps, kVRMinFps);
     const float targetMs  = aim * 1000.0f / targetFps;
     const float floorMs   = aim * 1000.0f / kVRMinFps;
 
     if (dtMs > targetMs * 1.08f)
     {
-        ++m_vrOverruns;
+        ++m_vrGov.overruns;
         float cut = 1.0f;
         if (dtMs > floorMs)
         {
-            cut = (m_vrOverruns >= 2) ? 0.5f : 0.7f;    // the floor is defended immediately
-            ++m_vrFramesBelowFloor;
+            cut = (m_vrGov.overruns >= 2) ? 0.5f : 0.7f;    // the floor is defended immediately
+            ++m_vrGov.framesBelowFloor;
         }
-        else if (m_vrOverruns >= 2)                     // one late frame is noise; two is load
+        else if (m_vrGov.overruns >= 2)                     // one late frame is noise; two is load
             cut = std::clamp(std::pow(targetMs / dtMs, 0.75f), 0.6f, 1.0f);
         if (cut < 1.0f)
         {
-            m_vrBudget *= cut;
-            m_vrCeiling = m_vrBudget;
+            m_vrGov.budget *= cut;
+            m_vrGov.ceiling = m_vrGov.budget;
         }
     }
     else
     {
-        m_vrOverruns = 0;
-        m_vrCeiling  = std::min(m_vrCeiling * 1.0015f, 1.0f);
-        if (dtMs < targetMs * 0.88f && m_vrFrameMs < targetMs * 0.88f)
+        m_vrGov.overruns = 0;
+        m_vrGov.ceiling  = std::min(m_vrGov.ceiling * 1.0015f, 1.0f);
+        if (dtMs < targetMs * 0.88f && m_vrGov.frameMs < targetMs * 0.88f)
         {
-            m_vrBudget *= 1.03f;                        // clear headroom
-            m_vrCeiling = std::max(m_vrCeiling, m_vrBudget);
+            m_vrGov.budget *= 1.03f;                        // clear headroom
+            m_vrGov.ceiling = std::max(m_vrGov.ceiling, m_vrGov.budget);
         }
-        else if (m_vrBudget < m_vrCeiling)
-            m_vrBudget = std::min(m_vrBudget * 1.01f, m_vrCeiling);   // on target: probe
+        else if (m_vrGov.budget < m_vrGov.ceiling)
+            m_vrGov.budget = std::min(m_vrGov.budget * 1.01f, m_vrGov.ceiling);   // on target: probe
     }
 
-    const float kMinResScale = std::clamp(m_vrMinScale, kFloorResScale, 1.0f);
-    const float kMinDensity  = std::clamp(m_vrMinDensity, kFloorDensity, 1.0f);
+    const float kMinResScale = std::clamp(m_vrGov.minScale, kFloorResScale, 1.0f);
+    const float kMinDensity  = std::clamp(m_vrGov.minDensity, kFloorDensity, 1.0f);
     const float kMinBudget   = kMinResScale * kMinResScale * kMinDensity;
-    m_vrBudget = std::clamp(m_vrBudget, kMinBudget, 1.0f);
+    m_vrGov.budget = std::clamp(m_vrGov.budget, kMinBudget, 1.0f);
     // BHR_VR_BUDGET=<0..1> pins the budget (governor off): for measuring cost.
-    EnvNumber("BHR_VR_BUDGET", m_vrBudget, kMinBudget, 1.0);
+    EnvNumber("BHR_VR_BUDGET", m_vrGov.budget, kMinBudget, 1.0);
 
     // Spend the budget on resolution and density together (scale^2 * density).
-    m_vrResScale = std::clamp(std::pow(m_vrBudget, 0.25f), kMinResScale, 1.0f);
-    m_vrDensity  = std::clamp(m_vrBudget / (m_vrResScale * m_vrResScale), kMinDensity, 1.0f);
+    m_vrGov.resScale = std::clamp(std::pow(m_vrGov.budget, 0.25f), kMinResScale, 1.0f);
+    m_vrGov.density  = std::clamp(m_vrGov.budget / (m_vrGov.resScale * m_vrGov.resScale), kMinDensity, 1.0f);
 
     // Even dimensions, never below a usable minimum.
     auto scaled = [&](uint32_t full) {
-        const auto v = static_cast<uint32_t>(static_cast<float>(full) * m_vrResScale + 0.5f) & ~1u;
+        const auto v = static_cast<uint32_t>(static_cast<float>(full) * m_vrGov.resScale + 0.5f) & ~1u;
         return std::clamp(v, 64u, full);
     };
-    m_vrActiveExtent = {scaled(m_vrEyeExtent.width), scaled(m_vrEyeExtent.height)};
+    m_vrs.activeExtent = {scaled(m_vrs.eyeExtent.width), scaled(m_vrs.eyeExtent.height)};
 }
 
 bool Application::RenderVRFrame(long frameNo)
@@ -576,7 +576,7 @@ bool Application::RenderVRFrame(long frameNo)
     const double recordStart = NowSeconds();     // the CPU part of this frame's cost starts here
     UpdateVRQuality();
 
-    if (!m_vrRecentered)
+    if (!m_vrs.recentered)
         RecenterVR();
     if (!m_flight.on)                    // saved settings may have switched it off: the headset flies on thrusters
         m_flight.SetEnabled(true);
@@ -586,18 +586,18 @@ bool Application::RenderVRFrame(long frameNo)
 
     if (!m_renderer.BeginFrame())
     {
-        m_vrLastSubmitted = false;
+        m_vrGov.lastSubmitted = false;
         if (m_renderer.WasResized())
             HandleResize();
         return true;
     }
-    m_vrLastSlot = m_renderer.FrameIndex();
+    m_vrGov.lastSlot = m_renderer.FrameIndex();
 
     VkCommandBuffer  cmd    = m_renderer.GetCurrentCmd();
     // Recorded into the frame (like the desktop path), not a host write: correct even
     // without the queue-idle wait above.
     m_blackHole.Record(cmd);
-    const VkExtent2D active = m_vrActiveExtent;
+    const VkExtent2D active = m_vrs.activeExtent;
     auto&            stamps = m_renderer.GetTimestampsMut();
 
     stamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, "VRBegin");
@@ -605,31 +605,31 @@ bool Application::RenderVRFrame(long frameNo)
     // so the GPU overlaps them: see SparseRenderer::RenderBegin.
     for (int eye = 0; eye < 2; ++eye)
     {
-        m_vrSparse[eye].SetActiveExtent(active.width, active.height);
+        m_vrs.sparse[eye].SetActiveExtent(active.width, active.height);
         // With the weak-field split on, far rays are always drawn and the near
         // density thins the integrated ones; with it off, every ray is integrated
         // and the plain sample density has to do the thinning.
-        m_vrSparse[eye].SetFixedDensity(m_vrDensity);
-        m_vrSparse[eye].SetNearDensity(m_vrDensity);
-        m_vrSparse[eye].SetWeakFieldImpact(m_vrWeakFieldM);
-        m_vrSparse[eye].SetPreviewSteps(static_cast<uint32_t>(std::max(m_vrMaxSteps, 8)));
-        m_vrSparse[eye].RenderBegin(cmd, BuildVREyeCamera(eye, active), /*cameraMoved=*/true);
+        m_vrs.sparse[eye].SetFixedDensity(m_vrGov.density);
+        m_vrs.sparse[eye].SetNearDensity(m_vrGov.density);
+        m_vrs.sparse[eye].SetWeakFieldImpact(m_vrs.weakFieldM);
+        m_vrs.sparse[eye].SetPreviewSteps(static_cast<uint32_t>(std::max(m_vrs.maxSteps, 8)));
+        m_vrs.sparse[eye].RenderBegin(cmd, BuildVREyeCamera(eye, active), /*cameraMoved=*/true);
     }
     for (int eye = 0; eye < 2; ++eye)
-        m_vrSparse[eye].RenderTrace(cmd);
+        m_vrs.sparse[eye].RenderTrace(cmd);
     stamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, "VR trace");
     for (int eye = 0; eye < 2; ++eye)
-        m_vrSparse[eye].RenderEnd(cmd);
+        m_vrs.sparse[eye].RenderEnd(cmd);
     stamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, "VR resolve");
 
     // Optional post-FX: grade each eye's HDR into its post image, which then
     // takes the HDR image's place as the source of everything below.
     const bool postOn = m_vrPostEnabled;
-    ++m_vrFrameCounter;
+    ++m_vrs.frameCounter;
     if (postOn)
     {
         for (int eye = 0; eye < 2; ++eye)
-            m_vrPost[eye].Record(cmd, active, m_postResolved, m_vrFrameCounter);
+            m_vrs.post[eye].Record(cmd, active, m_postResolved, m_vrs.frameCounter);
         stamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, "VR post FX");
     }
 
@@ -637,7 +637,7 @@ bool Application::RenderVRFrame(long frameNo)
     // place, into each eye's display image (left in TRANSFER_SRC_OPTIMAL).
     if (!postOn)
         for (int eye = 0; eye < 2; ++eye)
-            m_vrDisplay[eye].Record(cmd, active, m_tile.GetExposureEV());
+            m_vrs.display[eye].Record(cmd, active, m_tile.GetExposureEV());
 
     // Traced sub-rectangle -> the top-left of the submit image, 1:1 (sRGB encode only). The
     // compositor is told which rectangle that is (texture bounds, Submit below) and resamples
@@ -645,13 +645,13 @@ bool Application::RenderVRFrame(long frameNo)
     // there. One more column and row repeat the edge, so the compositor's bilinear taps at the
     // bounds' edge read the picture, not an old frame.
     const auto aw = static_cast<int32_t>(active.width), ah = static_cast<int32_t>(active.height);
-    const auto ew = static_cast<int32_t>(m_vrEyeExtent.width), eh = static_cast<int32_t>(m_vrEyeExtent.height);
+    const auto ew = static_cast<int32_t>(m_vrs.eyeExtent.width), eh = static_cast<int32_t>(m_vrs.eyeExtent.height);
     for (int eye = 0; eye < 2; ++eye)
     {
         // "hdr" is whichever image holds this eye's final display-referred linear picture:
         // the post chain's output (GENERAL, returned to GENERAL below) or the display pass's.
-        const VkImage hdr    = postOn ? m_vrPost[eye].GetOutputImage() : m_vrDisplay[eye].GetImage();
-        const VkImage submit = m_vrEyeSubmit[eye].GetImage();
+        const VkImage hdr    = postOn ? m_vrs.post[eye].GetOutputImage() : m_vrs.display[eye].GetImage();
+        const VkImage submit = m_vrs.eyeSubmit[eye].GetImage();
 
         if (postOn)
             Barrier(cmd, hdr, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -708,7 +708,7 @@ bool Application::RenderVRFrame(long frameNo)
     // stretched) to the slice's aspect ratio.
     const VkExtent2D window = m_renderer.GetSwapchainExtent();
     {
-        const int   eyes        = m_vrMirrorBoth ? 2 : 1;
+        const int   eyes        = m_vrs.mirrorBoth ? 2 : 1;
         const float sliceAspect = (static_cast<float>(window.width) / static_cast<float>(eyes))
                                 / static_cast<float>(std::max(window.height, 1u));
         const int32_t W = aw, H = ah;   // the eye's picture: the active rectangle at the top-left
@@ -722,7 +722,7 @@ bool Application::RenderVRFrame(long frameNo)
 
         std::vector<Renderer::SwapchainBlit> blits;
         for (int eye = 0; eye < eyes; ++eye)
-            blits.push_back({m_vrEyeSubmit[eye].GetImage(), srcMin, srcMax,
+            blits.push_back({m_vrs.eyeSubmit[eye].GetImage(), srcMin, srcMax,
                              static_cast<float>(eye) / static_cast<float>(eyes),
                              static_cast<float>(eye + 1) / static_cast<float>(eyes)});
         m_renderer.BlitImagesToSwapchain(blits);
@@ -734,8 +734,8 @@ bool Application::RenderVRFrame(long frameNo)
     RenderVRPanel(cmd, window);
 
     m_renderer.EndFrame();
-    m_vrCpuMs         = static_cast<float>((NowSeconds() - recordStart) * 1000.0);
-    m_vrLastSubmitted = true;
+    m_vrGov.cpuMs         = static_cast<float>((NowSeconds() - recordStart) * 1000.0);
+    m_vrGov.lastSubmitted = true;
 
     // The frame's commands are on the queue: hand both eyes to the compositor.
     VRSystem::VulkanHandles vk{};
@@ -748,24 +748,24 @@ bool Application::RenderVRFrame(long frameNo)
                                          static_cast<float>(aw) / static_cast<float>(ew),
                                          static_cast<float>(ah) / static_cast<float>(eh)};
     for (int eye = 0; eye < 2; ++eye)
-        m_vr.Submit(eye, vk, m_vrEyeSubmit[eye].GetImage(),
-                    m_vrEyeExtent.width, m_vrEyeExtent.height, kEyeSubmitFormat, bounds);
+        m_vr.Submit(eye, vk, m_vrs.eyeSubmit[eye].GetImage(),
+                    m_vrs.eyeExtent.width, m_vrs.eyeExtent.height, kEyeSubmitFormat, bounds);
     SubmitVRPanel();
 
     // BHR_VR_LOG=1: a line of governor stats every two seconds (headless checks).
     static const bool logStats = EnvFlag("BHR_VR_LOG");
-    if (logStats && NowSeconds() - m_vrStatsClock > 2.0)
+    if (logStats && NowSeconds() - m_vrGov.statsClock > 2.0)
     {
         LOG_INFO("VR: {:.1f} fps ({:.1f} ms apart); cost {} avg {:.1f} ms (GPU {:.1f} + CPU {:.1f}), worst {:.1f} ms; "
                  "scale {:.0f}% ({}x{}), density {:.0f}%, frames below {:.0f} fps: {}",
-                 m_vrWallMs > 0.0f ? 1000.0f / m_vrWallMs : 0.0f, m_vrWallMs,
-                 m_vrCostTimed ? "(timed)" : "(wall)", m_vrFrameMs, m_vrGpuMs, m_vrCpuMs, m_vrWorstMs,
-                 m_vrResScale * 100.0f, active.width, active.height, m_vrDensity * 100.0f,
-                 kVRMinFps, m_vrFramesBelowFloor);
+                 m_vrGov.wallMs > 0.0f ? 1000.0f / m_vrGov.wallMs : 0.0f, m_vrGov.wallMs,
+                 m_vrGov.costTimed ? "(timed)" : "(wall)", m_vrGov.frameMs, m_vrGov.gpuMs, m_vrGov.cpuMs, m_vrGov.worstMs,
+                 m_vrGov.resScale * 100.0f, active.width, active.height, m_vrGov.density * 100.0f,
+                 kVRMinFps, m_vrGov.framesBelowFloor);
         for (const auto& [name, ms] : m_renderer.GetTimestamps().GetAllTimesMs())
             LOG_INFO("VR:   GPU {:<14} {:.2f} ms", name, ms);
-        m_vrStatsClock = NowSeconds();
-        m_vrWorstMs    = 0.0f;
+        m_vrGov.statsClock = NowSeconds();
+        m_vrGov.worstMs    = 0.0f;
     }
 
     // BHR_VR_SHOT=<frame>: write both eyes' traced HDR (linear EXR) and exit.
@@ -776,7 +776,7 @@ bool Application::RenderVRFrame(long frameNo)
         for (int eye = 0; eye < 2; ++eye)
         {
             const std::vector<uint16_t> px =
-                m_renderer.ReadbackImageRGBA16F(postOn ? m_vrPost[eye].GetOutputImage() : m_vrEyeHdr[eye].GetImage(),
+                m_renderer.ReadbackImageRGBA16F(postOn ? m_vrs.post[eye].GetOutputImage() : m_vrs.eyeHdr[eye].GetImage(),
                                                 active.width, active.height);
             const std::vector<ExrLayer> layers = {{"", ExrLayer::Format::RGBA16F, px.data()}};
             const bool ok = !px.empty() && WriteMultiLayerExr(names[eye], active.width, active.height, layers, "");
@@ -793,62 +793,62 @@ void Application::DrawVRPanel()
     const bool sim = m_vr.GetBackend() == VRSystem::Backend::Simulated;
     ui::Readout("Headset : %s", m_vr.GetHmdName().c_str());
     ui::Readout("Runtime : %s, %.0f Hz", sim ? "simulated" : "SteamVR", m_vr.GetDisplayHz());
-    ui::Readout("Eye     : %u x %u", m_vrEyeExtent.width, m_vrEyeExtent.height);
-    ui::Readout("Tracer  : %s", m_vrSinglePrecision ? "float32 (fast)" : "float64 (BHR_VR_FP64)");
+    ui::Readout("Eye     : %u x %u", m_vrs.eyeExtent.width, m_vrs.eyeExtent.height);
+    ui::Readout("Tracer  : %s", m_vrs.singlePrecision ? "float32 (fast)" : "float64 (BHR_VR_FP64)");
 
     ImGui::SeparatorText("Frame rate");
-    const float fps = m_vrWallMs > 0.0f ? 1000.0f / m_vrWallMs : 0.0f;
-    ui::Readout("Rendering : %.1f fps (%.1f ms apart)", fps, m_vrWallMs);
-    ui::Readout("Cost      : %.1f ms %s", m_vrFrameMs,
-                m_vrCostTimed ? "(GPU + CPU, what the governor steers by)" : "(wall time: no GPU timestamps)");
-    ui::Readout("Traced    : %u x %u (%.0f%% scale)", m_vrActiveExtent.width, m_vrActiveExtent.height,
-                m_vrResScale * 100.0f);
-    ui::Readout("Density   : %.0f%% of near-hole rays per frame", m_vrDensity * 100.0f);
-    ImGui::SliderFloat("Target FPS", &m_vrTargetFps, kVRMinFps, std::max(m_vr.GetDisplayHz(), 60.0f), "%.0f");
+    const float fps = m_vrGov.wallMs > 0.0f ? 1000.0f / m_vrGov.wallMs : 0.0f;
+    ui::Readout("Rendering : %.1f fps (%.1f ms apart)", fps, m_vrGov.wallMs);
+    ui::Readout("Cost      : %.1f ms %s", m_vrGov.frameMs,
+                m_vrGov.costTimed ? "(GPU + CPU, what the governor steers by)" : "(wall time: no GPU timestamps)");
+    ui::Readout("Traced    : %u x %u (%.0f%% scale)", m_vrs.activeExtent.width, m_vrs.activeExtent.height,
+                m_vrGov.resScale * 100.0f);
+    ui::Readout("Density   : %.0f%% of near-hole rays per frame", m_vrGov.density * 100.0f);
+    ImGui::SliderFloat("Target FPS", &m_vrGov.targetFps, kVRMinFps, std::max(m_vr.GetDisplayHz(), 60.0f), "%.0f");
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("The governor trades resolution (then sample density) for speed to hold this rate.\n"
                           "It never lets the headset fall below %.0f fps: a slower frame halves the budget at once.\n"
                           "Lower target = sharper picture; the compositor reprojects between frames.", kVRMinFps);
 
-    ImGui::SliderFloat("Lowest resolution", &m_vrMinScale, kFloorResScale, 1.0f, "%.2f x");
+    ImGui::SliderFloat("Lowest resolution", &m_vrGov.minScale, kFloorResScale, 1.0f, "%.2f x");
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("The governor never renders the eyes below this fraction of their full size. Higher = the\n"
                           "picture stays sharp near the hole and the frame rate drops instead (the headset reprojects).");
-    ImGui::SliderFloat("Lowest ray density", &m_vrMinDensity, kFloorDensity, 1.0f, "%.2f");
+    ImGui::SliderFloat("Lowest ray density", &m_vrGov.minDensity, kFloorDensity, 1.0f, "%.2f");
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Smallest share of the near-hole rays traced each frame; the rest are filled in from\n"
                           "neighbours and earlier frames, which is what smears when it gets low.");
 
-    ImGui::SliderFloat("Analytic far field (M)", &m_vrWeakFieldM, 0.0f, 100.0f, "%.0f");
+    ImGui::SliderFloat("Analytic far field (M)", &m_vrs.weakFieldM, 0.0f, 100.0f, "%.0f");
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Rays passing farther than this from the hole (and clear of the disk and objects) use a\n"
                           "closed-form light-bending formula instead of the geodesic integrator: several times faster.\n"
                           "0 = integrate every ray (exact, much slower). Raise it if you see a faint ring in the stars.");
 
-    ImGui::SliderInt("Max geodesic steps", &m_vrMaxSteps, 16, 192);
+    ImGui::SliderInt("Max geodesic steps", &m_vrs.maxSteps, 16, 192);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("A frame takes at least as long as its slowest ray, and the slowest rays are the ones\n"
                           "circling the photon ring. Rays that run out of steps are drawn black: lower = faster,\n"
                           "but the shadow's edge and the thin rings around it lose detail.");
 
     ImGui::SeparatorText("View");
-    ImGui::SliderFloat("World scale (M per metre)", &m_vrWorldScale, 0.01f, 100.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+    ImGui::SliderFloat("World scale (M per metre)", &m_vrs.worldScale, 0.01f, 100.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("How far one real metre of head movement (and your eye separation) reaches in the scene.\n"
                           "Larger = you are a giant: stronger stereo depth and parallax, the hole looks like a model.");
 
     ImGui::SeparatorText("In the headset");
-    ImGui::Checkbox("Show the GUI in the headset", &m_vrPanelEnabled);
+    ImGui::Checkbox("Show the GUI in the headset", &m_vrs.panelEnabled);
     ImGui::SetItemTooltip("The menu opens as a panel fixed in front of you; point the right controller at it\n"
                           "and pull the trigger to click. Right menu / A button opens and closes it.");
-    ImGui::BeginDisabled(!m_vrPanelEnabled);
-    ImGui::Checkbox("HUD while flying", &m_vrHudInHeadset);
-    ImGui::SliderFloat("HUD field of view (deg)", &m_vrHudFovDeg, 40.0f, 160.0f, "%.0f");
+    ImGui::BeginDisabled(!m_vrs.panelEnabled);
+    ImGui::Checkbox("HUD while flying", &m_vrs.hudInHeadset);
+    ImGui::SliderFloat("HUD field of view (deg)", &m_vrs.hudFovDeg, 40.0f, 160.0f, "%.0f");
     ImGui::SetItemTooltip("How far around you the flying HUD wraps (a curved sheet, centred on where the head looks).");
-    ImGui::SliderFloat("Panel width (m)", &m_vrPanelWidthM, 0.6f, 3.0f, "%.2f");
-    ImGui::SliderFloat("Panel distance (m)", &m_vrPanelDistM, 0.8f, 4.0f, "%.2f");
+    ImGui::SliderFloat("Panel width (m)", &m_vrs.panelWidthM, 0.6f, 3.0f, "%.2f");
+    ImGui::SliderFloat("Panel distance (m)", &m_vrs.panelDistM, 0.8f, 4.0f, "%.2f");
     ImGui::EndDisabled();
-    ImGui::SliderFloat("Turn rate (deg/s)", &m_vrTurnRate, 20.0f, 180.0f, "%.0f");
+    ImGui::SliderFloat("Turn rate (deg/s)", &m_vrs.turnRate, 20.0f, 180.0f, "%.0f");
     {
         const VRSystem::Controller& cl = m_vr.GetController(0);
         const VRSystem::Controller& cr = m_vr.GetController(1);
@@ -862,7 +862,7 @@ void Application::DrawVRPanel()
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Make your current head position and facing the camera's. The mouse / keyboard camera\n"
                           "(orbit, free-fly) still moves the whole rig.");
-    ImGui::Checkbox("Mirror both eyes", &m_vrMirrorBoth);
+    ImGui::Checkbox("Mirror both eyes", &m_vrs.mirrorBoth);
     ImGui::Checkbox("Post FX (bloom, tone map, grain)", &m_vrPostEnabled);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Settings are on the Post FX tab.");
