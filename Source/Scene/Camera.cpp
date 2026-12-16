@@ -385,9 +385,12 @@ DMat4 Camera::ComputeFreeFlyViewMatrix() const
     if (m_roll != 0.0)
         up = std::cos(m_roll) * up + std::sin(m_roll) * right;
 
-    // lookAt from position along forward direction.
-    DVec3 target = m_position + forward;
-    return glm::lookAt(m_position, target, up);
+    // lookAt along forward, built at the origin and then translated: lookAt(position,
+    // position + forward) lost the direction far out (about a degree at 1e15, snapped to the
+    // axes from about 1e16).
+    DMat4 view = glm::lookAt(DVec3(0.0), forward, up);
+    view[3] = DVec4(glm::dmat3(view) * -m_position, 1.0);
+    return view;
 }
 
 DMat4 Camera::GetViewMatrix() const

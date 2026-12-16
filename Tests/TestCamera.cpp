@@ -97,3 +97,21 @@ TEST(Camera, LevelLookStaysLevel)
         cam.Update(0.016, keys, Vec2(7.0f, 3.0f));
     EXPECT_EQ(cam.GetRoll(), 0.0);
 }
+
+// Far out the free-fly view must still look along the camera's forward vector. Building it as
+// lookAt(position, position + forward) lost the direction there (about a degree at 1e15, snapped
+// to the axes from about 1e16).
+TEST(Camera, FreeFlyViewKeepsItsDirectionFarOut)
+{
+    for (const double d : {1e3, 1e15, 1e17})
+    {
+        Camera cam;
+        cam.SetLook(DVec3(0.6 * d, 0.8 * d, 0.0), 0.3, 0.1, 0.2);
+        DVec3 f, r, u;
+        cam.GetBasis(f, r, u);
+        const DMat4 v = cam.GetViewMatrix();
+        ExpectVec(DVec3(v[0][2], v[1][2], v[2][2]), -f, 1e-12);
+        ExpectVec(DVec3(v[0][0], v[1][0], v[2][0]), r, 1e-12);
+        ExpectVec(DVec3(v[0][1], v[1][1], v[2][1]), u, 1e-12);
+    }
+}
