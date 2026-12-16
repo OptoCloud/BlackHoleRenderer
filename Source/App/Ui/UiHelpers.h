@@ -12,6 +12,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <string>
 
 namespace bhr {
@@ -39,6 +40,26 @@ inline float SpacedText(ImDrawList* dl, ImFont* font, float size, ImVec2 pos, Im
         x += font->CalcTextSizeA(size, FLT_MAX, 0.0f, ch).x + tracking;
     }
     return x - pos.x - tracking;
+}
+
+// The same, ending at pos.x (right-aligned) or centred on it.
+inline float SpacedTextRight(ImDrawList* dl, ImFont* font, float size, ImVec2 pos, ImU32 col, const char* text, float tracking)
+{
+    const float w = SpacedText(nullptr, font, size, ImVec2(0, 0), 0, text, tracking);
+    return SpacedText(dl, font, size, ImVec2(pos.x - w, pos.y), col, text, tracking);
+}
+
+inline float SpacedTextCentered(ImDrawList* dl, ImFont* font, float size, ImVec2 pos, ImU32 col, const char* text, float tracking)
+{
+    const float w = SpacedText(nullptr, font, size, ImVec2(0, 0), 0, text, tracking);
+    return SpacedText(dl, font, size, ImVec2(pos.x - w * 0.5f, pos.y), col, text, tracking);
+}
+
+// "LOCKED: <reason>", shown while the render is locked.
+template <size_t N>
+void LockedText(char (&buf)[N], const char* reason)
+{
+    std::snprintf(buf, N, "LOCKED: %s", reason);
 }
 
 inline float StatusBarHeight() { return ui::StatusBarHeight(ui::Scale()); }
@@ -71,5 +92,23 @@ struct HudDraw
         return pos.y + 7.0f * sc;
     }
 };
+
+// What every HUD painter starts from: the main viewport's origin and size, the UI scale
+// and fonts, and the background draw list (wrapped in HudDraw). Unpack it with
+// `const auto [o, d, sc, fonts, h] = BeginHud();`.
+struct HudFrame
+{
+    ImVec2           o, d;
+    float            sc;
+    const ui::Fonts& fonts;
+    HudDraw          h;
+};
+
+inline HudFrame BeginHud()
+{
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float sc = ui::Scale();
+    return {vp->Pos, vp->Size, sc, ui::GetFonts(), HudDraw{ImGui::GetBackgroundDrawList(), sc}};
+}
 
 } // namespace bhr

@@ -23,11 +23,7 @@ namespace bhr {
 // plane, and a heading strip. Sized small on purpose.
 void Application::DrawCockpit()
 {
-    ImGuiViewport* vp = ImGui::GetMainViewport();
-    const ImVec2 o = vp->Pos, d = vp->Size;
-    const float sc = ui::Scale();
-    const ui::Fonts& fonts = ui::GetFonts();
-    const HudDraw h{ImGui::GetBackgroundDrawList(), sc};
+    const auto [o, d, sc, fonts, h] = BeginHud();
     ImDrawList* dl = h.dl;
     const ImU32 cLine = IM_COL32(255, 255, 255, 170), cFaint = IM_COL32(255, 255, 255, 70);
     const ImU32 cText = ui::DisplayU32(0.90f, 0.92f, 0.95f, 0.95f), cDim = ui::DisplayU32(0.66f, 0.70f, 0.76f, 0.9f);
@@ -185,8 +181,7 @@ void Application::DrawCockpit()
         if (nines) units::FormatFractionOfC(buf, sizeof(buf), 1.0 - eps, eps);
         else       units::Format(buf, sizeof(buf), value);
         h.Text(fonts.title, 13.0f * sc, ImVec2((x0 + x1) * 0.5f, c.y - 7.0f * sc), cText, buf, 2);
-        const float lw = SpacedText(nullptr, fonts.title, cap, ImVec2(0, 0), 0, label, cap * 0.2f);
-        SpacedText(dl, fonts.title, cap, ImVec2((x0 + x1) * 0.5f - lw * 0.5f, y0 - cap - 5.0f * sc), cDim, label, cap * 0.2f);
+        SpacedTextCentered(dl, fonts.title, cap, ImVec2((x0 + x1) * 0.5f, y0 - cap - 5.0f * sc), cDim, label, cap * 0.2f);
     };
     const float inset = std::max(70.0f * sc, d.x * 0.16f);
     {

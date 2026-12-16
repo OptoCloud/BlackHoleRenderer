@@ -17,11 +17,7 @@ namespace bhr {
 // ---- Corner HUD (layout B): everything in the four corners, the centre left free ---
 void Application::DrawCornerHud()
 {
-    ImGuiViewport* vp = ImGui::GetMainViewport();
-    const ImVec2 o = vp->Pos, d = vp->Size;
-    const float sc = ui::Scale();
-    const ui::Fonts& fonts = ui::GetFonts();
-    const HudDraw h{ImGui::GetBackgroundDrawList(), sc};
+    const auto [o, d, sc, fonts, h] = BeginHud();
 
     const float m = 16.0f * sc;                 // margin
     const float big = 17.0f * sc, val = 12.5f * sc, cap = 10.0f * sc, line = 16.0f * sc;
@@ -44,7 +40,7 @@ void Application::DrawCornerHud()
         h.Text(fonts.mono, cap + 1.0f * sc, ImVec2(o.x + m, y), cDim, buf);
         if (RenderLocked())
         {
-            std::snprintf(buf, sizeof(buf), "LOCKED: %s", LockReason());
+            LockedText(buf, LockReason());
             h.Text(fonts.mono, cap + 1.0f * sc, ImVec2(o.x + m, y + line), ImGui::GetColorU32(ui::Warn()), buf);
         }
     }
@@ -90,8 +86,7 @@ void Application::DrawCornerHud()
         const double deg = 180.0 / PI;
         const float xr = o.x + d.x - m;
         float y = o.y + d.y - m - 3.0f * line - cap - 4.0f * sc;
-        const float cw = SpacedText(nullptr, fonts.title, cap, ImVec2(0, 0), 0, "ATTITUDE", cap * 0.22f);
-        SpacedText(h.dl, fonts.title, cap, ImVec2(xr - cw, y), cDim, "ATTITUDE", cap * 0.22f);
+        SpacedTextRight(h.dl, fonts.title, cap, ImVec2(xr, y), cDim, "ATTITUDE", cap * 0.22f);
         y += cap + 5.0f * sc;
         std::snprintf(buf, sizeof(buf), "yaw %+7.1f  pitch %+6.1f", m_camera.GetYaw() * deg, m_camera.GetPitch() * deg);
         h.Text(fonts.mono, val, ImVec2(xr, y), cText, buf, 1); y += line;

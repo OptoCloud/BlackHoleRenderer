@@ -43,10 +43,7 @@ void Application::SeekTimeline(double t)
 // Geometry in App/PlaybackStrip (tested for size); this only paints it.
 void Application::DrawPlaybackOverlay()
 {
-    ImGuiViewport* vp = ImGui::GetMainViewport();
-    const float sc = ui::Scale();
-    const ui::Fonts& fonts = ui::GetFonts();
-    const HudDraw h{ImGui::GetBackgroundDrawList(), sc};
+    const auto [o, d, sc, fonts, h] = BeginHud();
     ImDrawList* dl = h.dl;
 
     // Telemetry at the playhead: speed and tidal g when the timeline carries them, the
@@ -79,10 +76,10 @@ void Application::DrawPlaybackOverlay()
     }
 
     playback::StripInput in;
-    in.viewX = vp->Pos.x;
-    in.viewY = vp->Pos.y;
-    in.viewW = vp->Size.x;
-    in.viewH = vp->Size.y;
+    in.viewX = o.x;
+    in.viewY = o.y;
+    in.viewW = d.x;
+    in.viewH = d.y;
     in.scale = sc;
     in.duration = m_timeline.Duration();
     in.playhead = m_playhead;
@@ -114,9 +111,8 @@ void Application::DrawPlaybackOverlay()
     for (size_t i = 0; i < cells.size() && i < L.cellX.size(); ++i)
     {
         h.Text(fonts.title, L.valueSize, ImVec2(L.cellX[i], L.valueY), cText, cells[i].value.c_str(), 2);
-        const float lw = SpacedText(nullptr, fonts.title, L.captionSize, ImVec2(0, 0), 0, cells[i].label.c_str(), L.captionSize * 0.18f);
-        SpacedText(dl, fonts.title, L.captionSize, ImVec2(L.cellX[i] - lw * 0.5f, L.captionY), cDim, cells[i].label.c_str(),
-                   L.captionSize * 0.18f);
+        SpacedTextCentered(dl, fonts.title, L.captionSize, ImVec2(L.cellX[i], L.captionY), cDim, cells[i].label.c_str(),
+                           L.captionSize * 0.18f);
     }
 }
 

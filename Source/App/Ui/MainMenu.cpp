@@ -39,11 +39,8 @@ const DisplayChoice kDisplays[] = {
 // ============================================================================
 void Application::DrawMainMenu()
 {
-    ImGuiViewport* vp = ImGui::GetMainViewport();
-    const ImVec2 o = vp->Pos, d = vp->Size;
-    const float sc = ui::Scale();
-    ImDrawList* bg = ImGui::GetBackgroundDrawList();
-    const ui::Fonts& fonts = ui::GetFonts();
+    const auto [o, d, sc, fonts, h] = BeginHud();
+    ImDrawList* bg = h.dl;
 
     // ---- Background: the still, scaled to cover the window --------------------
     bg->AddRectFilled(o, ImVec2(o.x + d.x, o.y + d.y), IM_COL32(0, 0, 0, 255));

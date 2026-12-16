@@ -135,11 +135,8 @@ bool Application::RenderStateText(char* buf, size_t n, bool job) const
 // ---- Status bar (menu open, or a job running) -----------------------------------
 void Application::DrawStatusBar()
 {
-    ImGuiViewport* vp = ImGui::GetMainViewport();
-    const ImVec2 o = vp->Pos, d = vp->Size;
-    const float sc = ui::Scale();
-    const ui::Fonts& fonts = ui::GetFonts();
-    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    const auto [o, d, sc, fonts, h] = BeginHud();
+    ImDrawList* dl = h.dl;
     const BlackHoleParams& bp = m_blackHole.Params();
     double r, alt, lat;
     HudValues(r, alt, lat);
@@ -161,7 +158,7 @@ void Application::DrawStatusBar()
     put(tracing || JobActive() ? ImGui::GetColorU32(ui::Accent()) : cText, buf);
     if (RenderLocked())
     {
-        std::snprintf(buf, sizeof(buf), "LOCKED: %s", LockReason());
+        LockedText(buf, LockReason());
         put(ImGui::GetColorU32(ui::Warn()), buf);
     }
     {
@@ -183,11 +180,7 @@ void Application::DrawStatusBar()
 // ---- Full render: progress only, then nothing -------------------------------------
 void Application::DrawRenderProgressHud()
 {
-    ImGuiViewport* vp = ImGui::GetMainViewport();
-    const ImVec2 o = vp->Pos, d = vp->Size;
-    const float sc = ui::Scale();
-    const ui::Fonts& fonts = ui::GetFonts();
-    const HudDraw h{ImGui::GetBackgroundDrawList(), sc};
+    const auto [o, d, sc, fonts, h] = BeginHud();
     const float m = 16.0f * sc, big = 17.0f * sc, small = 11.0f * sc;
     const double now = glfwGetTime();
     const bool tracing = !m_tile.IsComplete();
@@ -226,7 +219,7 @@ void Application::DrawRenderProgressHud()
     h.Text(fonts.mono, small, ImVec2(o.x + m, y), cDim, buf);
     if (RenderLocked())
     {
-        std::snprintf(buf, sizeof(buf), "LOCKED: %s", LockReason());
+        LockedText(buf, LockReason());
         h.Text(fonts.mono, small, ImVec2(o.x + m, y + 16.0f * sc), ImGui::GetColorU32(ui::Warn()), buf);
     }
     if (tracing)
