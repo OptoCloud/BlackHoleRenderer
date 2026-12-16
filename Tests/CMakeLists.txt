@@ -73,6 +73,9 @@ add_executable(BlackHoleTests
     TestVhs.cpp
     # VR hidden-area mask rasteriser (header-only, CPU).
     TestHiddenAreaMask.cpp
+    # VR panel ray math and the hand pointer state machine (CPU).
+    TestVrPanel.cpp
+    TestVrPointer.cpp
     # The command lines of the renderer and the PostProcessor (CLI11), parsed without running them.
     TestAppCommandLine.cpp
     TestPostCommandLine.cpp
@@ -83,7 +86,7 @@ add_executable(BlackHoleTests
 )
 # AppCore: Timeline and FlightModel (pure CPU). Vulkan for the GPU harness: the same
 # loader the renderer links (BHR_VULKAN_LIB, cmake/BhrTargets.cmake).
-target_link_libraries(BlackHoleTests PRIVATE GTest::gtest_main AppCore UI Utils Physics Universe View Sky PostProcessBackend PostProcessGpu PostProcessorCli Assets Platform
+target_link_libraries(BlackHoleTests PRIVATE GTest::gtest_main AppCore UI Utils Physics Universe View Sky PostProcessBackend PostProcessGpu PostProcessorCli Assets Platform VR
     nlohmann_json::nlohmann_json ${BHR_VULKAN_LIB} Vulkan::Headers unofficial::spirv-reflect)
 target_compile_definitions(BlackHoleTests PRIVATE
     BHR_SHADER_TEST_SPV="${CMAKE_BINARY_DIR}/Shaders/Tests/ShaderTests.spv"
