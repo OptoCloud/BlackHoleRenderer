@@ -137,8 +137,19 @@ inline void ShipThrust(DVec4& p, const DVec3& rel, const DVec3& dir, double dw, 
     ShipCommit(p, f, std::cosh(dw) * f.u + (std::sinh(dw) / std::sqrt(n2)) * e);
 }
 
+// The ship's motion relative to the observer z: u = gamma z + sinh(w) s with s unit, in z's rest
+// space. s is u - gamma z normalised; that subtraction loses only ~eps relative at any gamma.
+inline DVec4 ShipMotionDir(const ShipFrame& f, const DVec4& z, double gamma)
+{
+    const DVec4 s = f.u - gamma * z;
+    return s / std::sqrt(std::max(Dot<double>(f.g, s, s), 1e-300));
+}
+
 // Brake toward rest relative to the hovering observer, removing at most rapidity `dw`
-// and never overshooting.
+// and never overshooting. The boost toward z keeps the direction of motion s and lowers the
+// rapidity: u' = cosh(w - dw) z + sinh(w - dw) s. (The same boost written as
+// cosh(dw) u + sinh(dw) (z - gamma u)/|..| cancelled gamma^2-sized terms: from gamma ~ 1e3
+// it lost its digits, and at 1e12 the momentum overflowed.)
 inline void ShipBrake(DVec4& p, const DVec3& rel, double dw, double M, double a)
 {
     const ShipFrame f = ShipFrameAt(p, rel, M, a);
@@ -150,9 +161,22 @@ inline void ShipBrake(DVec4& p, const DVec3& rel, double dw, double M, double a)
         ShipCommit(p, f, z);
         return;
     }
-    DVec4 e = z - gamma * f.u;                                  // in u's rest space, toward z
-    e = e / std::sqrt(std::max(Dot<double>(f.g, e, e), 1e-300));
-    ShipCommit(p, f, std::cosh(dw) * f.u + std::sinh(dw) * e);
+    ShipCommit(p, f, std::cosh(w - dw) * z + std::sinh(w - dw) * ShipMotionDir(f, z, gamma));
+}
+
+// Hold the Lorentz factor relative to the hovering observer at `maxGamma`, keeping the
+// direction of motion. Returns true when it limited the speed.
+inline bool ShipLimitGamma(DVec4& p, const DVec3& rel, double maxGamma, double M, double a)
+{
+    DVec4 q = p;                                                // p is left alone when under the limit
+    const ShipFrame f = ShipFrameAt(q, rel, M, a);
+    const DVec4 z = ShipHoverObserver(rel, M, a);
+    const double gamma = -Dot<double>(f.g, f.u, z);
+    if (!(gamma > maxGamma))
+        return false;
+    ShipCommit(q, f, maxGamma * z + std::sqrt((maxGamma - 1.0) * (maxGamma + 1.0)) * ShipMotionDir(f, z, gamma));
+    p = q;
+    return true;
 }
 
 struct ShipAdvanceResult

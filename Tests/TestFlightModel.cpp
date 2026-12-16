@@ -229,3 +229,100 @@ TEST(FlightModel, AttitudeFromExplicitAxesMatchesTheCameraVersion)
         EXPECT_LT(std::min(dh, 360.0 - dh), 1e-6) << "frame " << frame;
     }
 }
+
+namespace {
+
+bool Finite(const DVec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+bool Finite(const DVec4& v) { return std::isfinite(v.x) && Finite(DVec3(v.y, v.z, v.w)); }
+
+// Every part of the ship's state and the camera are finite.
+::testing::AssertionResult ShipFinite(const Rig& r)
+{
+    if (r.ship.lastReset)
+        return ::testing::AssertionFailure() << "the ship was reset";
+    if (Finite(r.ship.mom) && Finite(r.ship.u) && Finite(r.ship.p) && Finite(r.ship.lastMove)
+        && Finite(r.cam.GetWorldPosition()))
+        return ::testing::AssertionSuccess();
+    return ::testing::AssertionFailure() << "non-finite ship state";
+}
+
+} // namespace
+
+// Full thrust, sprint and the top time rate with gravity on, then the brake: the state stays
+// finite every frame and the ship ends at rest. (The Lorentz factor used to run past 1e14 and
+// the brake then overflowed the momentum: the position went NaN and the view black.)
+TEST(FlightModel, GravityOnExtremeThrustThenBrakeStaysFinite)
+{
+    Rig r(DVec3(50.0, 0.0, 0.0));
+    r.ship.gravity = true; r.ship.thrust = 2.0f; r.ship.timeRate = 100.0f;
+    r.keys[CameraKey_Forward] = r.keys[CameraKey_Sprint] = true;
+    for (int i = 0; i < 20; ++i)
+    {
+        r.Step(0.1);
+        ASSERT_TRUE(ShipFinite(r)) << "thrust frame " << i;
+        EXPECT_LE(r.ship.Gamma(r.cam, r.bp), FlightModel::kMaxGammaGravity * (1.0 + 1e-9)) << "thrust frame " << i;
+    }
+    EXPECT_GT(r.ship.Gamma(r.cam, r.bp), 0.999 * FlightModel::kMaxGammaGravity);
+    r.keys[CameraKey_Forward] = r.keys[CameraKey_Sprint] = false;
+    for (int i = 0; i < 200; ++i)
+    {
+        r.Step(0.1, 0.0, 0.0, true);
+        ASSERT_TRUE(ShipFinite(r)) << "brake frame " << i;
+    }
+    EXPECT_TRUE(r.ship.gravity);
+    EXPECT_LT(r.ship.Speed(r.cam, r.bp), 1e-6);
+}
+
+// A ship handed a Lorentz factor of 3e14 with gravity on brakes to rest without a non-finite frame.
+TEST(FlightModel, GravityOnBrakeFromAnExtremeLorentzFactorStaysFinite)
+{
+    Rig r(DVec3(500.0, 0.0, 0.0));
+    r.ship.gravity = true;
+    r.ship.thrust = 2.0f;
+    r.ship.mom = DVec3(0.0, 3e14, 0.0);
+    for (int i = 0; i < 300; ++i)
+    {
+        r.Step(1.0 / 60.0, 0.0, 0.0, true);
+        ASSERT_TRUE(ShipFinite(r)) << "frame " << i;
+    }
+    EXPECT_LT(r.ship.Speed(r.cam, r.bp), 1e-6);
+}
+
+// At the gravity-off cap (gamma 1e12), switching gravity on and braking stays finite.
+TEST(FlightModel, GravityOffCapThenGravityOnAndBrakeStaysFinite)
+{
+    Rig r(DVec3(5000.0, 0.0, 0.0));
+    r.ship.thrust = 4.0f; r.ship.timeRate = 50.0f;
+    r.keys[CameraKey_Forward] = true;
+    for (int i = 0; i < 40; ++i) r.Step();
+    ASSERT_GT(r.ship.Gamma(r.cam, r.bp), 0.999 * FlightModel::kMaxGamma);
+    r.keys[CameraKey_Forward] = false;
+    r.ship.gravity = true;
+    for (int i = 0; i < 300; ++i)
+    {
+        r.Step(1.0 / 60.0, 0.0, 0.0, true);
+        ASSERT_TRUE(ShipFinite(r)) << "frame " << i;
+    }
+    EXPECT_LT(r.ship.Speed(r.cam, r.bp), 1e-6);
+}
+
+// A state that went non-finite anyway is not handed to the camera: the ship stops where it was,
+// Update says so, and the next frame flies normally.
+TEST(FlightModel, ANonFiniteStateStopsTheShipWhereItWas)
+{
+    Rig r(DVec3(50.0, 0.0, 0.0));
+    r.ship.gravity = true;
+    r.Step();
+    const DVec3 at = r.cam.GetWorldPosition();
+    r.ship.p = DVec4(std::nan(""));
+    EXPECT_FALSE(r.Step());
+    EXPECT_TRUE(r.ship.lastReset);
+    EXPECT_EQ(r.cam.GetWorldPosition(), at);
+    EXPECT_EQ(glm::length(r.ship.mom), 0.0);
+    EXPECT_EQ(r.ship.lastMove, DVec3(0.0));
+    EXPECT_TRUE(r.ship.gravity);
+    r.Step();
+    EXPECT_FALSE(r.ship.lastReset);
+    EXPECT_TRUE(ShipFinite(r));
+    EXPECT_NE(r.cam.GetWorldPosition(), at);        // falling again
+}

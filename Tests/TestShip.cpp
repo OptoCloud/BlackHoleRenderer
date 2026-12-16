@@ -129,3 +129,59 @@ TEST(Ship, BrakeEndsHovering)
     EXPECT_NEAR(u.y * rel.x + u.z * rel.y, 0.0, 1e-9);              // none toward or away from the axis
     EXPECT_GT(rel.x * u.z - rel.y * u.y, 0.0);                      // dragged the way the hole spins
 }
+
+// The brake removes exactly the rapidity it is given, at any Lorentz factor. Written as
+// u' = cosh(dw) u + sinh(dw) e with e = z - gamma u, it cancelled gamma^2-sized terms: from
+// gamma ~ 1e3 the result lost its digits, and at 1e12 it overflowed.
+TEST(Ship, BrakeIsExactAtAnyLorentzFactor)
+{
+    const double M = 1.0, a = 0.9;
+    for (const double r : {6.0, 50.0, 1e6, 1e12})
+        for (const double g0 : {10.0, 1e3, 1e6, 1e9, 1e12, 3e14})
+        {
+            const DVec3 rel = r * glm::normalize(DVec3(0.6, 0.8, 0.1));
+            const DVec4 p0 = ShipSeed(rel, glm::normalize(DVec3(0.3, -0.5, 0.8)) * g0, M, a);
+            const DVec4 z = ShipHoverObserver(rel, M, a);
+            const auto gammaOf = [&](const DVec4& p) {
+                return -Dot<double>(Metric<double>(rel, M, a), ShipFourVelocity(rel, p, M, a), z);
+            };
+            const double w = std::acosh(gammaOf(p0));
+            for (const double frac : {0.1, 0.5, 0.9, 0.999})
+            {
+                DVec4 p = p0;
+                ShipBrake(p, rel, frac * w, M, a);
+                const double g = gammaOf(p);
+                ASSERT_TRUE(std::isfinite(g)) << "r " << r << " gamma " << g0 << " frac " << frac;
+                EXPECT_NEAR(std::acosh(std::max(g, 1.0)), (1.0 - frac) * w, 1e-9 * w)
+                    << "r " << r << " gamma " << g0 << " frac " << frac;
+            }
+        }
+}
+
+// The gravity-on speed limit holds gamma (against the hovering observer) at the cap and keeps the
+// direction of motion; under the cap it leaves the momentum untouched.
+TEST(Ship, LimitGammaHoldsTheCapAndTheDirection)
+{
+    const double M = 1.0, a = 0.9, cap = 1e6;
+    const DVec3 rel(40.0, -30.0, 10.0);
+    const DVec4 z = ShipHoverObserver(rel, M, a);
+    const DMat4 g = Metric<double>(rel, M, a);
+    const auto gammaOf = [&](const DVec4& p) { return -Dot<double>(g, ShipFourVelocity(rel, p, M, a), z); };
+    const DVec3 dir = glm::normalize(DVec3(0.3, -0.5, 0.8));
+    for (const double g0 : {10.0, 1e9, 1e12, 3e14})
+    {
+        DVec4 p = ShipSeed(rel, dir * g0, M, a);
+        const DVec4 before = p;
+        const bool limited = ShipLimitGamma(p, rel, cap, M, a);
+        EXPECT_EQ(limited, g0 > cap) << g0;
+        if (!limited)
+        {
+            EXPECT_EQ(p, before);
+            continue;
+        }
+        EXPECT_NEAR(gammaOf(p) / cap, 1.0, 1e-9) << g0;
+        const DVec4 u = ShipFourVelocity(rel, p, M, a);
+        EXPECT_NEAR(glm::dot(glm::normalize(DVec3(u.y, u.z, u.w)), dir), 1.0, 1e-9) << g0;
+        EXPECT_LT(MassShellError(rel, p, M, a) / (cap * cap), 1e-9);
+    }
+}

@@ -75,7 +75,11 @@ time flown with gravity on. The settings, the HUD reference and the units are sa
 Thrust is a **proper acceleration in the ship's rest frame**: each frame adds rapidity
 equal to thrust times the ship time elapsed. Speed therefore approaches c and never
 reaches it. (Without gravity the Lorentz factor is capped at 1e12 so the numbers cannot
-overflow; the speed is then still below c.)
+overflow; the speed is then still below c. With gravity it is capped at 1e6 against the
+hovering observer, 1 - v = 5e-13: beyond that the thrust's projection into the ship's rest
+space and the mass shell lose their digits in double precision. Switching gravity on above
+the cap brings the ship down to it, keeping its direction. One frame adds at most 100 of
+rapidity.)
 
 - **Without gravity** (default): special relativity in the scene's coordinates. The
   state is the proper velocity (gamma v); the position advances by it times the ship
@@ -89,6 +93,9 @@ overflow; the speed is then still below c.)
   measures. The ship falls, orbits, and is dragged around a spinning hole.
 - If the ship reaches 1.02 times the horizon radius, gravity on the ship is switched off,
   the ship is stopped, and a message says so.
+- Should the ship's state ever become non-finite (a numerical failure), it is not handed to
+  the camera: the ship is stopped where it was, a message says "The ship's state became
+  non-finite and was reset", and the log has a warning.
 - Limits: the ship's attitude is not affected by gravity (no geodetic or frame-dragging
   precession of its axes).
 

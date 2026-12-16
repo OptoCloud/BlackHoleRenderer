@@ -1,11 +1,17 @@
 #include "FlightModel.h"
 
 #include "Physics/Ship.h"
+#include "Utils/Log.h"
 
 #include <algorithm>
 #include <cmath>
 
 namespace bhr {
+
+namespace {
+bool IsFinite(const DVec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+bool IsFinite(const DVec4& v) { return std::isfinite(v.x) && IsFinite(DVec3(v.y, v.z, v.w)); }
+} // namespace
 
 void FlightModel::SetEnabled(bool enable)
 {
@@ -20,6 +26,15 @@ void FlightModel::Stop()
     mom  = DVec3(0.0);
     spin = DVec3(0.0);
     seeded = false;
+}
+
+void FlightModel::ResetNonFinite(const char* mode)
+{
+    LOG_WARN("flight ({}): the ship's state became non-finite and was reset; stopped where it was", mode);
+    Stop();
+    u = DVec4(0.0);
+    lastMove  = DVec3(0.0);
+    lastReset = true;
 }
 
 double FlightModel::Speed(const Camera& camera, const BlackHoleParams& bp) const
@@ -139,7 +154,8 @@ bool FlightModel::Update(Camera& camera, const BlackHoleParams& bp, double dt, c
                          double mouseDx, double mouseDy, double rollDir, bool brake, const DVec3* analogDir)
 {
     const double M = bp.mass, a = bp.spin;
-    lastMove = DVec3(0.0);
+    lastMove  = DVec3(0.0);
+    lastReset = false;
 
     // ---- Attitude: the mouse and the roll keys add spin, which persists. Stabilised RCS
     //      damps it; with that off the ship turns until the pilot counters it. ----
@@ -172,7 +188,7 @@ bool FlightModel::Update(Camera& camera, const BlackHoleParams& bp, double dt, c
     if (thrusting) dir = glm::normalize(dir);
     const double acc = static_cast<double>(thrust) * fraction * (keys[CameraKey_Sprint] ? 4.0 : 1.0);
     const double dT  = dt * static_cast<double>(timeRate);
-    const double dw  = acc * dT;                                    // rapidity gained this frame
+    const double dw  = std::min(acc * dT, kMaxFrameRapidity);       // rapidity gained this frame
     DVec3 rel = camera.GetWorldPosition() - bp.center;
 
     if (!gravity)
@@ -184,6 +200,11 @@ bool FlightModel::Update(Camera& camera, const BlackHoleParams& bp, double dt, c
         // Thrust adds rapidity, so |mom| grows exponentially: hold gamma at kMaxGamma (1 - v ~
         // 5e-25) so it can never overflow. The ship still never reaches c.
         if (const double pm = glm::length(mom); pm > kMaxGamma) mom *= kMaxGamma / pm;
+        if (!IsFinite(mom))
+        {
+            ResetNonFinite("gravity off");
+            return false;
+        }
         rel += mom * dT;                                            // dx/dtau = proper velocity
         lastMove = mom * dT;
         camera.SetPosition(bp.center + rel);
@@ -205,10 +226,24 @@ bool FlightModel::Update(Camera& camera, const BlackHoleParams& bp, double dt, c
         p = physics::ShipSeed(rel, mom, M, a);
         seeded = true;
     }
-    if (thrusting) physics::ShipThrust(p, rel, dir, dw, M, a);
+    // Hold gamma at kMaxGammaGravity (also a ship that arrives faster, from gravity off).
+    physics::ShipLimitGamma(p, rel, kMaxGammaGravity, M, a);
+    if (thrusting)
+    {
+        physics::ShipThrust(p, rel, dir, dw, M, a);
+        physics::ShipLimitGamma(p, rel, kMaxGammaGravity, M, a);
+    }
     if (brake)     physics::ShipBrake(p, rel, dw, M, a);
     const DVec3 relBefore = rel;
     const physics::ShipAdvanceResult res = physics::ShipAdvance(rel, p, dT, M, a);
+    const DVec4 uNew = physics::ShipFourVelocity(rel, p, M, a);
+    if (!IsFinite(rel) || !IsFinite(p) || !IsFinite(uNew))
+    {
+        // A state that is not finite would put the camera at NaN (the view goes black and
+        // stays so). Stop the ship where it was instead; the caller tells the pilot.
+        ResetNonFinite("gravity on");
+        return false;
+    }
     lastMove = rel - relBefore;
     tau += res.tau;
     camera.SetPosition(bp.center + rel);

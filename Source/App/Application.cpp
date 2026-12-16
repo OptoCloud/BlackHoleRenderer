@@ -1762,6 +1762,8 @@ void Application::UpdateFlight(double dt, const bool* keys, double mouseDx, doub
     SyncNav();
     if (m_flight.Update(m_camera, m_blackHole.Params(), dt, keys, mouseDx, mouseDy, rollDir, brake, analogDir))
         ShowToast("The ship reached the horizon. Gravity on the ship is now off.", 6.0);
+    if (m_flight.lastReset)                     // FlightModel logs it
+        ShowToast("The ship's state became non-finite and was reset", 6.0);
     // Apply the displacement to the exact tiered position, and let the camera follow it.
     m_nav.Move(m_flight.lastMove);
     m_camera.SetPosition(m_blackHole.Params().center + m_nav.HoleRelative());
