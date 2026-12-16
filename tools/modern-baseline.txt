@@ -1,10 +1,10 @@
 # Counts of tools/check-modern.sh: category<TAB>count. Counts only ever go down:
 # modernise, then run tools/check-modern.sh --update. Do not raise them.
-c-cast	68
-new-delete	5
+c-cast	4
+new-delete	1
 printf-family	78
-c-array	205
+c-array	179
 define	34
-plain-enum	5
+plain-enum	3
 typedef	1
-create-destroy	42
+create-destroy	41
