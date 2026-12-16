@@ -944,7 +944,7 @@ nlohmann::json Application::MetadataJson() const
     {
         // The timeline file's own telemetry block, plus the sample time.
         nlohmann::json t = TelemetryToJson(*tm);
-        t["time"] = m_sampleTime;
+        t["time"] = m_player.sampleTime;
         j["telemetry"] = std::move(t);
     }
     if (m_timeline.subject.valid)
@@ -2252,7 +2252,7 @@ void Application::DrawUI()
                     return b;
                 };
                 ImGui::SeparatorText("Telemetry");
-                ui::Readout("Sample t = %.4f s", m_sampleTime);
+                ui::Readout("Sample t = %.4f s", m_player.sampleTime);
                 if (std::isfinite(tm->speedLocal) || std::isfinite(tm->gamma))
                 {
                     // 1 - v/c keeps its digits when v -> c.
@@ -2289,7 +2289,7 @@ void Application::DrawUI()
                     ui::Readout("u^mu (%+.6g, %+.6g, %+.6g, %+.6g)%s", tm->u.x, tm->u.y, tm->u.z, tm->u.w,
                                 bp.cameraVelocityBlend > 0.0f ? "  [rendering from it]" : "");
             }
-            else if (m_sampleHasTelemetry)
+            else if (m_player.sampleHasTelemetry)
             {
                 ImGui::SeparatorText("Telemetry");
                 ImGui::TextDisabled("(camera moved off the timeline pose)");
@@ -2565,8 +2565,8 @@ void Application::BeginJob(RenderJob::Kind kind, const std::string& path, bool e
     m_job.restoreMode  = m_mode.renderMode;
     m_job.start        = std::chrono::steady_clock::now();
     m_job.gpuMsBase    = m_tile.GetGpuMsTotal();
-    m_playing   = false;
-    m_recording = false;
+    m_player.playing   = false;
+    m_player.recording = false;
     m_mode.renderMode = RenderMode::Full;
     SeedCalibration();
 }
@@ -3039,7 +3039,7 @@ void Application::UpdatePostResolved(long frameNo)
     if (tm && !m_postManualOverride)
     {
         EnsurePostTrack();
-        const double f = std::max(0.0, std::round(m_sampleTime * m_postTrack.fps));
+        const double f = std::max(0.0, std::round(m_player.sampleTime * m_postTrack.fps));
         m_postFrameIn = post::PostFrameInSequence(m_postTrack, m_postSettings, static_cast<uint32_t>(f));
     }
     else
@@ -3062,20 +3062,20 @@ void Application::ApplyTimelineSample(double t)
     m_camera.SetFovY(s.fovY);
     if (m_timeline.animateParams)
         m_blackHole.Params() = s.params;
-    m_sampleHasTelemetry = s.hasTelemetry;
-    m_sampleTelemetry    = s.telemetry;
-    m_samplePos          = m_camera.GetWorldPosition();
-    m_sampleTime         = t;
+    m_player.sampleHasTelemetry = s.hasTelemetry;
+    m_player.sampleTelemetry    = s.telemetry;
+    m_player.samplePos          = m_camera.GetWorldPosition();
+    m_player.sampleTime         = t;
     SyncCameraVelocity();
 }
 
 const TimelineTelemetry* Application::CurrentTelemetry() const
 {
-    if (!m_sampleHasTelemetry || m_timeline.Empty())
+    if (!m_player.sampleHasTelemetry || m_timeline.Empty())
         return nullptr;
     const DVec3  pos = m_camera.GetWorldPosition();
-    const double tol = 1e-9 * std::max(1.0, glm::length(m_samplePos));
-    return glm::length(pos - m_samplePos) <= tol ? &m_sampleTelemetry : nullptr;
+    const double tol = 1e-9 * std::max(1.0, glm::length(m_player.samplePos));
+    return glm::length(pos - m_player.samplePos) <= tol ? &m_player.sampleTelemetry : nullptr;
 }
 
 void Application::SyncCameraVelocity()
@@ -3106,27 +3106,27 @@ void Application::UpdateTimelinePlayback()
 {
     if (JobActive())
         return;
-    if (m_recording)
+    if (m_player.recording)
     {
-        const double t = m_recordOffset + (static_cast<double>(m_timer.ElapsedTime()) - m_recordStart);
-        if (t - m_recordLastKey >= m_recordInterval)
+        const double t = m_player.recordOffset + (static_cast<double>(m_timer.ElapsedTime()) - m_player.recordStart);
+        if (t - m_player.recordLastKey >= m_player.recordInterval)
         {
             m_timeline.AddKey(CaptureKey(t));
-            m_recordLastKey = t;
+            m_player.recordLastKey = t;
         }
-        m_playhead = t;
+        m_player.playhead = t;
         return;
     }
-    if (!m_playing || m_timeline.Empty())
+    if (!m_player.playing || m_timeline.Empty())
         return;
-    m_playhead += static_cast<double>(m_timer.DeltaTime());
+    m_player.playhead += static_cast<double>(m_timer.DeltaTime());
     const double dur = m_timeline.Duration();
-    if (m_playhead > dur)
+    if (m_player.playhead > dur)
     {
-        if (m_loop && dur > 0.0) m_playhead = std::fmod(m_playhead, dur);
-        else { m_playhead = dur; m_playing = false; }
+        if (m_player.loop && dur > 0.0) m_player.playhead = std::fmod(m_player.playhead, dur);
+        else { m_player.playhead = dur; m_player.playing = false; }
     }
-    ApplyTimelineSample(m_playhead);
+    ApplyTimelineSample(m_player.playhead);
 }
 
 void Application::DrawTimelinePanel()
@@ -3139,34 +3139,34 @@ void Application::DrawTimelinePanel()
 
     // ---- Capture -----------------------------------------------------------
     ImGui::SeparatorText("Keys");
-    ImGui::BeginDisabled(m_recording);
+    ImGui::BeginDisabled(m_player.recording);
     if (ImGui::Button("Add key at playhead"))
-        m_timeline.AddKey(CaptureKey(m_playhead));
+        m_timeline.AddKey(CaptureKey(m_player.playhead));
     ImGui::SameLine();
     if (ImGui::Button("Append key"))
     {
-        const double t = m_timeline.Empty() ? 0.0 : m_timeline.Duration() + m_keySpacing;
+        const double t = m_timeline.Empty() ? 0.0 : m_timeline.Duration() + m_player.keySpacing;
         m_timeline.AddKey(CaptureKey(t));
-        m_playhead = t;
+        m_player.playhead = t;
     }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(80.0f);
-    float spacing = static_cast<float>(m_keySpacing);
+    float spacing = static_cast<float>(m_player.keySpacing);
     if (ImGui::DragFloat("spacing (s)", &spacing, 0.05f, 0.05f, 60.0f, "%.2f"))
-        m_keySpacing = std::max(0.05, static_cast<double>(spacing));
+        m_player.keySpacing = std::max(0.05, static_cast<double>(spacing));
     ImGui::EndDisabled();
 
     // Record: drop a key every interval while flying the camera.
-    if (!m_recording)
+    if (!m_player.recording)
     {
         ImGui::BeginDisabled(RenderLocked());
         if (ImGui::Button("Record"))
         {
-            m_recording     = true;
-            m_playing       = false;
-            m_recordStart   = static_cast<double>(m_timer.ElapsedTime());
-            m_recordOffset  = m_timeline.Empty() ? 0.0 : m_timeline.Duration() + m_recordInterval;
-            m_recordLastKey = -1e9;
+            m_player.recording     = true;
+            m_player.playing       = false;
+            m_player.recordStart   = static_cast<double>(m_timer.ElapsedTime());
+            m_player.recordOffset  = m_timeline.Empty() ? 0.0 : m_timeline.Duration() + m_player.recordInterval;
+            m_player.recordLastKey = -1e9;
         }
         ImGui::EndDisabled();
     }
@@ -3175,30 +3175,30 @@ void Application::DrawTimelinePanel()
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.15f, 0.15f, 1.0f));
         if (ImGui::Button("Stop recording"))
         {
-            m_timeline.AddKey(CaptureKey(m_playhead));   // end exactly where the camera stopped
-            m_recording = false;
+            m_timeline.AddKey(CaptureKey(m_player.playhead));   // end exactly where the camera stopped
+            m_player.recording = false;
         }
         ImGui::PopStyleColor();
     }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(80.0f);
-    float interval = static_cast<float>(m_recordInterval);
+    float interval = static_cast<float>(m_player.recordInterval);
     if (ImGui::DragFloat("key every (s)", &interval, 0.01f, 0.05f, 5.0f, "%.2f"))
-        m_recordInterval = std::max(0.05, static_cast<double>(interval));
+        m_player.recordInterval = std::max(0.05, static_cast<double>(interval));
 
     // ---- Playback ----------------------------------------------------------
     ImGui::SeparatorText("Playback");
-    ImGui::BeginDisabled(m_timeline.Empty() || m_recording || RenderLocked());
-    float ph = static_cast<float>(m_playhead);
+    ImGui::BeginDisabled(m_timeline.Empty() || m_player.recording || RenderLocked());
+    float ph = static_cast<float>(m_player.playhead);
     if (ImGui::SliderFloat("Playhead (s)", &ph, 0.0f, static_cast<float>(std::max(m_timeline.Duration(), 1e-3)), "%.2f"))
         SeekTimeline(ph);
-    if (ImGui::Button(m_playing ? "Pause" : "Play"))
+    if (ImGui::Button(m_player.playing ? "Pause" : "Play"))
         TogglePlayback();
     ImGui::SameLine();
     if (ImGui::Button("Stop"))
         StopPlayback();
     ImGui::SameLine();
-    ImGui::Checkbox("Loop", &m_loop);
+    ImGui::Checkbox("Loop", &m_player.loop);
     ImGui::EndDisabled();
 
     float fps = static_cast<float>(m_timeline.fps);
@@ -3279,8 +3279,8 @@ void Application::DrawTimelinePanel()
     if (!m_timeline.Empty() && ImGui::Button("Clear all keys"))
     {
         m_timeline.Clear();
-        m_playhead = 0.0;
-        m_playing  = false;
+        m_player.playhead = 0.0;
+        m_player.playing  = false;
     }
 
     // ---- File --------------------------------------------------------------
@@ -3306,8 +3306,8 @@ void Application::DrawTimelinePanel()
                 m_postDirty = true;
                 m_timelineStatus += " (with its post grade)";
             }
-            m_playhead = 0.0;
-            m_playing  = false;
+            m_player.playhead = 0.0;
+            m_player.playing  = false;
         }
         else
             m_timelineStatus = "Load failed: " + err;
@@ -3322,7 +3322,7 @@ void Application::DrawTimelinePanel()
     ImGui::Checkbox("Skip frames that already exist (resume)", &m_seqSkipExisting);
     ui::Readout("%d frames at %s quality -> %s/%s_00000.exr ...", m_timeline.FrameCount(),
                 m_mode.fullQuality == FullQuality::Draft ? "draft" : "final", m_seqDir, m_seqName);
-    ImGui::BeginDisabled(m_timeline.Empty() || m_recording || m_vr.IsActive());
+    ImGui::BeginDisabled(m_timeline.Empty() || m_player.recording || m_vr.IsActive());
     DrawJobSizeControl();
     if (ImGui::Button("Render sequence (background)"))
         StartSequenceJob(m_seqDir, m_seqName, false);

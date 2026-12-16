@@ -82,7 +82,7 @@ void Application::ApplyPreset(int i)
     m_camera.SetElevation(pr.elevation);
     m_camera.SetAzimuth(0.0);
     RestartShipAt(m_camera.GetWorldPosition() - p.center);
-    m_sampleHasTelemetry = false;
+    m_player.sampleHasTelemetry = false;
     m_sparse.Invalidate();
     m_tile.Restart();
 }
@@ -182,7 +182,7 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
         p.cameraVel = DVec4(0.0);
         Timeline::ApplyInvariants(p);
         m_blackHole.Params() = p;
-        m_sampleHasTelemetry = false;
+        m_player.sampleHasTelemetry = false;
 
         if (auto it = root.find("camera"); it != root.end() && it->is_object())
         {

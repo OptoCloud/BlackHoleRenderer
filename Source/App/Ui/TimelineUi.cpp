@@ -21,21 +21,21 @@ namespace bhr {
 // Timeline transport, shared by the Timeline group and the dock.
 void Application::TogglePlayback()
 {
-    if (!m_playing && m_playhead >= m_timeline.Duration()) m_playhead = 0.0;
-    m_playing = !m_playing;
+    if (!m_player.playing && m_player.playhead >= m_timeline.Duration()) m_player.playhead = 0.0;
+    m_player.playing = !m_player.playing;
 }
 
 void Application::StopPlayback()
 {
-    m_playing  = false;
-    m_playhead = 0.0;
+    m_player.playing  = false;
+    m_player.playhead = 0.0;
     ApplyTimelineSample(0.0);
 }
 
 void Application::SeekTimeline(double t)
 {
-    m_playhead = t;
-    m_playing  = false;
+    m_player.playhead = t;
+    m_player.playing  = false;
     ApplyTimelineSample(t);
 }
 
@@ -82,7 +82,7 @@ void Application::DrawPlaybackOverlay()
     in.viewH = d.y;
     in.scale = sc;
     in.duration = m_timeline.Duration();
-    in.playhead = m_playhead;
+    in.playhead = m_player.playhead;
     for (const TimelineKey& k : m_timeline.keys)
     {
         in.keyTimes.push_back(k.t);
@@ -106,7 +106,7 @@ void Application::DrawPlaybackOverlay()
         SpacedText(dl, fonts.title, L.labelSize, ImVec2(lab.x, lab.y), lab.passed ? cDim : cText,
                    in.keyNames[lab.key].c_str(), L.labelSize * 0.18f);
     dl->AddCircleFilled(ImVec2(L.headX, L.lineY), L.headRadius, cAccent, 12);
-    h.Text(fonts.title, L.tplusSize, ImVec2(L.headX, L.tplusY), cText, playback::FormatTPlus(m_playhead).c_str(), 2);
+    h.Text(fonts.title, L.tplusSize, ImVec2(L.headX, L.tplusY), cText, playback::FormatTPlus(m_player.playhead).c_str(), 2);
 
     for (size_t i = 0; i < cells.size() && i < L.cellX.size(); ++i)
     {
@@ -133,35 +133,35 @@ void Application::DrawTimelineDock()
     const bool locked = RenderLocked();
     const double dur = m_timeline.Duration();
 
-    ImGui::BeginDisabled(empty || m_recording || locked);
-    if (ImGui::Button(m_playing ? "Pause" : "Play", ImVec2(64.0f * sc, 0)))
+    ImGui::BeginDisabled(empty || m_player.recording || locked);
+    if (ImGui::Button(m_player.playing ? "Pause" : "Play", ImVec2(64.0f * sc, 0)))
         TogglePlayback();
     ImGui::SameLine();
     if (ImGui::Button("Stop"))
         StopPlayback();
     ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::BeginDisabled(m_recording || JobActive());
+    ImGui::BeginDisabled(m_player.recording || JobActive());
     if (ImGui::Button("Add key"))
-        m_timeline.AddKey(CaptureKey(m_playhead));
+        m_timeline.AddKey(CaptureKey(m_player.playhead));
     ImGui::SetItemTooltip("Stores the current view and settings as a key at the playhead.");
     ImGui::SameLine();
     if (ImGui::Button("Append key"))
     {
-        const double t = empty ? 0.0 : dur + m_keySpacing;
+        const double t = empty ? 0.0 : dur + m_player.keySpacing;
         m_timeline.AddKey(CaptureKey(t));
-        m_playhead = t;
+        m_player.playhead = t;
     }
     ImGui::SetItemTooltip("Adds a key after the last one (spacing is set in the Timeline group).");
     ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::Checkbox("Loop", &m_loop);
+    ImGui::Checkbox("Loop", &m_player.loop);
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
     {
-        const int pm = static_cast<int>(m_playhead) / 60, dm = static_cast<int>(dur) / 60;
-        ui::Readout("%02d:%05.2f / %02d:%05.2f   %zu keys   %.0f fps%s", pm, m_playhead - pm * 60.0, dm, dur - dm * 60.0,
-                    m_timeline.keys.size(), m_timeline.fps, m_recording ? "   RECORDING" : "");
+        const int pm = static_cast<int>(m_player.playhead) / 60, dm = static_cast<int>(dur) / 60;
+        ui::Readout("%02d:%05.2f / %02d:%05.2f   %zu keys   %.0f fps%s", pm, m_player.playhead - pm * 60.0, dm, dur - dm * 60.0,
+                    m_timeline.keys.size(), m_timeline.fps, m_player.recording ? "   RECORDING" : "");
     }
 
     // Scrubber: click or drag to move the playhead; the ticks are the keys.
@@ -176,7 +176,7 @@ void Application::DrawTimelineDock()
     else
     {
         const double span = std::max(dur, 1e-6);
-        if (ImGui::IsItemActive() && !locked && !m_recording)
+        if (ImGui::IsItemActive() && !locked && !m_player.recording)
         {
             SeekTimeline(std::clamp(static_cast<double>((ImGui::GetIO().MousePos.x - p0.x) / tw), 0.0, 1.0) * span);
         }
@@ -185,7 +185,7 @@ void Application::DrawTimelineDock()
             const float x = p0.x + tw * static_cast<float>(k.t / span);
             dl->AddRectFilled(ImVec2(x - sc, p0.y + 5.0f * sc), ImVec2(x + sc, p0.y + th - 5.0f * sc), IM_COL32(255, 255, 255, 150));
         }
-        const float px = p0.x + tw * static_cast<float>(std::clamp(m_playhead / span, 0.0, 1.0));
+        const float px = p0.x + tw * static_cast<float>(std::clamp(m_player.playhead / span, 0.0, 1.0));
         const ImU32 acc = ImGui::GetColorU32(ui::Accent());
         dl->AddLine(ImVec2(px, p0.y), ImVec2(px, p0.y + th), acc, std::max(1.5f, 1.5f * sc));
         dl->AddTriangleFilled(ImVec2(px - 5.0f * sc, p0.y - 1.0f), ImVec2(px + 5.0f * sc, p0.y - 1.0f), ImVec2(px, p0.y + 6.0f * sc), acc);

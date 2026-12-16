@@ -63,9 +63,9 @@ std::vector<settings::Row> Application::SettingsTable()
         {"gpu", "liveBudgetMs", &m_liveBudgetMs, kLiveBudgetMs.lo, kLiveBudgetMs.hi},
         {"input", "rollRate", &m_rollRate, 5.0, 360.0},
         {"input", "lookSensitivity", &m_set.lookSensitivity, 1e-5, 0.05},
-        {"timeline", "loop", &m_loop},
-        {"timeline", "keySpacing", &m_keySpacing, 0.05, 600.0},
-        {"timeline", "recordInterval", &m_recordInterval, 0.02, 10.0},
+        {"timeline", "loop", &m_player.loop},
+        {"timeline", "keySpacing", &m_player.keySpacing, 0.05, 600.0},
+        {"timeline", "recordInterval", &m_player.recordInterval, 0.02, 10.0},
         {"window", "display", &m_startup.display, 0, 64},
     };
 }

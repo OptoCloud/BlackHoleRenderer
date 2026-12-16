@@ -103,7 +103,7 @@ void Application::DrawHud()
     ov.s = ShellState();
     ov.jobActive = JobActive();
     ov.realtime = realtime;
-    ov.playing = m_playing;
+    ov.playing = m_player.playing;
     ov.timelineEmpty = m_timeline.Empty();
     ov.panelOpening = m_panel.anim > 0.0f;
     if (shell::PlaybackOverlayVisible(ov))

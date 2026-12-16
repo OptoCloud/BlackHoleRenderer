@@ -31,6 +31,7 @@
 #include "State/CameraMotion.h"
 #include "State/EditWatch.h"
 #include "State/ModeState.h"
+#include "State/TimelinePlayer.h"
 
 #include <array>
 #include <chrono>
@@ -407,20 +408,8 @@ private:
     const TimelineTelemetry* CurrentTelemetry() const;
     // Keeps params.cameraVel in step with CurrentTelemetry() (zero when it is gone).
     void        SyncCameraVelocity();
-    Timeline    m_timeline;
-    bool              m_sampleHasTelemetry = false;
-    TimelineTelemetry m_sampleTelemetry;
-    DVec3             m_samplePos{0.0};
-    double            m_sampleTime = 0.0;
-    double      m_playhead       = 0.0;
-    double      m_keySpacing     = 2.0;
-    bool        m_playing        = false;
-    bool        m_loop           = false;
-    bool        m_recording      = false;
-    double      m_recordInterval = 0.25;
-    double      m_recordStart    = 0.0;
-    double      m_recordOffset   = 0.0;
-    double      m_recordLastKey  = -1e9;
+    Timeline       m_timeline;
+    TimelinePlayer m_player;        // playhead, play / loop, recording (App/State/TimelinePlayer.h)
     char        m_timelinePath[512] = "timeline.json";
     char        m_seqDir[512]       = "frames";
     char        m_seqName[128]      = "shot";

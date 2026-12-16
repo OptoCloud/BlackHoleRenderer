@@ -26,8 +26,8 @@ void Application::EnterRenderStudio()
 {
     if (m_uiState == UiState::Render || JobActive() || m_vr.IsActive())
         return;
-    m_playing = false;
-    m_recording = false;
+    m_player.playing = false;
+    m_player.recording = false;
     m_studioStep = StudioStep::Setup;
     m_studioStatus.clear();
     SetUiState(UiState::Render);
