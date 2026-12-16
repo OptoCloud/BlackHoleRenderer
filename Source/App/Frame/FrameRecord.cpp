@@ -3,6 +3,7 @@
 #include "App/Frame/FrameRecord.h"
 #include "App/FrameView.h"
 #include "App/State/LiveView.h"
+#include "App/State/PreviewHold.h"
 #include "App/State/PostState.h"
 #include "Trace/TileRenderer.h"
 #include "Renderer/Renderer.h"
@@ -37,12 +38,22 @@ bool RecordPreview(const RecordCtx& c, const FrameView& view, uint64_t frameNo)
     // The preview refines to one ray per pixel and then repeats itself: nothing
     // accumulates over time. Once two full-density frames are on screen and
     // nothing has changed, stop tracing and keep showing the picture.
-    const bool changed = view.cameraMoved || view.paramsChanged || live.sparse.NeedsReset() || !(live.set.previewHold || view.paused);
-    const bool settled = !changed && live.previewFullFrames >= 2;
+    PreviewHoldIn hold{.cameraMoved = view.cameraMoved, .paramsChanged = view.paramsChanged,
+                       .needsReset = live.sparse.NeedsReset(), .hold = live.set.previewHold, .paused = view.paused,
+                       .steps = static_cast<uint32_t>(live.set.previewSteps),
+                       .farCamera = glm::length(view.relPos) > static_cast<double>(SparseRenderer::kFloat32MaxRadius)};
+    // The step budget and the tracer variant have no change flag of their own: a new value
+    // restarts the preview, or the held picture would keep the old one until the camera moved.
+    if (PreviewKeyChanged(live.hold, hold))
+    {
+        live.sparse.Invalidate();
+        hold.needsReset = true;
+    }
+    const bool settled = PreviewSettled(live.hold, hold);
     if (!settled)
     {
         live.sparse.Render(cmd, view.cam, view.cameraMoved);
-        live.previewFullFrames = (!view.cameraMoved && live.sparse.GetDensity() >= 1.0f) ? live.previewFullFrames + 1 : 0;
+        PreviewTraced(live.hold, view.cameraMoved, live.sparse.GetDensity());
     }
     live.previewSettled = settled;
     bool pictureChanged = !settled;

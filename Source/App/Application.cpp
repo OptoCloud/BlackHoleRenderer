@@ -762,7 +762,7 @@ void Application::InitLivePost()
     m_live->fullPostValid = false;
     m_live->livePostReady = true;
     m_live->livePostValid = false;
-    m_live->previewFullFrames = 0;
+    m_live->hold.fullFrames = 0;
 }
 
 // ==========================================================================

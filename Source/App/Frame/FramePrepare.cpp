@@ -60,7 +60,7 @@ void ApplyModeChange(const ModeChangeCtx& c, const FrameView& view)
     const RenderMode effective = view.effective;
     if (effective != c.mode.lastEffectiveMode)
     {
-        c.live.previewFullFrames = 0;
+        c.live.hold.fullFrames = 0;
         c.live.skyOnlyDrawn = false;
         c.live.sparse.Invalidate();
         if (effective == RenderMode::Full)

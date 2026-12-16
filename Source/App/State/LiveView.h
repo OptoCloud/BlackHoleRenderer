@@ -6,6 +6,7 @@
 // decisions about them are elsewhere.
 
 #include "App/State/DisplaySettings.h"
+#include "App/State/PreviewHold.h"
 #include "App/State/PreviewSettings.h"
 #include "FlatSpace/SkyTracePass.h"
 #include "PostProcessCore/PostSettings.h"
@@ -23,7 +24,7 @@ struct LiveView
     bool           previewSinglePrecision = true; // float32 preview tracer; the full render stays float64
     PreviewSettings set;                          // step budget, hold, output dither (the GUI's knobs)
     bool           previewSettled    = false;
-    uint32_t       previewFullFrames = 0;         // full-density preview frames since the last change
+    PreviewHoldState hold;                        // full-density frames since the last change (App/State/PreviewHold.h)
     // The sky-only image is on the shared HDR target and nothing since has changed what it shows:
     // the full-screen sky pass (about 15 ms at 1080p) is skipped until the camera, the parameters,
     // the mode or the target size change.
