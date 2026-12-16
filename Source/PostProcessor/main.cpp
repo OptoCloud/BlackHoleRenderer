@@ -697,7 +697,7 @@ void PrintApprox(uint32_t approx)
 }
 
 bool WriteOutputs(const std::string& exrPath, const std::string& pngPath, uint32_t w, uint32_t h,
-                  const std::vector<Half4>& raw, const std::vector<Half4>& graded)
+                  const std::vector<Half4>& raw, const std::vector<Half4>& graded, uint32_t frame)
 {
     // Multi-layer EXR: base (unnamed) channels = the untouched linear `raw` (the canonical
     // data); `post` = the graded result. Both are RGBA16F, and a Half4 buffer is exactly
@@ -714,8 +714,8 @@ bool WriteOutputs(const std::string& exrPath, const std::string& pngPath, uint32
             return false;
         }
     }
-    // Optional 8-bit PNG of the graded (display-referred) layer.
-    if (!pngPath.empty() && !WriteHalf4Png(pngPath, static_cast<int>(w), static_cast<int>(h), graded.data()))
+    // Optional 8-bit PNG of the graded (display-referred) layer, dithered (seed: the frame; BHR_DITHER).
+    if (!pngPath.empty() && !WriteHalf4Png(pngPath, static_cast<int>(w), static_cast<int>(h), graded.data(), PngDitherFromEnv(frame)))
     {
         std::fprintf(stderr, "Failed to write '%s'\n", pngPath.c_str());
         return false;
@@ -852,7 +852,7 @@ int RunSequence(const std::string& inDir, const std::string& outDir, const PostP
                 graded.assign(be.OutputBuffer(), be.OutputBuffer() + raw.size());
             }
             const std::string stem = (fs::path(outDir) / fs::path(files[i]).stem()).string();
-            if (!WriteOutputs(g_format != "png" ? stem + ".exr" : "", g_format != "exr" ? stem + ".png" : "", w, h, raw, graded))
+            if (!WriteOutputs(g_format != "png" ? stem + ".exr" : "", g_format != "exr" ? stem + ".png" : "", w, h, raw, graded, r.frameIndex))
             { ++failed; break; }
             const int n = ++done;
             std::lock_guard<std::mutex> lk(printMx);
@@ -980,7 +980,7 @@ int main(int argc, char** argv)
         graded.assign(be.OutputBuffer(), be.OutputBuffer() + raw.size());
     }
 
-    if (!WriteOutputs(outPath, g_pngPath, w, h, raw, graded))
+    if (!WriteOutputs(outPath, g_pngPath, w, h, raw, graded, r.frameIndex))
         return 1;
     std::printf("Wrote %s (%ux%u): base=raw(linear), layer 'post'=graded\n",
                 outPath.c_str(), w, h);

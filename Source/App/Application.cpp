@@ -14,6 +14,7 @@
 #include <glm/gtc/packing.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1157,6 +1158,7 @@ void Application::MainLoop()
             m_tile.GetDebugView() == TileRenderer::DebugView::Normal;
         m_tile.SetSkipNormalComposite(postOwnsNormal || fullLive);
         GpuPostChain* shownPost = nullptr;
+        bool pictureChanged = cameraMoved || bhChanged;   // advances the output dither's seed
 
         switch (effective)
         {
@@ -1178,7 +1180,7 @@ void Application::MainLoop()
                 if (cameraMoved || bhChanged || !m_live.skyOnlyDrawn)
                 {
                     m_renderer.DispatchSky(camData);
-                    m_live.skyOnlyDrawn = true;
+                    m_live.skyOnlyDrawn = pictureChanged = true;
                 }
                 break;
             }
@@ -1199,6 +1201,7 @@ void Application::MainLoop()
                     m_live.previewFullFrames = (!cameraMoved && m_live.sparse.GetDensity() >= 1.0f) ? m_live.previewFullFrames + 1 : 0;
                 }
                 m_live.previewSettled = settled;
+                pictureChanged |= !settled;
                 if (m_post.livePostEnabled && m_live.livePostReady)
                 {
                     shownPost = &m_live.livePost;
@@ -1211,7 +1214,7 @@ void Application::MainLoop()
                     {
                         m_live.livePost.Record(m_renderer.GetCurrentCmd(), extent, m_post.resolved, static_cast<uint32_t>(frameNo));
                         m_live.livePostLast = m_post.resolved;
-                        m_live.livePostValid = true;
+                        m_live.livePostValid = pictureChanged = true;
                     }
                 }
                 else
@@ -1223,6 +1226,7 @@ void Application::MainLoop()
                 // Esc pauses a quick render too (it carries on when the menu closes); a job
                 // runs on regardless.
                 const bool traceNow = !Paused() || JobActive();
+                pictureChanged |= traceNow && !m_tile.IsComplete();
                 if (traceNow)
                     m_tile.Render(m_renderer.GetCurrentCmd(), camData);
                 if (fullLive)
@@ -1236,7 +1240,7 @@ void Application::MainLoop()
                     {
                         m_live.fullPost.Record(m_renderer.GetCurrentCmd(), extent, m_post.resolved, static_cast<uint32_t>(frameNo));
                         m_live.fullPostLast  = m_post.resolved;
-                        m_live.fullPostValid = true;
+                        m_live.fullPostValid = pictureChanged = true;
                     }
                 }
                 else
@@ -1245,28 +1249,7 @@ void Application::MainLoop()
             }
         }
         m_live.shownPost = shownPost;
-
-        if (shownPost)
-        {
-            // The graded view lives in the post chain's own image.
-            VkCommandBuffer pc = m_renderer.GetCurrentCmd();
-            auto barrier = [&](VkImageLayout from, VkImageLayout to, VkAccessFlags src, VkAccessFlags dst,
-                               VkPipelineStageFlags srcStage, VkPipelineStageFlags dstStage) {
-                CmdImageBarrier(pc, shownPost->GetOutputImage(), from, to, srcStage, src, dstStage, dst);
-            };
-            barrier(VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
-                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-            m_renderer.BlitImagesToSwapchain({{shownPost->GetOutputImage(), {0, 0},
-                                               {static_cast<int32_t>(extent.width), static_cast<int32_t>(extent.height)}, 0.0f, 1.0f}});
-            barrier(VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_WRITE_BIT,
-                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-        }
-        else if (effective == RenderMode::Full)
-            m_renderer.BlitToSwapchain();   // the composite (or a CPU grade) is already tone mapped
-        else
-            // Preview and sky-only frames are linear HDR: the full render's exposure and
-            // Reinhard curve (no bloom), out of place, so the held image stays linear.
-            m_renderer.BlitPreviewToSwapchain(m_tile.GetExposureEV());
+        PresentView(effective, pictureChanged);   // App/Present.cpp
 
         m_imgui.NewFrame();
         if (headless)
@@ -1791,6 +1774,7 @@ void Application::DrawUI()
             ImGui::SetItemTooltip("The preview reaches one ray per pixel and would then trace the same picture again "
                                   "every frame. With this on the GPU rests until the camera or a setting changes.");
             if (m_live.previewSettled) { ImGui::SameLine(); ImGui::TextDisabled("idle"); }
+            DitherSlider();
 
             ImGui::SeparatorText("Distance");
             ImGui::Checkbox("Drop the hole when it no longer changes the picture", &m_mode.farCull);
@@ -2348,6 +2332,11 @@ void Application::InitLivePost()
     }
     m_live.livePost.Init(PostContext(), m_renderer.GetRenderExtent(), m_renderer.GetStorageImageView());
     m_live.fullPost.Init(PostContext(), m_tile.GetExtent(), m_tile.GetHdrColorView());
+    if (!m_live.postPresent.Ready())
+        m_live.postPresent.Create(device, &m_renderer.GetPipelineCache());
+    const std::array<VkImageView, 2> shown = {m_live.livePost.GetOutputView(), m_live.fullPost.GetOutputView()};
+    m_live.postPresent.Bind(device, m_renderer.GetAllocator(), m_renderer.GetDescriptorAllocator(), shown,
+                            m_renderer.GetRenderExtent());
     m_live.fullPostValid = false;
     m_live.livePostReady = true;
     m_live.livePostValid = false;
@@ -3194,6 +3183,7 @@ void Application::Shutdown()
         vkDeviceWaitIdle(m_renderer.GetDevice());
         m_live.livePost.Shutdown();
         m_live.fullPost.Shutdown();
+        m_live.postPresent.Destroy(m_renderer.GetDevice(), m_renderer.GetAllocator());
         m_live.shownPost = nullptr;
         m_live.livePostReady = false;
     }

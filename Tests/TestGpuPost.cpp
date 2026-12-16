@@ -26,11 +26,13 @@
 
 #include "PostProcessBackend/CpuPostProcessBackend.h"
 #include "PostProcessCore/LensCrack.h"
+#include "PostProcessCore/OutputDither.h"
 #include "PostProcessCore/PostEffects.h"
 #include "PostProcessGpu/GpuPostChain.h"
 #include "PostProcessGpu/HeadlessGpuPost.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -424,7 +426,7 @@ TEST(GpuPost, PreviewDisplayIsExposedReinhard)
     struct Case { float ev; int aw, ah; };
     for (const Case c : {Case{0.0f, 0, 0}, Case{-1.5f, 0, 0}, Case{2.5f, 0, 0}, Case{-4.0f, 203, 97}})
     {
-        const std::vector<Half4> gpu = GpuPostHarness::Get().RunPreviewDisplay(c.ev, w, h, in, c.aw, c.ah);
+        const std::vector<Half4> gpu = GpuPostHarness::Get().RunPreviewDisplay({.exposureEV = c.ev}, w, h, in, c.aw, c.ah);
         ASSERT_EQ(gpu.size(), in.size());
         const int aw = c.aw > 0 ? c.aw : w, ah = c.ah > 0 ? c.ah : h;
         const float e = std::exp2(c.ev);
@@ -445,6 +447,231 @@ TEST(GpuPost, PreviewDisplayIsExposedReinhard)
         std::printf("  [preview display EV %+.1f, %dx%d] max %.3g\n", c.ev, aw, ah, worst);
         EXPECT_LE(worst, kTol);
     }
+}
+
+// ---- Output dither (Composite/PreviewDisplay.hlsl, Post/PostDither.hlsli) ----
+// The pass writes the linear value of the 8-bit sRGB code it chose; the sRGB target (the
+// swapchain, a VR submit image) re-encodes it. Here the codes are recovered on the CPU in
+// double precision.
+
+namespace {
+
+double SrgbEncodeD(double l) { return l <= 0.0031308 ? 12.92 * l : 1.055 * std::pow(l, 1.0 / 2.4) - 0.055; }
+double SrgbDecodeD(double e) { return e <= 0.04045 ? e / 12.92 : std::pow((e + 0.055) / 1.055, 2.4); }
+
+// How far from an integer code a stored value may land: the pass stores the decoded code
+// as a half, and the hardware conversion may truncate (one half ulp, 2^-10 relative, below).
+// The worst case over the 256 codes of that relative error, plus 1e-3 for float pow.
+double OnCodeTolerance()
+{
+    double worst = 0.0;
+    for (int k = 1; k < 256; ++k)
+        worst = std::max(worst, std::fabs(255.0 * SrgbEncodeD(SrgbDecodeD(k / 255.0) * (1.0 - 1.0 / 1024.0)) - k));
+    return worst + 1e-3;
+}
+
+// The test picture, display-referred linear: rows 0-31 a dark gradient of sRGB codes 2 to
+// 12 over 1024 px (runs of ~100 px per code without dither), rows 32-63 four flat bands
+// between codes. target[] holds each sample's exact code position, 255 x sRGB(stored half).
+struct DitherScene
+{
+    static constexpr int kW = 1024, kH = 64;
+    static constexpr std::array<double, 4> kFlat = {6.25, 6.4, 6.75, 7.1};
+    std::vector<Half4>  img;
+    std::vector<double> target;   // per sample (pixel x 3 channels)
+};
+
+DitherScene MakeDitherScene()
+{
+    DitherScene d;
+    d.img.resize(static_cast<size_t>(DitherScene::kW) * DitherScene::kH);
+    d.target.resize(d.img.size() * 3);
+    for (int y = 0; y < DitherScene::kH; ++y)
+        for (int x = 0; x < DitherScene::kW; ++x)
+        {
+            const double code = y < 32 ? 2.0 + 10.0 * x / (DitherScene::kW - 1) : DitherScene::kFlat[(y - 32) / 8];
+            const float  lin  = static_cast<float>(SrgbDecodeD(code / 255.0));
+            const size_t i    = static_cast<size_t>(y) * DitherScene::kW + x;
+            d.img[i] = geo::ToHalf4(Vec3(lin, lin * 1.02f, lin * 0.97f), 1.0f);
+            for (int c = 0; c < 3; ++c)
+                d.target[i * 3 + c] = 255.0 * SrgbEncodeD(geo::HalfBitsToFloat((&d.img[i].x)[c]));
+        }
+    return d;
+}
+
+// The codes an 8-bit sRGB target stores for `out`; false (and a failure) if a value is off a code.
+std::vector<int> CodesOf(const std::vector<Half4>& out, double tol, bool requireOnCode)
+{
+    std::vector<int> codes(out.size() * 3);
+    double worst = 0.0;
+    for (size_t i = 0; i < out.size(); ++i)
+        for (int c = 0; c < 3; ++c)
+        {
+            const double e = 255.0 * SrgbEncodeD(std::clamp(static_cast<double>(geo::HalfBitsToFloat((&out[i].x)[c])), 0.0, 1.0));
+            codes[i * 3 + c] = static_cast<int>(std::lround(e));
+            worst = std::max(worst, std::fabs(e - std::round(e)));
+        }
+    if (requireOnCode)
+        EXPECT_LE(worst, tol) << "a dithered value is not the linear value of an 8-bit code";
+    return codes;
+}
+
+// Runs of one code along the gradient rows (channel 0): the longest and the mean length.
+// Banding is long runs. With TPDF dither of 1 LSB two neighbours (independent noise) get the
+// same code with probability at most 9/16 + 2/64 = 0.59375 (exactly on a code: P(k) = 3/4,
+// P(k +- 1) = 1/8), so the mean run is at most 1 / (1 - 0.59375) = 2.46 px; plain rounding
+// of this gradient gives ~100 px.
+constexpr double kDitherMaxMeanRun = 1.0 / (1.0 - 0.59375);
+
+struct Runs { int longest = 0; double mean = 0.0; };
+
+Runs RunsOf(const std::vector<int>& codes)
+{
+    Runs r;
+    int count = 0;
+    for (int y = 0; y < 32; ++y)
+    {
+        int run = 1;
+        for (int x = 1; x < DitherScene::kW; ++x)
+        {
+            const size_t i = static_cast<size_t>(y) * DitherScene::kW + x;
+            run = codes[i * 3] == codes[(i - 1) * 3] ? run + 1 : 1;
+            r.longest = std::max(r.longest, run);
+            count += run == 1;
+        }
+        ++count;
+    }
+    r.mean = 32.0 * DitherScene::kW / count;
+    return r;
+}
+
+DisplayParams Copy(float strength, uint32_t seed)
+{
+    return {.transform = DisplayTransform::Passthrough, .ditherStrength = strength, .ditherSeed = seed};
+}
+
+} // namespace
+
+// ditherStrength 0 is today's display path bit for bit: the copy transform returns its
+// input unchanged (HDR values above 1 and alpha included), which is what the blit took
+// before the pass existed; the Reinhard transform's strength-0 output is checked against its
+// closed form by PreviewDisplayIsExposedReinhard (default params: dither off).
+TEST(GpuPost, DitherOffIsBitIdentical)
+{
+    REQUIRE_GPU_POST();
+    const int w = 320, h = 180;
+    const std::vector<Half4> in = Scene(w, h);
+    const std::vector<Half4> out = GpuPostHarness::Get().RunPreviewDisplay(Copy(0.0f, 5u), w, h, in);
+    ASSERT_EQ(out.size(), in.size());
+    EXPECT_EQ(std::memcmp(out.data(), in.data(), in.size() * sizeof(Half4)), 0);
+    const std::vector<Half4> rh = GpuPostHarness::Get().RunPreviewDisplay({.exposureEV = 0.5f, .ditherSeed = 9u}, w, h, in);
+    const std::vector<Half4> rh2 = GpuPostHarness::Get().RunPreviewDisplay({.exposureEV = 0.5f, .ditherSeed = 1u}, w, h, in);
+    EXPECT_EQ(std::memcmp(rh.data(), rh2.data(), rh.size() * sizeof(Half4)), 0) << "the seed matters with the dither off";
+}
+
+// TPDF dither of 1 LSB: every sample lands on a code within 1.5 LSB of its exact position
+// (noise below 1 plus the half-LSB rounding); the error is unbiased with standard deviation
+// 0.5 LSB (1/6 from the noise plus 1/12 from the rounding, independent of the signal), so a
+// mean over N samples is within 4 x 0.5 / sqrt(N) of 0, on the gradient and on each flat
+// band (where plain rounding is off by the band's fraction, up to 0.4 LSB). The gradient's
+// steps break up (RunsOf).
+TEST(GpuPost, DitherIsUnbiasedAndBreaksBanding)
+{
+    REQUIRE_GPU_POST();
+    const DitherScene d = MakeDitherScene();
+    const int w = DitherScene::kW, h = DitherScene::kH;
+    const double tolOn = OnCodeTolerance();
+    const std::vector<Half4> out = GpuPostHarness::Get().RunPreviewDisplay(Copy(1.0f, 7u), w, h, d.img);
+    ASSERT_EQ(out.size(), d.img.size());
+    const std::vector<int> q = CodesOf(out, tolOn, true);
+    const std::vector<int> plain = CodesOf(d.img, tolOn, false);   // what the hardware blit rounds to
+
+    double worst = 0.0;
+    double sum[5] = {}, plainSum[5] = {};
+    size_t n[5] = {};
+    for (size_t s = 0; s < q.size(); ++s)
+    {
+        const int y = static_cast<int>(s / 3 / w);
+        const int g = y < 32 ? 0 : 1 + (y - 32) / 8;
+        const double err = q[s] - d.target[s];
+        worst = std::max(worst, std::fabs(err));
+        sum[g] += err;
+        plainSum[g] += plain[s] - d.target[s];
+        ++n[g];
+    }
+    EXPECT_LE(worst, 1.5 + 1e-3);
+    for (int g = 0; g < 5; ++g)
+    {
+        const double mean = sum[g] / n[g], tol = 4.0 * 0.5 / std::sqrt(static_cast<double>(n[g]));
+        std::printf("  [dither] %s mean error %+.4f LSB (bound %.4f), without dither %+.4f\n",
+                    g == 0 ? "gradient  " : "flat band ", mean, tol, plainSum[g] / n[g]);
+        EXPECT_LE(std::fabs(mean), tol);
+    }
+    const Runs rd = RunsOf(q), rp = RunsOf(plain);
+    std::printf("  [dither] runs of one code along the gradient: mean %.2f px, longest %d px dithered; mean %.1f px, "
+                "longest %d px plain; max error %.3f LSB\n", rd.mean, rd.longest, rp.mean, rp.longest, worst);
+    EXPECT_GE(rp.mean, 80.0);
+    EXPECT_LE(rd.mean, kDitherMaxMeanRun);
+}
+
+// The noise is a function of (pixel, channel, seed) only: the same seed gives the same bits
+// (a held picture does not crawl), another seed another pattern. Also through the Reinhard
+// transform, whose input is linear HDR.
+TEST(GpuPost, DitherIsDeterministicPerSeed)
+{
+    REQUIRE_GPU_POST();
+    const DitherScene d = MakeDitherScene();
+    const int w = DitherScene::kW, h = DitherScene::kH;
+    auto& gpu = GpuPostHarness::Get();
+    const std::vector<Half4> a = gpu.RunPreviewDisplay(Copy(1.0f, 11u), w, h, d.img);
+    const std::vector<Half4> b = gpu.RunPreviewDisplay(Copy(1.0f, 11u), w, h, d.img);
+    const std::vector<Half4> c = gpu.RunPreviewDisplay(Copy(1.0f, 12u), w, h, d.img);
+    ASSERT_EQ(a.size(), d.img.size());
+    EXPECT_EQ(std::memcmp(a.data(), b.data(), a.size() * sizeof(Half4)), 0);
+    size_t differ = 0;
+    for (size_t i = 0; i < a.size(); ++i)
+        differ += std::memcmp(&a[i], &c[i], sizeof(Half4)) != 0;
+    EXPECT_GT(differ, a.size() / 4) << "a new seed must give a new pattern";
+
+    const std::vector<Half4> scene = Scene(320, 180);
+    const DisplayParams rh{.exposureEV = -1.0f, .ditherStrength = 1.0f, .ditherSeed = 3u};
+    const std::vector<Half4> r1 = gpu.RunPreviewDisplay(rh, 320, 180, scene);
+    const std::vector<Half4> r2 = gpu.RunPreviewDisplay(rh, 320, 180, scene);
+    EXPECT_EQ(std::memcmp(r1.data(), r2.data(), r1.size() * sizeof(Half4)), 0);
+    CodesOf(r1, OnCodeTolerance(), true);
+}
+
+// The CPU twin (PostProcessCore/OutputDither.h, the same Post/PostDither.hlsli source; the
+// PNG writer) chooses the same codes. The noise is exact integer arithmetic on both sides;
+// only the sRGB encode (pow) differs in the last float bits, which can flip a rounding only
+// where the value before rounding lies within a hair of a half-code boundary. Every
+// mismatch must be such a case (1e-3 LSB from the boundary, far above float pow error).
+TEST(GpuPost, DitherMatchesTheCpuTwin)
+{
+    REQUIRE_GPU_POST();
+    const DitherScene d = MakeDitherScene();
+    const int w = DitherScene::kW, h = DitherScene::kH;
+    constexpr uint32_t kSeed = 21u;
+    const std::vector<Half4> out = GpuPostHarness::Get().RunPreviewDisplay(Copy(1.0f, kSeed), w, h, d.img);
+    ASSERT_EQ(out.size(), d.img.size());
+    const std::vector<int> gpu = CodesOf(out, OnCodeTolerance(), true);
+    size_t mismatches = 0;
+    for (size_t i = 0; i < d.img.size(); ++i)
+        for (uint32_t c = 0; c < 3; ++c)
+        {
+            const auto x = static_cast<uint32_t>(i % w), y = static_cast<uint32_t>(i / w);
+            const float v     = geo::HalfBitsToFloat((&d.img[i].x)[c]);
+            const float noise = post::DitherTpdf(x, y, c, kSeed);
+            const int   cpu   = static_cast<int>(std::lround(255.0f * post::DitherQuantize(post::DitherSrgbEncode(v), 255.0f, 1.0f, noise)));
+            if (cpu == gpu[i * 3 + c])
+                continue;
+            ++mismatches;
+            const double pre = 255.0 * post::DitherSrgbEncode(v) + noise + 0.5;
+            EXPECT_LT(std::fabs(pre - std::round(pre)), 1e-3) << "pixel " << x << "," << y << " channel " << c;
+            EXPECT_EQ(std::abs(cpu - gpu[i * 3 + c]), 1);
+        }
+    std::printf("  [dither] CPU twin vs GPU: %zu of %zu codes differ (all at a rounding boundary)\n",
+                mismatches, gpu.size());
 }
 
 TEST(GpuPost, PerfAt720p)

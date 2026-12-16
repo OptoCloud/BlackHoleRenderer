@@ -132,6 +132,19 @@ Render mode steps:
    The exposure is also the live preview's (and the VR eyes') when post FX are off: the
    preview is shown through the same exposure and Reinhard curve as the full render,
    without the bloom, so switching between the two does not change the brightness.
+   **Dither** (here and in the Renderer group, Preview section; default 1, 0 = off):
+   see [Output dither](#output-dither).
+
+### Output dither
+
+The window and the VR eyes are 8-bit sRGB, and rounding a smooth dark gradient to 8 bits
+shows steps (banding), most of all on OLED panels. Every picture on screen (the preview,
+the full render, a post-FX grade, the VR eyes) gets triangular noise of "Dither" 8-bit
+steps (0..2, default 1) added before that rounding, in the encoded sRGB space, so the
+steps become a fine grain with the same average brightness. The pattern changes only when
+the picture does: a settled preview or a finished render keeps a still grain. Saved EXR
+files and screenshots are never dithered; `PostProcessor --png` dithers its 8-bit PNG the
+same way. Saved in `user/settings.json` (`display.dither`); `BHR_DITHER` overrides it.
 
 ### Render lock
 
@@ -171,7 +184,7 @@ All in the working directory:
 
 | File | Content |
 |---|---|
-| `user/settings.json` | User settings: flight model settings, HUD toggles and the last Adjustments page, distance and speed units, VR governor floors and targets, distance-tier settings, preview steps and idle refine, GPU share and budgets, look sensitivity and roll rate, window choice, live post FX. Missing or invalid values keep their defaults; numbers are clamped. |
+| `user/settings.json` | User settings: flight model settings, HUD toggles and the last Adjustments page, distance and speed units, VR governor floors and targets, distance-tier settings, preview steps and idle refine, output dither, GPU share and budgets, look sensitivity and roll rate, window choice, live post FX. Missing or invalid values keep their defaults; numbers are clamped. |
 | `user/keybinds.json` | Key bindings, by action name. |
 | `user/last_session.json` | The scenario at the moment you left an interactive desktop session (not written by headless or VR runs, or when quitting from the main menu). CONTINUE loads it. |
 | `user/recent.json` | The last 8 scenario files used. |

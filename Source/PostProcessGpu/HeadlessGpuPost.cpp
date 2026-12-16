@@ -197,7 +197,7 @@ std::vector<Half4> HeadlessGpuPost::Run(const post::PostProcessSettings& s, int 
     return out;
 }
 
-std::vector<Half4> HeadlessGpuPost::RunPreviewDisplay(float exposureEV, int w, int h, const std::vector<Half4>& in,
+std::vector<Half4> HeadlessGpuPost::RunPreviewDisplay(const DisplayParams& p, int w, int h, const std::vector<Half4>& in,
                                                       int activeW, int activeH)
 {
     std::vector<Half4> out;
@@ -224,7 +224,7 @@ std::vector<Half4> HeadlessGpuPost::RunPreviewDisplay(float exposureEV, int w, i
     r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     r.imageExtent = {full.width, full.height, 1};
     vkCmdCopyBufferToImage(cmd, m->up.GetBuffer(), m->input->GetImage(), VK_IMAGE_LAYOUT_GENERAL, 1, &r);
-    m->display->Record(cmd, active, exposureEV);   // makes the upload visible itself; ends in TRANSFER_SRC
+    m->display->Record(cmd, active, p);   // makes the upload visible itself; ends in TRANSFER_SRC
     r.imageExtent = {active.width, active.height, 1};
     r.bufferRowLength = full.width;
     vkCmdCopyImageToBuffer(cmd, m->display->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, m->down.GetBuffer(), 1, &r);

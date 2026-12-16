@@ -7,6 +7,7 @@
 #include "PostProcessCore/PostProcessCore.h"
 #include "PostProcessGpu/GpuPostChain.h"
 #include "Progressive/SparseRenderer.h"
+#include "Renderer/DisplayPass.h"
 
 #include <cstdint>
 
@@ -33,6 +34,13 @@ struct LiveView
     bool           fullPostValid     = false;
     post::PostProcessSettings fullPostLast{};
     GpuPostChain*  shownPost         = nullptr;   // the chain whose image is on screen (null: none)
+    DisplayPass    postPresent;                   // dither of the shown chain's image (sources: livePost, fullPost)
+
+    // Output dither (Composite/PreviewDisplay.hlsl) of every picture on screen, in LSB of the
+    // 8-bit sRGB swapchain; 0 = off. The seed advances only on frames that changed the
+    // picture, so a held preview or a finished render does not crawl.
+    float          ditherStrength    = 1.0f;
+    uint32_t       ditherFrame       = 0;
 };
 
 } // namespace bhr

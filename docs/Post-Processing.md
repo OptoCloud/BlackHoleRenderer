@@ -70,7 +70,9 @@ PostProcessor --sequence <in_dir> <out_dir> [options]
   RGBA half). The output's header comment is `PostProcessor grade`; the input's metadata
   is not copied.
 - The output path (and `--png`) must differ from the input; otherwise it refuses.
-- `--png PATH` also writes an 8-bit PNG of the graded layer.
+- `--png PATH` also writes an 8-bit PNG of the graded layer, dithered before the rounding
+  (triangular noise of one 8-bit step, seeded by `--frame`; `BHR_DITHER=0` turns it off, see
+  [Output dither](Running.md#output-dither)). The EXR layers are never dithered.
 - Exit codes: 0 success, 1 any error (bad arguments, unreadable input, write failure),
   2 `--gpu` found no usable GPU or failed.
 
@@ -88,7 +90,7 @@ PostProcessor --sequence frames graded --effects timeline.json --format both --j
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--png PATH` | none | Also write an 8-bit PNG of the graded layer (single frame only). |
+| `--png PATH` | none | Also write an 8-bit PNG of the graded layer, dithered (single frame only). |
 | `--gpu` | off | Grade on the GPU (Vulkan 1.3; `BHR_GPU=<name>` picks the device). Prints the grade time. |
 | `--effects FILE` | none | Load the grade from JSON (see [Settings files](#settings-files)). Every other flag overrides it, wherever it stands on the line. |
 | `--frame N` | 0 | Frame index: animates grain, stress and VHS, and picks the frame of `--drivers`. |
@@ -246,7 +248,7 @@ must differ from `in_dir`). Each output keeps the input's file name.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--format F` | `png` | What is written per frame: `png`, `exr` or `both`. |
+| `--format F` | `png` | What is written per frame: `png` (8-bit, dithered with the frame index as seed), `exr` or `both`. |
 | `--first N`, `--last N` | all | Frame range (indices in name order). |
 | `--jobs N` | 1 | Frames graded at once on the CPU (1..64); each also uses the thread pool. Ignored with `--gpu`. |
 | `--drivers FILE` | none | The per-frame drivers (format below). Without it, every frame's own EXR telemetry is used, at the `job.fps` of the headers (else 24). |

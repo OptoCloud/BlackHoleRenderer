@@ -37,6 +37,8 @@ add_executable(BlackHoleTests
     TestGuiLayout.cpp
     TestPlaybackStrip.cpp
     TestEnv.cpp
+    # Output dither: the noise and the dithered PNG conversion (CPU twin of the display pass).
+    TestOutputDither.cpp
     TestThreadPool.cpp
     # SPIRV-Reflect over the compiled shaders (Renderer/SpirvReflect): CPU only, no device.
     TestShaderReflection.cpp

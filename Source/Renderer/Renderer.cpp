@@ -273,7 +273,7 @@ void Renderer::BlitToSwapchain()
                     VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
 }
 
-void Renderer::BlitPreviewToSwapchain(float exposureEV)
+void Renderer::PresentStorageImage(const DisplayParams& params)
 {
     if (!m_display.Ready())
     {
@@ -281,7 +281,7 @@ void Renderer::BlitPreviewToSwapchain(float exposureEV)
         return;
     }
     const VkExtent2D e = m_display.GetExtent();
-    m_display.Record(GetCurrentCmd(), e, exposureEV);   // leaves its image in TRANSFER_SRC_OPTIMAL
+    m_display.Record(GetCurrentCmd(), e, params);   // leaves its image in TRANSFER_SRC_OPTIMAL
     BlitImageToSwapchain(m_display.GetImage(), e.width, e.height);
 }
 

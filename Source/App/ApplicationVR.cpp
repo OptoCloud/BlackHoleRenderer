@@ -12,6 +12,7 @@
 #include "VR/HiddenAreaMask.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -103,8 +104,6 @@ void Application::InitVR()
                                   VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                                   VK_IMAGE_USAGE_SAMPLED_BIT);
         m_vrs.sparse[eye].Init(MakeVREyeInfo(eye));
-        m_vrs.display[eye].Create(device, pipelineCache);
-        m_vrs.display[eye].Bind(device, allocator, *descriptors, m_vrs.eyeHdr[eye].GetView(), m_vrs.eyeExtent);
     }
 
     // Hidden-area mask: the pixels the lenses never show are drawn black and never traced.
@@ -133,7 +132,12 @@ void Application::InitVR()
 
     {
         for (int eye = 0; eye < 2; ++eye)
+        {
             m_vrs.post[eye].Init(PostContext(), m_vrs.eyeExtent, m_vrs.eyeHdr[eye].GetView());
+            const std::array<VkImageView, 2> sources = {m_vrs.eyeHdr[eye].GetView(), m_vrs.post[eye].GetOutputView()};
+            m_vrs.display[eye].Create(device, pipelineCache);
+            m_vrs.display[eye].Bind(device, allocator, *descriptors, sources, m_vrs.eyeExtent);
+        }
     }
     // Aim for half the display rate (45 on a 90 Hz headset): the compositor
     // reprojects in between, and it leaves most of the frame for the tracer.
@@ -632,11 +636,17 @@ bool Application::RenderVRFrame(long frameNo)
         stamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, "VR post FX");
     }
 
-    // Post off: the display transform (exposure + Reinhard, as the desktop preview), out of
-    // place, into each eye's display image (left in TRANSFER_SRC_OPTIMAL).
-    if (!postOn)
-        for (int eye = 0; eye < 2; ++eye)
-            m_vrs.display[eye].Record(cmd, active, m_tile.GetExposureEV());
+    // The display pass, out of place, into each eye's display image (left in
+    // TRANSFER_SRC_OPTIMAL): post off, exposure + Reinhard as the desktop preview (source 0);
+    // post on, a copy of the graded image (source 1). Both with the output dither, a new
+    // pattern every frame (the head always moves) and a different one per eye.
+    for (int eye = 0; eye < 2; ++eye)
+        m_vrs.display[eye].Record(cmd, active,
+                                  {.transform      = postOn ? DisplayTransform::Passthrough : DisplayTransform::ExposureReinhard,
+                                   .exposureEV     = m_tile.GetExposureEV(),
+                                   .ditherStrength = DitherStrength(),
+                                   .ditherSeed     = m_vrs.frameCounter * 2u + static_cast<uint32_t>(eye)},
+                                  postOn ? 1 : 0);
 
     // Traced sub-rectangle -> the top-left of the submit image, 1:1 (sRGB encode only). The
     // compositor is told which rectangle that is (texture bounds, Submit below) and resamples
@@ -647,15 +657,9 @@ bool Application::RenderVRFrame(long frameNo)
     const auto ew = static_cast<int32_t>(m_vrs.eyeExtent.width), eh = static_cast<int32_t>(m_vrs.eyeExtent.height);
     for (int eye = 0; eye < 2; ++eye)
     {
-        // "hdr" is whichever image holds this eye's final display-referred linear picture:
-        // the post chain's output (GENERAL, returned to GENERAL below) or the display pass's.
-        const VkImage hdr    = postOn ? m_vrs.post[eye].GetOutputImage() : m_vrs.display[eye].GetImage();
+        // The display pass's image holds this eye's final display-referred linear picture.
+        const VkImage hdr    = m_vrs.display[eye].GetImage();
         const VkImage submit = m_vrs.eyeSubmit[eye].GetImage();
-
-        if (postOn)
-            Barrier(cmd, hdr, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT,
-                    VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         // Only the active rectangle (and its edge copy) is written; what lies outside is
         // never shown, so the old contents can be discarded. After the compositor's and the
         // mirror's reads of the last frame.
@@ -697,10 +701,6 @@ bool Application::RenderVRFrame(long frameNo)
         Barrier(cmd, submit, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
                 VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-        if (postOn)
-            Barrier(cmd, hdr, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-                    VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
-                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
     }
 
     // Desktop mirror: each shown eye fills its slice of the window, cropped (not

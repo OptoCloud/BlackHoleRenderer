@@ -207,6 +207,11 @@ private:
     GpuPostContext PostContext();
     bool SaveShownView(const std::string& path, const std::string& metadata);   // what the GPU post chains are built with
     void InitLivePost();            // GPU post FX for the realtime preview
+    // App/Present.cpp: the frame's picture into the swapchain through the display pass, with
+    // the output dither (LiveView::ditherStrength, BHR_DITHER); pictureChanged advances its seed.
+    void PresentView(RenderMode effective, bool pictureChanged);
+    [[nodiscard]] float DitherStrength() const;   // the setting, or BHR_DITHER when set
+    bool DitherSlider();            // the GUI control (Renderer page, render mode next to the exposure)
     // Fast screenshot (F12): what is on screen right now, written at once. No full render.
     void QuickScreenshot();
 

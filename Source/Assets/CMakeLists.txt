@@ -5,6 +5,8 @@ add_library(Assets STATIC
     MeshBvh.cpp
 )
 target_include_directories(Assets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+# PostProcessCore/OutputDither.h (header only) includes Post/PostDither.hlsli from Shaders/.
+target_include_directories(Assets PRIVATE ${PROJECT_SOURCE_DIR}/Shaders)
 
 target_include_directories(Assets PRIVATE ${Stb_INCLUDE_DIR})
 target_link_libraries(Assets PUBLIC Utils Scene OpenEXR::OpenEXR)

@@ -21,6 +21,7 @@ add_executable(BlackHoleRenderer
     ApplicationVR.cpp
     ApplicationUI.cpp
     Capture.cpp
+    Present.cpp
     ScenarioIO.cpp
     SettingsIO.cpp
     # The GUI: main menu, side panel, pause menu, render mode, HUD, timeline, stats.

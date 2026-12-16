@@ -6,6 +6,7 @@
 // GpuPost drift tests.
 
 #include "PostProcessCore/PostProcessCore.h"
+#include "Renderer/DisplayParams.h"
 
 #include <memory>
 #include <string>
@@ -34,10 +35,10 @@ public:
                                 const std::vector<geo::Half4>& in,
                                 double* gpuMs = nullptr, uint32_t* approx = nullptr);
 
-    // The preview display transform (Renderer/DisplayPass, Composite/PreviewDisplay.hlsl) on
-    // `in`: exposure + Reinhard over the top-left activeW x activeH (0 = all). Pixels outside
-    // that rectangle come back zero (not copied).
-    std::vector<geo::Half4> RunPreviewDisplay(float exposureEV, int w, int h, const std::vector<geo::Half4>& in,
+    // The display pass (Renderer/DisplayPass, Composite/PreviewDisplay.hlsl) on `in`: the
+    // transform and the output dither of `p` over the top-left activeW x activeH (0 = all).
+    // Pixels outside that rectangle come back zero (not copied).
+    std::vector<geo::Half4> RunPreviewDisplay(const DisplayParams& p, int w, int h, const std::vector<geo::Half4>& in,
                                               int activeW = 0, int activeH = 0);
 
 private:

@@ -65,10 +65,11 @@ public:
     // The shared storage image as it is: for a picture already tone mapped there (the full
     // render's composite, a CPU grade upload).
     void BlitToSwapchain();
-    // The live preview (linear HDR in the storage image): the display pass
-    // (Composite/PreviewDisplay.hlsl: exposure 2^EV, Reinhard, as the full render without
-    // bloom) into its own image, then that is blitted. The storage image is left linear.
-    void BlitPreviewToSwapchain(float exposureEV);
+    // The storage image through the display pass (Composite/PreviewDisplay.hlsl) into its
+    // own image, then that is blitted: the live preview's linear HDR (ExposureReinhard: as
+    // the full render without bloom) or the full render's composite (Passthrough), with the
+    // output dither. The storage image is left as it is.
+    void PresentStorageImage(const DisplayParams& params);
 
     // Present arbitrary images instead of the shared storage image (the VR
     // desktop mirror). Each entry copies a source rectangle into a horizontal

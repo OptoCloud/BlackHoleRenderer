@@ -69,6 +69,8 @@ drift apart:
   HLSL and glm.
 - `Post/PostShared.hlsli` (host: `Source/PostProcessCore/PostProcessCore.h`), written
   against the common subset in `Post/PostCompat.hlsli`.
+- `Post/PostDither.hlsli` (host: `Source/PostProcessCore/OutputDither.h`), the output
+  dither of `Composite/PreviewDisplay.hlsl` and of the 8-bit PNG writer, on the same subset.
 - `BlackHole/Codes.hlsli` and `Tests/TestCodes.hlsli`: plain `#define`s only.
 
 `BlackHole/BlackHoleCommon.hlsl` (`GpuBlackHole`) is not shared but mirrored: it must match

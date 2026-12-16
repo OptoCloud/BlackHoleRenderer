@@ -56,6 +56,7 @@ std::vector<settings::Row> Application::SettingsTable()
         {"preview", "idleRefineDelay", &m_mode.idleRefineDelay, 0.2, 60.0},
         {"preview", "quickQuality", &m_set.quickQuality, 0, 1},
         {"preview", "quality", &m_set.previewQuality, 0, 3},
+        {"display", "dither", &m_live.ditherStrength, 0.0, 2.0},
         {"render", "fullQuality", &m_set.fullQuality, 0, 1},
         {"render", "width", &m_jobs.renderW, 0, 16384}, {"render", "height", &m_jobs.renderH, 0, 16384},
         {"gpu", "share", &m_jobs.dutyCycle, kGpuShare.lo, kGpuShare.hi},
