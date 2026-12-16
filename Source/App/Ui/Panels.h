@@ -13,6 +13,9 @@ namespace bhr {
 
 struct UiView;
 struct HudState;
+struct StartupUI;
+struct DesktopInput;
+class  KeyBindings;
 struct SidePanelState;
 struct TimelineUiState;
 struct JobRunner;
@@ -46,6 +49,15 @@ void DrawTimelineDock(const UiView& v, const SidePanelState& panel, const Timeli
 // The Timeline group: keys, playback, file, sequence render.
 void DrawTimelinePanel(const UiView& v, Timeline& timeline, TimelinePlayer& player, TimelineUiState& tui, PostState& post,
                        const ModeState& mode, JobRunner& jobs, const BlackHoleParams& body, UiCommands& cmds);
+
+// ---- Pause menu (App/Ui/PauseScreens.cpp) ----
+// The key bindings editor (menus); a press it took is not also an app key.
+void DrawKeybindsEditor(KeyBindings& binds, DesktopInput& input);
+// Contents of the side bar while paused (Esc): session actions, then the submenus.
+void DrawPauseMenu(const UiView& v, shell::State& shellState, StartupUI& startup, HudState& hud, KeyBindings& binds,
+                   DesktopInput& input, UiCommands& cmds);
+// A pause submenu's body: 1 scenario files (save, load, recent), 2 presets, 3 overlays.
+void DrawScenarioPanel(const UiView& v, int part, StartupUI& startup, HudState& hud, const KeyBindings& binds, UiCommands& cmds);
 
 // Frame counter and graphs (F3).
 void DrawStatsOverlay(const UiView& v, const HudState& hud);

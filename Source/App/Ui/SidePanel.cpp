@@ -2,6 +2,7 @@
 // menu on the left), with the page row, the search box and the panel groups.
 
 #include "App/Application.h"
+#include "App/Ui/Panels.h"
 #include "VR/VRSystem.h"
 #include "App/Ui/UiHelpers.h"
 #include "UI/UiKit.h"
@@ -19,7 +20,7 @@ namespace bhr {
 // ============================================================================
 // Side panel (Menu state): docked to the right edge above the status bar.
 // ============================================================================
-bool Application::BeginSidePanel()
+bool Application::BeginSidePanel(const UiView& view)
 {
     const bool open = m_shell.ui == UiState::Menu;
     const float dt = std::min(m_timer.DeltaTime(), 0.05f);
@@ -40,7 +41,7 @@ bool Application::BeginSidePanel()
 
     if (m_shell.kind == MenuKind::Pause)
     {
-        DrawPauseMenu();
+        DrawPauseMenu(view, m_shell, m_startup, m_hud, m_binds, m_input, m_uiCmds);
         ImGui::End();
         return false;
     }

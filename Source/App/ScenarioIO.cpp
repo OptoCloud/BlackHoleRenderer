@@ -5,6 +5,7 @@
 #include "UI/ImGuiBackend.h"
 #include "VR/VRSystem.h"
 #include "AppUtil.h"
+#include "Presets.h"
 #include "ScenarioIO.h"
 #include "Timeline.h"
 #include "App/Ui/UiHelpers.h"
@@ -54,9 +55,9 @@ const Preset kPresets[] = {
 // ============================================================================
 // Scenarios
 // ============================================================================
-int         Application::PresetCount() const { return IM_ARRAYSIZE(kPresets); }
-const char* Application::PresetName(int i) const { return kPresets[i].name; }
-const char* Application::PresetNote(int i) const { return kPresets[i].note; }
+int         PresetCount() { return static_cast<int>(std::size(kPresets)); }
+const char* PresetName(int i) { return kPresets[std::clamp(i, 0, PresetCount() - 1)].name; }
+const char* PresetNote(int i) { return kPresets[std::clamp(i, 0, PresetCount() - 1)].note; }
 
 // A preset or a scenario puts the camera somewhere new: the ship stops there (flight mode stays
 // as it was) and the tiered position starts over from the camera. Without this a ship state gone

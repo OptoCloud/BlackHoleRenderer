@@ -3,6 +3,7 @@
 
 #include "App/AppUtil.h"
 #include "App/Application.h"
+#include "App/Presets.h"
 #include "App/Ui/Panels.h"
 #include "App/Timeline.h"
 #include "App/Ui/UiHelpers.h"
@@ -283,7 +284,7 @@ void Application::DrawMainMenu()
             {
                 ui::Caption("Controls");
                 ImGui::Spacing();
-                DrawKeybindsEditor();
+                DrawKeybindsEditor(m_binds, m_input);
                 break;
             }
             case MenuPage::VR:

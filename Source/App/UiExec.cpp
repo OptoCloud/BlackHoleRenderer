@@ -3,6 +3,7 @@
 
 #include "Application.h"
 #include "AppUtil.h"
+#include "Presets.h"
 #include "App/Ui/UiHelpers.h"
 #include "Utils/Log.h"
 

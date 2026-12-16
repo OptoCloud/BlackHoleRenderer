@@ -200,9 +200,8 @@ private:
     bool BeginPanelGroup(const char* name, const char* pages = nullptr);   // pages: "A|B|C", shown on any of them
     bool PageIs(const char* name) const;      // this page is showing (or a search lists everything)   // collapsible inspector group, filtered by the search box
     void EndPanelGroup();
-    bool BeginSidePanel();          // false while the panel is fully hidden
+    bool BeginSidePanel(const UiView& view);          // false while the panel is fully hidden
     void EndSidePanel();
-    void DrawScenarioPanel(int part);   // 1 files (save, load, recent), 2 presets, 3 overlays
     void EnterRenderStudio();
     void ExitRenderStudio();
     void StartStudioRender();
@@ -222,7 +221,6 @@ private:
     // ---- Key bindings (user/keybinds.json) ---------------------------------
     using Action = bhr::Action;     // App/KeyBindings.h
     ImGuiKey Key(Action a) const { return m_binds.Key(a); }
-    void DrawKeybindsEditor();      // the editor, and bookkeeping for a press it took
     void ToggleFullscreen();        // borderless full screen on the window's monitor, and back
 
     // ---- Flight mode (opt-in): thruster-like input; gravity on the ship is a second opt-in ----
@@ -274,7 +272,6 @@ private:
     shell::State ShellState() const { return m_shell; }
     shell::State m_shell;           // Startup / Fly / Menu (pause or adjust) / Render (App/UiShell.h)
     void ApplyShell(const shell::State& next);   // a key's transition, with its side effects
-    void DrawPauseMenu();           // contents of the side bar while paused
     KeyBindings m_binds;
 
     // ---- Quick render: a full-quality trace of the current view, in place -----
@@ -288,9 +285,6 @@ private:
     // Scenario = black-hole params + camera pose + render settings + sky source in
     // one JSON file. Presets are built-in scenarios; the last session is saved on exit.
     void InitScenarios();
-    int  PresetCount() const;
-    const char* PresetName(int i) const;
-    const char* PresetNote(int i) const;
     void ApplyPreset(int i);
     bool SaveScenario(const std::string& path, std::string& err) const;
     bool LoadScenario(const std::string& path, std::string& err);

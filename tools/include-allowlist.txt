@@ -2,7 +2,6 @@
 # Entries only ever go away: fix the include, then run tools/check-includes.sh
 # --update. Do not add entries.
 imgui	Source/App/Application.cpp
-imgui	Source/App/ApplicationUI.cpp
 imgui	Source/App/ApplicationVR.cpp
 imgui	Source/App/KeyBindings.h
 imgui	Source/App/Present.cpp

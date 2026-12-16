@@ -9,7 +9,6 @@
 #include "Physics/KerrSchild.h"
 #include "VR/VRSystem.h"
 
-#include <imgui.h>
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
@@ -126,12 +125,6 @@ UiView Application::MakeUiView() const
 // ============================================================================
 // Key bindings
 // ============================================================================
-void Application::DrawKeybindsEditor()
-{
-    if (m_binds.DrawEditor())
-        m_input.inputFrame = ImGui::GetFrameCount();      // that press was for the editor, not for the app
-}
-
 void Application::ShowToast(std::string text, double seconds)
 {
     m_hud.toast = std::move(text);

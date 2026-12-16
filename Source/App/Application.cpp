@@ -1684,7 +1684,7 @@ void Application::DrawPanels(const UiView& view)
         DrawJobOverlay(view, m_jobs, m_uiCmds);
         return;
     }
-    if (!BeginSidePanel())
+    if (!BeginSidePanel(view))
     {
         DrawJobOverlay(view, m_jobs, m_uiCmds);
         return;
