@@ -863,7 +863,7 @@ void Application::UpdateFarPoint(double fovY, uint32_t heightPx)
                            static_cast<float>(m_farFlux.z * k), static_cast<float>(sigma));
 }
 
-Application::RenderMode Application::EffectiveMode() const
+RenderMode Application::EffectiveMode() const
 {
     if (m_renderMode != RenderMode::Progressive)
         return m_renderMode;
@@ -2458,7 +2458,7 @@ const char* Application::LockReason() const
 // ==========================================================================
 // Full-render quality
 // ==========================================================================
-Application::FullQuality Application::EffectiveQuality() const
+FullQuality Application::EffectiveQuality() const
 {
     if (!JobActive() && m_renderMode == RenderMode::Progressive)
         return m_quickQuality;          // quick render / idle refine

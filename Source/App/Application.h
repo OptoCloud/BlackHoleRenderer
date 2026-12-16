@@ -24,6 +24,9 @@
 #include "Units.h"
 #include "UserSettings.h"
 #include "UiShell.h"
+#include "RenderJob.h"
+#include "SkyUi.h"
+#include "Ui/UiState.h"
 
 #include <array>
 #include <chrono>
@@ -49,22 +52,8 @@ public:
     enum class VRRequest { Off, SteamVR, Simulated };
     void RequestVR(VRRequest request) { m_vrRequest = request; }
 
-    // Headless render, chosen before Run(): the job starts right after
-    // Init, the window shows only the progress overlay, input is ignored and the
-    // app exits when the job ends (GetExitCode: 0 ok, 2 failed).
-    struct HeadlessRequest
-    {
-        enum class Kind { None, Still, Sequence } kind = Kind::None;
-        std::string out;              // still: .exr path; sequence: output directory
-        std::string timeline;         // sequence: required; still: optional pose source
-        std::string name = "frame";   // sequence file prefix
-        double      time = 0.0;       // still + timeline: time to pose at
-        bool        draft = false;    // fp64 draft quality (1 ray/pixel)
-        double      duty = 1.0;       // GPU duty cycle (headless default: full speed)
-        double      budgetMs = 0.0;   // per-submission trace budget, 0 = default
-        unsigned    width = 0;        // --size: OFFSCREEN render size (0 = the window size)
-        unsigned    height = 0;
-    };
+    // Headless render, chosen before Run() (App/RenderJob.h); GetExitCode: 0 ok, 2 failed.
+    using HeadlessRequest = bhr::HeadlessRequest;
     void RequestHeadless(const HeadlessRequest& r) { m_headless = r; }
     int  GetExitCode() const { return m_exitCode; }
     // Go straight into the render (no start-up screen). Also BHR_NOSTARTUP=1.
@@ -78,21 +67,6 @@ public:
     Application& operator=(const Application&) = delete;
 
 private:
-    enum class RenderMode : int
-    {
-        SkyOnly     = 0,
-        Progressive = 1,
-        Full        = 2,   // full-quality single-pass render
-    };
-
-    enum class SkyLayout : int
-    {
-        Procedural      = 0,
-        Equirectangular = 1,
-        CubeFaces       = 2,
-        MergedCube      = 3,
-    };
-
     void Init();
     void InitSparseRenderer();
     void InitTileRenderer();
@@ -202,8 +176,6 @@ private:
     // Render:  render mode (R). A full-quality render is set up, traced and graded
     //          here; everything that would change the picture is locked until it is left.
     using UiState = shell::UiState;     // App/UiShell.h: the states, keys and visibility rules
-    enum class StudioStep { Setup, Rendering, Post };
-    enum class MenuPage { Home, New, Load, Options, Controls, RenderJob, VR };
     void SetUiState(UiState s);
     void DrawMainMenu();
     void DrawHud();
@@ -317,8 +289,7 @@ private:
     bool        m_quickFull        = false;
     bool        m_idleRefine       = false;   // opt-in: quick render after m_idleRefineDelay s at rest
     float       m_idleRefineDelay  = 2.0f;
-    enum class FullQuality : int;                              // defined below
-    FullQuality m_quickQuality     = static_cast<FullQuality>(0);   // Draft
+    FullQuality m_quickQuality     = FullQuality::Draft;
     double      m_lastChangeTime   = 0.0;     // last camera / scene change
     bool        m_quickShotPending = false;
     std::string m_toast;                 // short message shown by the HUD
@@ -395,19 +366,6 @@ private:
     int        m_inputFrame  = -1;       // GUI frame whose key events were last read
     ui::History m_histFrameMs{240};
     ui::History m_histTraceMs{240};
-    struct StartupUI
-    {
-        int  kind = 0;                  // 0 preset, 1 last session, 2 scenario file
-        int  preset = 0;
-        std::string file;               // kind 2
-        std::vector<std::string> recents;
-        bool hasLastSession = false;
-        int  display = 0;               // index into the window-size list
-        char loadPath[512] = "";
-        char savePath[512] = "scenarios/my_scenario.json";
-        char stillOut[512] = "";
-        std::string status;
-    };
     StartupUI m_startup;
 
     // ---- Render lock ---------------------------------------------------------
@@ -419,35 +377,12 @@ private:
     bool m_renderLock   = false;   // user toggle (L)
     bool m_lockApplied  = false;   // window-resizable state currently applied
 
-    // ---- Full-render quality -------------------------------------------------
-    // Draft = the same fp64 tracer with 1 ray per pixel (no supersampling).
-    enum class FullQuality : int { Draft = 0, Final = 1 };
+    // ---- Full-render quality (App/RenderJob.h) --------------------------------
     FullQuality EffectiveQuality() const;
     FullQuality m_fullQuality    = FullQuality::Final;
     FullQuality m_lastQuality    = FullQuality::Final;
 
     // ---- Render jobs: background still / sequence ----------------------------
-    struct RenderJob
-    {
-        enum class Kind { None, Still, Sequence } kind = Kind::None;
-        bool        armed        = false;   // sequence: pose applied for 'frame'
-        bool        exitWhenDone = false;
-        bool        headless     = false;
-        int         frame        = 0;
-        int         frameCount   = 1;
-        int         framesWritten = 0;
-        int         framesSkipped = 0;
-        std::string path;                   // still: .exr file; sequence: directory
-        std::string name;                   // sequence file prefix
-        bool        skipExisting = true;
-        RenderMode  restoreMode  = RenderMode::Progressive;
-        std::chrono::steady_clock::time_point start{};
-        double      frameSecondsSum = 0.0;
-        std::chrono::steady_clock::time_point rateClock{};
-        uint64_t    ratePixels = 0;
-        double      rateEma    = 0.0;       // traced pixels per wall-clock second
-        double      gpuMsBase  = 0.0;       // TileRenderer::GetGpuMsTotal() at job start (duty bucket)
-    };
     bool JobActive() const { return m_job.kind != RenderJob::Kind::None; }
     // A scripted run (a headless job or the BHR_SHOT auto-capture): it neither reads nor
     // writes the user's settings and session files.
@@ -552,20 +487,7 @@ private:
     bool         m_haveBhSnapshot = false;
 
 
-    // Sky panel UI state. Recent-file lists are in-memory only (not saved
-    // across sessions).
-    struct SkyUIState
-    {
-        SkyLayout layout = SkyLayout::Procedural;
-        char      equirectPath[256] = "";
-        char      facePaths[6][256] = {};
-        char      mergedCubePath[256] = "";
-        std::vector<std::string>                recentEquirect;
-        std::vector<std::array<std::string, 6>> recentCubeFaces;
-        std::vector<std::string>                recentMerged;
-        std::string lastError;
-    };
-    SkyUIState m_skyUI;
+    SkyUIState m_skyUI;                 // the Sky panel (App/SkyUi.h)
 
     // CPU post-process (CPU path). Default OFF — when off the live
     // view uses the existing GPU bloom+tonemap composite untouched. When on, the
