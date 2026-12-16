@@ -17,9 +17,14 @@
 // TPDF noise of ditherStrength LSB, round, decode) and writes the linear value of exactly
 // the chosen code; the blit then re-encodes it to the same code. ditherStrength 0 leaves
 // the value untouched, as before the dither existed.
+//
+// headroom (peak / paper white, Post/PostDisplayEncode.hlsli): 1 is the SDR Reinhard curve,
+// bit for bit as before; above 1 the highlights roll off to the display's peak instead (an
+// HDR swapchain, through Composite/OutputEncode.hlsl).
 
 #include "Post/PostCompat.hlsli"
 #include "Post/PostDither.hlsli"
+#include "Post/PostDisplayEncode.hlsli"
 
 struct Push
 {
@@ -29,6 +34,8 @@ struct Push
     uint  transform;      // 0 exposure + Reinhard, 1 copy (DisplayTransform)
     float ditherStrength; // LSB of the 8-bit sRGB output; 0 = off
     uint  ditherSeed;
+    float headroom;       // transform 0: the curve's asymptote; 1 = SDR Reinhard
+    uint  pad;
 };
 
 [[vk::push_constant]] Push pc;
@@ -46,7 +53,7 @@ void main(uint3 id : SV_DispatchThreadID)
     if (pc.transform == 0u)
     {
         const float3 hdr = c.rgb * exp2(pc.exposureEV);
-        c = float4(hdr / (hdr + 1.0), 1.0);
+        c = float4(TonemapReinhardH(hdr, pc.headroom), 1.0);
     }
     if (pc.ditherStrength > 0.0)
     {

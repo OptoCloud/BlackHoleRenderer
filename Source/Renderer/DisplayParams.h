@@ -20,6 +20,9 @@ struct DisplayParams
     float            exposureEV     = 0.0f;   // ExposureReinhard only
     float            ditherStrength = 0.0f;   // TPDF dither in LSB of the 8-bit sRGB output; 0 = off
     uint32_t         ditherSeed     = 0;      // held while the picture is held, so it does not crawl
+    // ExposureReinhard only: peak / paper white of an HDR output (Post/PostDisplayEncode.hlsli,
+    // TonemapReinhardH); 1 = the SDR Reinhard curve, bit for bit.
+    float            headroom       = 1.0f;
 };
 
 } // namespace bhr

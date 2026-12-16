@@ -62,6 +62,8 @@ add_executable(BlackHoleTests
     TestGpuShaders.cpp
     # GPU post chain vs the CPU post backend (drift), and its 720p cost.
     TestGpuPost.cpp
+    # GPU swapchain encode pass vs the closed forms; the 8-bit display pass vs its old source.
+    TestGpuDisplay.cpp
     # VHS record/playback chain (CPU reference).
     TestVhs.cpp
     # VR hidden-area mask rasteriser (header-only, CPU).

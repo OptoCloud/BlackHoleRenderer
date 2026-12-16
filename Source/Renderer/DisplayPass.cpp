@@ -18,8 +18,10 @@ struct PushDisplay
     uint32_t transform;
     float    ditherStrength;
     uint32_t ditherSeed;
+    float    headroom;
+    uint32_t pad;
 };
-static_assert(sizeof(PushDisplay) == 24);
+static_assert(sizeof(PushDisplay) == 32);
 
 } // namespace
 
@@ -84,7 +86,9 @@ void DisplayPass::Record(VkCommandBuffer cmd, VkExtent2D active, const DisplayPa
                                  .exposureEV     = params.exposureEV,
                                  .transform      = static_cast<uint32_t>(params.transform),
                                  .ditherStrength = params.ditherStrength,
-                                 .ditherSeed     = params.ditherSeed});
+                                 .ditherSeed     = params.ditherSeed,
+                                 .headroom       = params.headroom,
+                                 .pad            = 0});
     vkCmdDispatch(cmd, (w + 7) / 8, (h + 7) / 8, 1);
 
     CmdImageBarrier(cmd, m_output.GetImage(), VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,

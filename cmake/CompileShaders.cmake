@@ -92,6 +92,9 @@ set(BHR_SHADERS
     Composite/BloomUpsample.hlsl
     # Preview and VR eye display transform with post FX off (exposure + Reinhard, out of place)
     Composite/PreviewDisplay.hlsl
+    # The encode into a 10-bit, fp16 or HDR swapchain (UI layer composed at paper white)
+    Composite/OutputEncode.hlsl
+    Composite/OutputEncode10.hlsl
     # The post-process grade on the GPU (Source/PostProcessGpu), shared source Post/PostShared.hlsli
     Post/PostOptics.hlsl
     Post/PostSmear.hlsl
@@ -110,6 +113,8 @@ set(BHR_SHADERS
     # GPU test harness kernels (Tests/TestGpuShaders.cpp), fp64 and fp32
     Tests/ShaderTests.hlsl
     Tests/ShaderTestsF32.hlsl
+    # The 8-bit display pass as it was before the HDR headroom (Tests/TestGpuDisplay.cpp)
+    Tests/PreviewDisplayGolden.hlsl
 )
 set(ALL_SPIRV_OUTPUTS "")
 foreach(shader IN LISTS BHR_SHADERS)

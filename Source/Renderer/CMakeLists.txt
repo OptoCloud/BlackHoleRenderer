@@ -17,6 +17,7 @@ add_library(Renderer STATIC
     BloomPyramid.cpp
     ComputePass.cpp
     DisplayPass.cpp
+    OutputEncodePass.cpp
 )
 target_include_directories(Renderer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_include_directories(Renderer PRIVATE ${Stb_INCLUDE_DIR})
