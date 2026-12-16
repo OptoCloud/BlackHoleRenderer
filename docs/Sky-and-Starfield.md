@@ -179,7 +179,9 @@ SkyPreview [outPrefix] [yawDeg] [pitchDeg] [vfovDeg] [exposureEV] [footprintPx] 
 | `vfovDeg` | 60 | Vertical field of view of the view image. |
 | `exposureEV` | 0 | Display exposure in stops (ACES tone map, gamma 2.2). |
 | `footprintPx` | 0.5 | Star footprint radius in pixels (0.25 matches one of the renderer's four sub-samples). |
-| `allskyWidth` | 16384 | Width of the all-sky image (height is half). |
+| `allskyWidth` | 16384 | Width of the all-sky image (height is half); at least 64. |
+
+`SkyPreview --help` prints this list. A value that is not a number is an error.
 
 It writes `<outPrefix>_view.png` (a 1920 x 1080 perspective frame), `<outPrefix>_view.f32`
 (the same frame as raw linear float RGB, for measuring), and `<outPrefix>_allsky.png` (an

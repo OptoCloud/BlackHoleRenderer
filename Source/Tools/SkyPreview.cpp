@@ -7,8 +7,7 @@
 // GPU cubemap, ~2.1 GB of VRAM with mips) to look at. This gives a few-second edit/look loop on the
 // same code the GPU runs.
 //
-// Usage: SkyPreview [outPrefix] [yawDeg] [pitchDeg] [vfovDeg] [exposureEV] [footprintPx] [allskyWidth=16384]
-//   yaw/pitch aim the perspective view; 0/0 looks along -X (the default orbit view).
+// Arguments: `SkyPreview --help` (all positional, all optional).
 
 #include "Assets/ImageWriter.h"
 #include "BlackHole/BlackHoleParams.h"
@@ -16,14 +15,16 @@
 #include "Sky/SkyModel.h"
 #include "Utils/Math.h"
 
+#include <CLI/CLI.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <string>
-#include <thread>
-#include "Utils/ThreadPool.h"
 #include <vector>
+#include "Utils/ThreadPool.h"
 
 using namespace bhr;
 
@@ -63,11 +64,29 @@ void WritePng(const std::string& path, const std::vector<Vec3>& img, int w, int 
 
 int main(int argc, char** argv)
 {
-    const std::string prefix = argc > 1 ? argv[1] : "sky_preview";
-    const float yaw   = (argc > 2 ? static_cast<float>(std::atof(argv[2])) : 0.0f) * kPi / 180.0f;
-    const float pitch = (argc > 3 ? static_cast<float>(std::atof(argv[3])) : 0.0f) * kPi / 180.0f;
-    const float vfov  = (argc > 4 ? static_cast<float>(std::atof(argv[4])) : 60.0f) * kPi / 180.0f;
-    const float expo  = std::exp2(argc > 5 ? static_cast<float>(std::atof(argv[5])) : 0.0f);
+    std::string prefix = "sky_preview";
+    float yawDeg = 0.0f, pitchDeg = 0.0f, vfovDeg = 60.0f, exposureEV = 0.0f, footprintPx = 0.5f;
+    int allskyWidth = 16384;
+    CLI::App cli{"SkyPreview - CPU look-dev renders of the procedural sky: <prefix>_view.png (+ raw float RGB "
+                 "<prefix>_view.f32) as the default camera sees it, and the all-sky <prefix>_allsky.png. "
+                 "SKYPREVIEW_SUN=\"azDeg,elDeg,diameterDeg[,tempK]\" adds the nearby sun.",
+                 "SkyPreview"};
+    cli.add_option("outPrefix", prefix, "Output file prefix")->capture_default_str();
+    cli.add_option("yawDeg", yawDeg, "View yaw; 0/0 looks along -X (the default orbit view)")->capture_default_str();
+    cli.add_option("pitchDeg", pitchDeg, "View pitch")->capture_default_str();
+    cli.add_option("vfovDeg", vfovDeg, "Vertical field of view")->capture_default_str();
+    cli.add_option("exposureEV", exposureEV, "Exposure, stops")->capture_default_str();
+    cli.add_option("footprintPx", footprintPx,
+        "Star footprint radius in pixels: 0.5 = one sample per pixel, 0.25 = one of the renderer's "
+        "four baseline sub-samples")->capture_default_str();
+    cli.add_option("allskyWidth", allskyWidth, "All-sky panorama width (height = width / 2; at least 64)")
+        ->transform(CLI::Bound(64, std::numeric_limits<int>::max()))->capture_default_str();
+    CLI11_PARSE(cli, argc, argv);
+
+    const float yaw   = yawDeg * kPi / 180.0f;
+    const float pitch = pitchDeg * kPi / 180.0f;
+    const float vfov  = vfovDeg * kPi / 180.0f;
+    const float expo  = std::exp2(exposureEV);
 
     // Optional nearby sun: SKYPREVIEW_SUN="azDeg,elDeg,diameterDeg[,tempK]". Packed by
     // the renderer's own ToGpu(), so this previews exactly what the shaders receive.
@@ -91,9 +110,9 @@ int main(int argc, char** argv)
         const float focal = (h * 0.5f) / tanH;                       // pixels
 
         std::vector<Vec3> img(static_cast<size_t>(w) * h);
-        // Footprint radius in pixels (arg 6). 0.5 = one sample per pixel; 0.25 matches one of
-        // the renderer's four baseline sub-samples, for reproducing its sampling exactly.
-        const float footprint = (argc > 6 ? static_cast<float>(std::atof(argv[6])) : 0.5f) * (vfov / h);
+        // Footprint radius in pixels. 0.5 = one sample per pixel; 0.25 matches one of the
+        // renderer's four baseline sub-samples, for reproducing its sampling exactly.
+        const float footprint = footprintPx * (vfov / h);
         ParallelRows(h, [&](int y) {
             for (int x = 0; x < w; ++x)
             {
@@ -116,11 +135,11 @@ int main(int argc, char** argv)
     }
 
     // ---- All-sky equirect (galactic frame: band horizontal, centre in the middle) ----
-    // Fully procedural like the view above, at 16384x8192 by default (arg 7 = width).
+    // Fully procedural like the view above, at 16384x8192 by default (allskyWidth).
     // Rows are tone-mapped straight into the 8-bit buffer: a float copy of a 16k
     // panorama would be 1.6 GB for nothing.
     {
-        const int w = argc > 7 ? std::max(64, std::atoi(argv[7])) : 16384;
+        const int w = allskyWidth;
         const int h = w / 2;
         std::vector<unsigned char> rgb(static_cast<size_t>(w) * h * 3);
         // Star footprint = the pixel's radius, but never below a fixed ANGULAR blur (the
