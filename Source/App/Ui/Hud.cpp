@@ -7,6 +7,7 @@
 //   Any time:   frame graphs (F3).
 
 #include "App/Application.h"
+#include "App/Ui/Panels.h"
 #include "App/Ui/UiHelpers.h"
 #include "Physics/KerrSchild.h"
 #include "UI/UiKit.h"
@@ -43,7 +44,7 @@ units::Value Application::HudSpeed(double inC) const
     return units::ToSpeed(inC, static_cast<units::Speed>(std::clamp(m_hud.speedUnit, 0, static_cast<int>(units::Speed::Count) - 1)));
 }
 
-void Application::DrawHud()
+void Application::DrawHud(const UiView& view)
 {
     const float dtMs = m_timer.DeltaTime() * 1000.0f;
     const bool tracing = EffectiveMode(m_mode, ModeIn()) == RenderMode::Full && !m_tile.IsComplete();
@@ -83,7 +84,7 @@ void Application::DrawHud()
     if (m_shell.ui == UiState::Render)
     {
         if (!realtime) DrawRenderProgressHud();
-        if (m_hud.showStats) DrawStatsOverlay();
+        if (m_hud.showStats) DrawStatsOverlay(view, m_hud);
         return;
     }
 
@@ -111,7 +112,7 @@ void Application::DrawHud()
     if (shell::TimelineDockVisible(ov))
         DrawTimelineDock();
     if (m_hud.showStats)
-        DrawStatsOverlay();
+        DrawStatsOverlay(view, m_hud);
 }
 
 // Render state for the HUD ("PREVIEW", "FINAL 42 %", "JOB 12.0 %", ...). Returns whether

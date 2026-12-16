@@ -1669,14 +1669,14 @@ void Application::UpdateFlight(double dt, const bool* keys, double mouseDx, doub
     m_scene.camera.SetPosition(TracedBody().center + m_scene.nav.HoleRelative());
 }
 
-void Application::DrawPanels([[maybe_unused]] const UiView& view)
+void Application::DrawPanels(const UiView& view)
 {
     if (m_shell.ui == UiState::Startup)
     {
         DrawMainMenu();
         return;
     }
-    DrawHud();
+    DrawHud(view);
     if (m_shell.ui == UiState::Render)
     {
         DrawRenderStudio();
