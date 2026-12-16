@@ -56,7 +56,7 @@ Do not run the GPU suites while a long render is using the same GPU. They compet
 | `UiShell` | TestUiShell.cpp | The GUI state machine (Escape, Tab, when the playback strip and timeline dock show) | CPU |
 | `GuiLayout` | TestGuiLayout.cpp | The app's ImGui panels laid out offscreen at real window sizes (no window, nothing drawn) | CPU |
 | `ShaderReflection` | TestShaderReflection.cpp | Reflected bindings and push-constant sizes of the sky-bake shaders | compiled shaders, no GPU; skips a shader that was not built |
-| `GpuShaders`, `GpuShadersF32` | TestGpuShaders.cpp, TestGpuIntegrator.cpp, TestGpuNearStars.cpp | The shipped HLSL on the GPU, fp64 and fp32 ([below](#the-gpu-shader-harness)) | GPU |
+| `GpuShaders`, `GpuShadersF32` | TestGpuShaders.cpp, TestGpuIntegrator.cpp, TestGpuNearStars.cpp, TestGpuReconstruct.cpp | The shipped HLSL on the GPU, fp64 and fp32 ([below](#the-gpu-shader-harness)) | GPU |
 | `GpuDisplay` | TestGpuDisplay.cpp | The display pass with headroom 1 bit-identical to its old source (`Shaders/Tests/PreviewDisplayGolden.hlsl`) and the headroom curve against the closed form; the output encode pass (`Composite/OutputEncode*.hlsl`) against the CPU header for 10-bit and fp16 sRGB, scRGB, HDR10 and the swapped A2R10G10B10 layout; HDR10 golden codes; the UI layer composed at its white level | GPU |
 | `GpuPost` | TestGpuPost.cpp | The GPU post chain against the CPU grade (drift of at most two half-float steps), the preview display pass against the closed-form exposure and Reinhard (one half-float step), the output dither (off is bit-identical; on lands on 8-bit sRGB codes within 1.5 steps, unbiased, mean run of one code at most 2.46 px on a gradient; deterministic per seed; same codes as the CPU twin), and its cost at 1280 x 720 | GPU |
 
@@ -100,6 +100,7 @@ What it covers:
 - RK4 conserves `H = 0`, `E`, `L_z` and the Carter constant, and is fourth order (error ratios of about 16 per step halving); the integrator does not depend on the momentum scale;
 - integrator capture versus escape against the radial potential; the capture shortcut has no false positives;
 - the thin-disk crossing radius and redshift converge at fourth order as the step caps shrink (ratios of successive differences near 16), and the renderer's 10 bisections stay within 2^-11 of a step of the root;
+- the preview's sparse fill takes traced pixels as they are, gathers nearby ones and fills larger holes from the nearest traced ring;
 - every generated near star is read from its buffer where it is, with its flux, once;
 - a step whose every retry is rejected keeps the smallest one and the ray goes on;
 - weak-field deflection to second order and the frame-dragging asymmetry; the weak-field shortcut against the integrator; the escape direction independent of the escape radius;

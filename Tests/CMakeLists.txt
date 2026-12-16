@@ -69,6 +69,8 @@ add_executable(BlackHoleTests
     TestGpuIntegrator.cpp
     # The near-star buffer as the GPU reads it, by device address.
     TestGpuNearStars.cpp
+    # The preview's sparse fill (Reconstruct.hlsl) against its stated rule.
+    TestGpuReconstruct.cpp
     # GPU post chain vs the CPU post backend (drift), and its 720p cost.
     TestGpuPost.cpp
     # GPU swapchain encode pass vs the closed forms; the 8-bit display pass vs its old source.

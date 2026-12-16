@@ -48,6 +48,13 @@ public:
     const std::string& Why() const       { return m_why; }
     const std::string& DeviceName() const { return m_deviceName; }
 
+    // The device itself, for tests that build their own passes (images, other shaders).
+    VkInstance       Instance() const    { return m_inst; }
+    VkPhysicalDevice Physical() const    { return m_phys; }
+    VkDevice         Device() const      { return m_dev; }
+    VkQueue          Queue() const       { return m_queue; }
+    uint32_t         QueueFamily() const { return m_qf; }
+
     // A host-visible storage buffer a kernel reads by device address (vk::RawBufferLoad);
     // address 0 when the device has no bufferDeviceAddress feature.
     struct AddressBuffer { VkBuffer buf = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; void* mapped = nullptr; VkDeviceAddress address = 0; };
@@ -225,6 +232,9 @@ private:
         m_hasBda = has12.bufferDeviceAddress == VK_TRUE;
         VkPhysicalDeviceVulkan12Features want12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
         want12.bufferDeviceAddress = has12.bufferDeviceAddress;
+        VkPhysicalDeviceVulkan13Features want13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+        want13.synchronization2 = VK_TRUE;                  // required of every 1.3 device
+        want12.pNext = &want13;
         dci.pNext = &want12;
         dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qci; dci.pEnabledFeatures = &feats;
         if (vkCreateDevice(m_phys, &dci, nullptr, &m_dev) != VK_SUCCESS) return Fail("vkCreateDevice failed");
