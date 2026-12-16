@@ -17,6 +17,7 @@
     "vulkan-memory-allocator",
     "vk-bootstrap",
     "spirv-reflect",
+    "fmt",
     "spdlog",
     "nlohmann-json",
     "tinygltf",
