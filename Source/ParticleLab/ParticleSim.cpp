@@ -147,7 +147,7 @@ void ParticleSim::Step(double dt, bool downloadStates)
     m_reseedState.clear();
     for (size_t i = 0; i < m_p.size(); ++i)
     {
-        const uint8_t f = m_flags[i];
+        const auto f = static_cast<physics::ParticleFlag>(m_flags[i]);
         if (f == physics::ParticleFlag::Captured)      ++m_captured;
         else if (f == physics::ParticleFlag::Escaped)  ++m_escaped;
         else                                           continue;

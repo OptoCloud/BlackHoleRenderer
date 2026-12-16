@@ -88,7 +88,7 @@ BHR_HD inline GeoStateT<T> StepParticle(const GeoStateT<T>& s, T M, T a, T rHori
 }
 
 // Particle-step outcome flag (shared by the CPU and CUDA particle backends).
-enum ParticleFlag : int { Alive = 0, Captured = 1, Escaped = 2 };
+enum class ParticleFlag : int { Alive = 0, Captured = 1, Escaped = 2 };
 
 // Advance ONE particle by exactly `dt` of COORDINATE time (the clock all particles
 // share), using adaptive substeps whose last one is clipped to land on t + dt.
@@ -128,10 +128,10 @@ BHR_HD inline int AdvanceParticleCoordTime(GeoStateT<T>& s, T M, T a, T rHorizon
             next = RK4StepK1<T>(s, M, a, h, k1);
         s = next;
         r = KerrRadius<T>(PosOf<T>(s), a);
-        if (r <= rHorizon * T(1.01)) return ParticleFlag::Captured;
-        if (r >= rEscape)            return ParticleFlag::Escaped;
+        if (r <= rHorizon * T(1.01)) return static_cast<int>(ParticleFlag::Captured);
+        if (r >= rEscape)            return static_cast<int>(ParticleFlag::Escaped);
     }
-    return ParticleFlag::Alive;
+    return static_cast<int>(ParticleFlag::Alive);
 }
 
 } // namespace bhr::physics
