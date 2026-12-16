@@ -1,7 +1,7 @@
 # Files over the size limit of tools/check-file-size.sh: path<TAB>max lines.
 # Entries only ever shrink: split a file to lower or remove its entry, then run
 # tools/check-file-size.sh --update. Do not add or raise entries.
-Shaders/Post/PostShared.hlsli	1303
+Shaders/Post/PostShared.hlsli	1212
 Shaders/Post/PostVhs.hlsli	1105
 Source/App/Application.cpp	2893
 Source/App/ApplicationVR.cpp	884
