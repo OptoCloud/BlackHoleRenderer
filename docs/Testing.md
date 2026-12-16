@@ -25,7 +25,7 @@ Do not run the GPU suites while a long render is using the same GPU. They compet
 
 ## BlackHoleTests
 
-`Tests/CMakeLists.txt` builds the files listed in `add_executable(BlackHoleTests ...)` into one executable linked with `GTest::gtest_main`, and registers each test with ctest through `gtest_discover_tests`. Besides the libraries it links `AppCore` (the GUI-free part of the app: `Timeline`, `FlightModel`, `UserSettings`, `UiShell`, `PlaybackStrip`). The binary depends on the `Shaders` target and reads the compiled `.spv` files from the build tree (`build/Shaders/`), so it runs from any bin directory.
+`Tests/CMakeLists.txt` builds the files listed in `add_executable(BlackHoleTests ...)` into one executable linked with `GTest::gtest_main`, and registers each test with ctest through `gtest_discover_tests`. Besides the libraries it links `AppCore` (the GUI-free part of the app: `Timeline`, `FlightModel`, `UserSettings`, `UiShell`, `PlaybackStrip`, the state functions in `Source/App/State/`). The binary depends on the `Shaders` target and reads the compiled `.spv` files from the build tree (`build/Shaders/`), so it runs from any bin directory.
 
 ### Suites
 
