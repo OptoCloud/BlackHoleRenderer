@@ -82,8 +82,7 @@ void Application::ApplyVREnvOverrides()
 
 void Application::InitVR()
 {
-    VkDevice     device    = m_renderer.GetDevice();
-    VmaAllocator allocator = m_renderer.GetAllocator();
+    const auto [device, physicalDevice, allocator, descriptors, pipelineCache] = m_renderer.Gpu();
 
     // BHR_VR_FP64=1: trace the eyes in double precision (the desktop preview's
     // shader) instead of float32. Much slower; for comparing the two.
@@ -104,8 +103,8 @@ void Application::InitVR()
                                   VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                                   VK_IMAGE_USAGE_SAMPLED_BIT);
         m_vrs.sparse[eye].Init(MakeVREyeInfo(eye));
-        m_vrs.display[eye].Create(device, &m_renderer.GetPipelineCache());
-        m_vrs.display[eye].Bind(device, allocator, m_renderer.GetDescriptorAllocator(), m_vrs.eyeHdr[eye].GetView(), m_vrs.eyeExtent);
+        m_vrs.display[eye].Create(device, pipelineCache);
+        m_vrs.display[eye].Bind(device, allocator, *descriptors, m_vrs.eyeHdr[eye].GetView(), m_vrs.eyeExtent);
     }
 
     // Hidden-area mask: the pixels the lenses never show are drawn black and never traced.

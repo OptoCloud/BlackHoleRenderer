@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Renderer/Buffer.h"
+#include "Renderer/GpuCtx.h"
 #include "Renderer/Image.h"
 #include "Renderer/ComputePass.h"
 #include "Scene/Camera.h"
@@ -39,11 +40,7 @@ class SparseRenderer
 public:
     struct InitInfo
     {
-        VkDevice             device;
-        VkPhysicalDevice     physicalDevice;
-        VmaAllocator         allocator;
-        DescriptorAllocator* descriptorAllocator;
-        PipelineCache*       pipelineCache;
+        GpuCtx               gpu;                 // device, allocators, pipeline cache
         VkExtent2D           extent;
         VkImage              outputImage;
         VkImageView          outputImageView;

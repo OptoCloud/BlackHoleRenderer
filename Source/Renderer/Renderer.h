@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Renderer/GpuCtx.h"
+
 #include "VulkanContext.h"
 #include "Device.h"
 #include "Swapchain.h"
@@ -197,6 +199,8 @@ public:
 
     DescriptorAllocator& GetDescriptorAllocator() { return m_descriptorAllocator; }
     PipelineCache&       GetPipelineCache()       { return m_pipelineCache; }
+    // The device-wide handles in one value, for creating passes (Renderer/GpuCtx.h).
+    GpuCtx               Gpu() { return {GetDevice(), GetPhysicalDevice(), m_allocator, &m_descriptorAllocator, &m_pipelineCache}; }
     GpuTimestamps&       GetTimestampsMut()       { return m_timestamps; }
 
     const GpuTimestamps& GetTimestamps() const { return m_timestamps; }

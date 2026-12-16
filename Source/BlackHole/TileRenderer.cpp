@@ -63,37 +63,37 @@ static_assert(sizeof(PushTonemap) == 32, "PushTonemap layout mismatch");
 
 void TileRenderer::Init(const InitInfo& info)
 {
-    m_device      = info.device;
-    m_allocator   = info.allocator;
+    m_device      = info.gpu.device;
+    m_allocator   = info.gpu.allocator;
     m_extent      = info.extent;
     m_outputImage = info.outputImage;
     m_outputView  = info.outputImageView;
     m_bh          = info.blackHoleRenderer;
     m_sky         = info.skyRenderer;
 
-    m_cameraUBO.Create(info.allocator, sizeof(CameraData),
+    m_cameraUBO.Create(info.gpu.allocator, sizeof(CameraData),
                        VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                        VMA_MEMORY_USAGE_CPU_TO_GPU);
 
     CreateTargets(info);
 
-    CreatePipelines(info.device, *info.pipelineCache);
+    CreatePipelines(info.gpu.device, *info.gpu.pipelineCache);
 
-    m_trDS0 = info.descriptorAllocator->Allocate(info.device, m_transport.SetLayout(0));
-    m_trDS1 = info.descriptorAllocator->Allocate(info.device, m_transport.SetLayout(1));
-    m_trDS2 = info.descriptorAllocator->Allocate(info.device, m_transport.SetLayout(2));
-    m_trDS3 = info.descriptorAllocator->Allocate(info.device, m_transport.SetLayout(3));
-    m_tmDS  = info.descriptorAllocator->Allocate(info.device, m_tonemap.SetLayout(0));
+    m_trDS0 = info.gpu.descriptorAllocator->Allocate(info.gpu.device, m_transport.SetLayout(0));
+    m_trDS1 = info.gpu.descriptorAllocator->Allocate(info.gpu.device, m_transport.SetLayout(1));
+    m_trDS2 = info.gpu.descriptorAllocator->Allocate(info.gpu.device, m_transport.SetLayout(2));
+    m_trDS3 = info.gpu.descriptorAllocator->Allocate(info.gpu.device, m_transport.SetLayout(3));
+    m_tmDS  = info.gpu.descriptorAllocator->Allocate(info.gpu.device, m_tonemap.SetLayout(0));
 
-    WriteDescriptors(info.device, info);
+    WriteDescriptors(info.gpu.device, info);
 
-    QueryDeviceLimits(info.physicalDevice);
+    QueryDeviceLimits(info.gpu.physicalDevice);
     {
         VkQueryPoolCreateInfo qi{};
         qi.sType      = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
         qi.queryType  = VK_QUERY_TYPE_TIMESTAMP;
         qi.queryCount = kTsSlots * (1u + kCostClasses);
-        if (vkCreateQueryPool(info.device, &qi, nullptr, &m_tsPool) != VK_SUCCESS)
+        if (vkCreateQueryPool(info.gpu.device, &qi, nullptr, &m_tsPool) != VK_SUCCESS)
         {
             m_tsPool = VK_NULL_HANDLE;
             LOG_WARN("TileRenderer: no timestamp query pool; the trace scheduler stays at one unit per frame");
@@ -163,7 +163,7 @@ void TileRenderer::RebindOutput(const InitInfo& info)
 {
     m_outputImage = info.outputImage;
     m_outputView  = info.outputImageView;
-    WriteDescriptors(info.device, info);
+    WriteDescriptors(info.gpu.device, info);
 }
 
 void TileRenderer::SeedUnitCosts(const double (&ms)[kCostClasses], int ssaa)
@@ -318,12 +318,12 @@ void TileRenderer::Shutdown(VkDevice device, VmaAllocator allocator)
 
 void TileRenderer::Resize(const InitInfo& info)
 {
-    DestroyTargets(info.device, info.allocator);
+    DestroyTargets(info.gpu.device, info.gpu.allocator);
     m_extent      = info.extent;
     m_outputImage = info.outputImage;
     m_outputView  = info.outputImageView;
     CreateTargets(info);
-    WriteDescriptors(info.device, info);
+    WriteDescriptors(info.gpu.device, info);
 }
 
 
@@ -336,26 +336,26 @@ void TileRenderer::CreateTargets(const InitInfo& info)
     // clear-to-black at the start of each sweep (vkCmdClearColorImage).
     const VkImageUsageFlags accUsage =
         VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    m_hdrColor.Create(info.allocator, info.device,
+    m_hdrColor.Create(info.gpu.allocator, info.gpu.device,
                       info.extent.width, info.extent.height,
                       kHdrFormat, accUsage);
-    m_hitMask.Create(info.allocator, info.device,
+    m_hitMask.Create(info.gpu.allocator, info.gpu.device,
                      info.extent.width, info.extent.height,
                      kUintFormat, accUsage);
-    m_stepCount.Create(info.allocator, info.device,
+    m_stepCount.Create(info.gpu.allocator, info.gpu.device,
                        info.extent.width, info.extent.height,
                        kUintFormat, accUsage);
-    m_closestR.Create(info.allocator, info.device,
+    m_closestR.Create(info.gpu.allocator, info.gpu.device,
                       info.extent.width, info.extent.height,
                       kFloatFormat, accUsage);
-    m_ssaaCount.Create(info.allocator, info.device,
+    m_ssaaCount.Create(info.gpu.allocator, info.gpu.device,
                        info.extent.width, info.extent.height,
                        kUintFormat, accUsage);
-    m_escapeDir.Create(info.allocator, info.device,
+    m_escapeDir.Create(info.gpu.allocator, info.gpu.device,
                        info.extent.width, info.extent.height,
                        kHdrFormat, accUsage);
 
-    m_bloom.CreateImages(info.device, info.allocator, info.extent);
+    m_bloom.CreateImages(info.gpu.device, info.gpu.allocator, info.extent);
 
 }
 
@@ -485,7 +485,7 @@ void TileRenderer::WriteDescriptors(VkDevice device, const InitInfo& info) {
     vkUpdateDescriptorSets(device, n, writes.data(), 0, nullptr);
 
     // The bloom chain reads the HDR image and owns its mip levels.
-    m_bloom.Bind(device, *info.descriptorAllocator, m_bloomPipes, m_hdrColor.GetView());
+    m_bloom.Bind(device, *info.gpu.descriptorAllocator, m_bloomPipes, m_hdrColor.GetView());
 }
 
 // --------------------------------------------------------------------------

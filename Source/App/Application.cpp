@@ -677,11 +677,7 @@ bool Application::DrawPostSettingsControls()
 SparseRenderer::InitInfo Application::MakeSparseInfo(VkExtent2D extent, VkImage out, VkImageView outView)
 {
     SparseRenderer::InitInfo info{};
-    info.device               = m_renderer.GetDevice();
-    info.physicalDevice       = m_renderer.GetPhysicalDevice();
-    info.allocator            = m_renderer.GetAllocator();
-    info.descriptorAllocator  = &m_renderer.GetDescriptorAllocator();
-    info.pipelineCache        = &m_renderer.GetPipelineCache();
+    info.gpu                  = m_renderer.Gpu();
     info.extent               = extent;
     info.outputImage          = out;
     info.outputImageView      = outView;
@@ -694,11 +690,7 @@ SparseRenderer::InitInfo Application::MakeSparseInfo(VkExtent2D extent, VkImage 
 TileRenderer::InitInfo Application::MakeTileInfo(VkExtent2D extent)
 {
     TileRenderer::InitInfo info{};
-    info.device               = m_renderer.GetDevice();
-    info.physicalDevice       = m_renderer.GetPhysicalDevice();
-    info.allocator            = m_renderer.GetAllocator();
-    info.descriptorAllocator  = &m_renderer.GetDescriptorAllocator();
-    info.pipelineCache        = &m_renderer.GetPipelineCache();
+    info.gpu                  = m_renderer.Gpu();
     info.extent               = extent;
     info.outputImage          = m_renderer.GetStorageImage();
     info.outputImageView      = m_renderer.GetStorageImageView();

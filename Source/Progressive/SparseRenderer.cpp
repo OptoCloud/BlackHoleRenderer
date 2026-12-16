@@ -86,8 +86,8 @@ static_assert(sizeof(PushReconstruct) == 8, "PushReconstruct must match the shad
 
 void SparseRenderer::Init(const InitInfo& info)
 {
-    m_device          = info.device;
-    m_allocator       = info.allocator;
+    m_device          = info.gpu.device;
+    m_allocator       = info.gpu.allocator;
     m_extent          = info.extent;
     m_outputImage     = info.outputImage;
     m_outputImageView = info.outputImageView;
@@ -95,7 +95,7 @@ void SparseRenderer::Init(const InitInfo& info)
     m_sky             = info.skyRenderer;
 
     // Camera UBO
-    m_cameraUBO.Create(info.allocator, sizeof(CameraData),
+    m_cameraUBO.Create(info.gpu.allocator, sizeof(CameraData),
                        VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                        VMA_MEMORY_USAGE_CPU_TO_GPU);
 
@@ -104,18 +104,18 @@ void SparseRenderer::Init(const InitInfo& info)
     CreateHiddenMaskBuffer(nullptr, 0, 0);
 
     m_singlePrecision = info.singlePrecision;
-    m_pipelineCache   = info.pipelineCache;
+    m_pipelineCache   = info.gpu.pipelineCache;
 
-    CreatePipelines(info.device, *info.pipelineCache);
+    CreatePipelines(info.gpu.device, *info.gpu.pipelineCache);
 
-    m_genDS  = info.descriptorAllocator->Allocate(info.device, m_generate.SetLayout(0));
-    m_fixDS  = info.descriptorAllocator->Allocate(info.device, m_fixup.SetLayout(0));
-    m_trDS0  = info.descriptorAllocator->Allocate(info.device, m_transport.SetLayout(0));
-    m_trDS1  = info.descriptorAllocator->Allocate(info.device, m_transport.SetLayout(1));
-    m_trDS2  = info.descriptorAllocator->Allocate(info.device, m_transport.SetLayout(2));
-    m_recDS  = info.descriptorAllocator->Allocate(info.device, m_reconstruct.SetLayout(0));
+    m_genDS  = info.gpu.descriptorAllocator->Allocate(info.gpu.device, m_generate.SetLayout(0));
+    m_fixDS  = info.gpu.descriptorAllocator->Allocate(info.gpu.device, m_fixup.SetLayout(0));
+    m_trDS0  = info.gpu.descriptorAllocator->Allocate(info.gpu.device, m_transport.SetLayout(0));
+    m_trDS1  = info.gpu.descriptorAllocator->Allocate(info.gpu.device, m_transport.SetLayout(1));
+    m_trDS2  = info.gpu.descriptorAllocator->Allocate(info.gpu.device, m_transport.SetLayout(2));
+    m_recDS  = info.gpu.descriptorAllocator->Allocate(info.gpu.device, m_reconstruct.SetLayout(0));
 
-    WriteDescriptors(info.device, info);
+    WriteDescriptors(info.gpu.device, info);
 
     SetQuality(m_quality);
     m_density = m_qualityParams.initialDensity;
@@ -143,12 +143,12 @@ void SparseRenderer::Shutdown(VkDevice device, VmaAllocator allocator)
 void SparseRenderer::Resize(const InitInfo& info)
 {
     // Simply recreate all targets. Pipelines/layouts are stable.
-    DestroyTargets(info.device, info.allocator);
+    DestroyTargets(info.gpu.device, info.gpu.allocator);
     m_extent          = info.extent;
     m_outputImage     = info.outputImage;
     m_outputImageView = info.outputImageView;
     CreateTargets(info);
-    WriteDescriptors(info.device, info);
+    WriteDescriptors(info.gpu.device, info);
 
 
     m_needsReset = true;
@@ -167,14 +167,14 @@ void SparseRenderer::CreateTargets(const InitInfo& info)
     const auto h = info.extent.height;
 
     // Written only by the compute passes.
-    m_accumColor.Create(info.allocator, info.device, w, h, kAccumFormat, VK_IMAGE_USAGE_STORAGE_BIT);
-    m_sampleMap.Create(info.allocator, info.device, w, h, kMaskFormat, VK_IMAGE_USAGE_STORAGE_BIT);
+    m_accumColor.Create(info.gpu.allocator, info.gpu.device, w, h, kAccumFormat, VK_IMAGE_USAGE_STORAGE_BIT);
+    m_sampleMap.Create(info.gpu.allocator, info.gpu.device, w, h, kMaskFormat, VK_IMAGE_USAGE_STORAGE_BIT);
 
     const uint32_t maxSamples = w * h;
-    m_sampleListBuf.Create(info.allocator, sizeof(uint32_t) * maxSamples,
+    m_sampleListBuf.Create(info.gpu.allocator, sizeof(uint32_t) * maxSamples,
                            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                            VMA_MEMORY_USAGE_GPU_ONLY);
-    m_sampleCountBuf.Create(info.allocator, sizeof(uint32_t) * 4,
+    m_sampleCountBuf.Create(info.gpu.allocator, sizeof(uint32_t) * 4,
                             VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                             VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
                             VK_BUFFER_USAGE_TRANSFER_DST_BIT,
