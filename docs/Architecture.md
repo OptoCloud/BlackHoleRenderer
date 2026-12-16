@@ -44,6 +44,25 @@ Each folder is a static library unless noted. They are listed in the order the t
 | `LabHost` | The window + Vulkan + ImGui harness shared by FlareLab and ParticleLab, built from the `Renderer` wrappers without the full `Renderer`. |
 | `FlareLab`, `ParticleLab`, `Tools` (executables) | See [Executables](#executables). |
 
+### Layers
+
+Every library includes `Source/`, so the link graph does not stop an include; `tools/check-layers.sh` does (see [Building](Building.md#layer-rules)). Each folder sits on a layer and includes only headers from its own or a lower layer; folders marked CPU never include a GPU folder.
+
+| Layer | Folders | Kind |
+|---|---|---|
+| 0 base | `Utils` | CPU |
+| 1 platform | `Platform`, `VR` | |
+| 2 GPU device | `Renderer` | GPU |
+| 3 domain | `Physics`, `Sky`, `Universe`, `Scene`, `BlackHole`, `PostProcessCore` | CPU |
+| 4 services | `Assets`, `PostProcessBackend`, `ParticleBackend` | CPU (`ParticleBackend`: either) |
+| 5 passes | `FlatSpace`, `PostProcessGpu` | GPU |
+| 6 full-render tracer | `Trace` | GPU |
+| 7 preview tracer | `Progressive` | GPU |
+| 8 UI | `UI`, `LabHost` | |
+| 9 programs | `App`, `Tools`, `PostProcessor`, `FlareLab`, `ParticleLab` | |
+
+The GPU device layer sits under the domain so that it knows neither cameras nor files. Known exceptions, listed in `tools/layer-allowlist.txt` until they are fixed: `Renderer` includes `Scene/CameraData.h` (the camera UBO), `Assets/ExrWriter.h` (EXR capture) and `FlatSpace/SkyRenderer.h` (the flat sky pass it records), and `Sky/SkyModel.h` has `using namespace glm` to mirror the HLSL. `App` is one folder for both `AppCore` (no Vulkan) and the executable, so the check does not separate them.
+
 ## Shaders (`Shaders/`)
 
 Every entry-point shader is listed in `BHR_SHADERS` in `cmake/CompileShaders.cmake`, has entry point `main`, and compiles to `build/Shaders/<folder>/<name>.spv`. The build copies these to `<bin dir>/Shaders/`, and the programs load them from `Shaders/...` relative to the working directory. Files not listed as entry points are includes.

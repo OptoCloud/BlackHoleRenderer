@@ -20,7 +20,7 @@ the doc when they disagree.
 
 ```
 CMakeLists.txt CMakePresets.json vcpkg.json vcpkg-configuration.json vcpkg-overlay/ cmake/
-Source/   C++20 modules (App, BlackHole, Trace, Progressive, Renderer, Physics, PostProcess*, VR, UI, ...)
+Source/   C++20 libraries, one folder each (App, BlackHole, Trace, Progressive, Renderer, Physics, PostProcess*, VR, UI, ...)
 Shaders/  HLSL compute shaders, one folder per area (BlackHole, Progressive, Post, Tests, ...)
 Tests/    BlackHoleTests (GTest) and the GPU shader harness
 Assets/   runtime assets
@@ -90,6 +90,10 @@ folders lowercase (`cmake/`, `docs/`), docs Title-Case-With-Hyphens
 - **Include rules.** `tools/check-includes.sh` (CI and pre-commit): `App/Application.h` only
   from `Source/App/*.cpp`, `json.hpp` only in `.cpp` (headers use `json_fwd.hpp`), `imgui.h`
   only in `Source/UI`, `Source/App/Ui` and the labs. Its allowlist only shrinks.
+- **Layers.** `tools/check-layers.sh` (CI and pre-commit): each `Source/` folder has a layer
+  (table in the script, [Architecture](docs/Architecture.md#layers)); include only from your
+  own or a lower layer, no Vulkan folder from a CPU one, no `using namespace` or anonymous
+  namespace in headers. A new folder gets a row there. Its allowlist only shrinks.
 - **Modern C++.** Refactors and new code use modern C++20: `std::span`, `std::array`,
   `std::string_view`, `enum class`, `constexpr`, `std::optional` / `std::variant`, RAII and
   `std::unique_ptr` instead of Create/Destroy pairs, structured bindings. No C-style code

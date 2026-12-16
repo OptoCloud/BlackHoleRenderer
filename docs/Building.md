@@ -159,6 +159,17 @@ is included only under `Source/UI/`, `Source/App/Ui/`, `Source/FlareLab/` and
 break a rule; `--list` prints every violation). CI runs it next to the size check and the
 pre-commit hook runs it after the size check.
 
+## Layer rules
+
+`tools/check-layers.sh` gives every `Source/` folder a layer (the table at the top of the
+script; `--table` prints it, [Architecture](Architecture.md#layers) explains it) and fails
+when a file includes a header of a folder on a higher layer, when a CPU folder includes a GPU
+(Vulkan) folder, or when a header has a `using namespace` directive or an anonymous
+namespace. A folder missing from the table fails outright. The violations present when the
+check came in are listed in `tools/layer-allowlist.txt` (rule, file, included header), which
+may only shrink (`--update`, `--list` as above). CI and the pre-commit hook run it after the
+include check.
+
 Related layering: `Utils` has no Vulkan (`VK_CHECK` is `Renderer/VkCheck.h`); the post
 settings (`PostProcessCore/PostSettings.h`) carry no per-pixel code, which only
 `PostKernels.h` brings in.
