@@ -84,3 +84,46 @@ TEST(FarTier, CullsOnlyWhenNothingVisibleIsDisplaced)
 
     EXPECT_FALSE(EvalFarTier(At(5.0e4), {}).culled);    // looking at it: not culled
 }
+
+// The reach of what a body draws: the largest of its disk, star and object.
+TEST(FarTier, FeatureRadiusOfABody)
+{
+    BlackHoleParams b;
+    b.mass = 2.0;
+    b.diskEnabled = false;
+    EXPECT_EQ(FarFeatureRadius(b), 0.0);
+    b.diskEnabled = true;
+    b.diskOuterRadius = 30.0;
+    EXPECT_DOUBLE_EQ(FarFeatureRadius(b), 30.0);
+    b.starEnabled = true;
+    b.starDistanceM = 60.0f;                    // (60 + 4) M = 128
+    EXPECT_DOUBLE_EQ(FarFeatureRadius(b), 128.0);
+    b.objEnabled = true;
+    b.objDistanceM = 100.0f;
+    b.objHalfSizeM = 2.0f;                      // (100 + 8) M = 216
+    EXPECT_DOUBLE_EQ(FarFeatureRadius(b), 216.0);
+}
+
+// UpdateFarTier works on the body it is given, wherever it is, and keeps the hysteresis.
+TEST(FarTier, UpdateUsesTheGivenBody)
+{
+    BlackHoleParams body;
+    body.center = DVec3(1e6, -3e5, 0.0);        // not at the origin
+    body.diskOuterRadius = 60.0;
+    const double t = 2.0 * 60.0 / 1e-3;         // the sky-only threshold for this view
+    auto view = [&](double d) {
+        return FarView{.camPos = body.center + DVec3(d, 0.0, 0.0), .forward = DVec3(-1.0, 0.0, 0.0),
+                       .fovY = 1.0, .heightPx = 1000, .aspect = 1.0, .tolerancePx = 1.0};
+    };
+    FarTierState s = UpdateFarTier({}, body, view(t * 1.01));
+    EXPECT_EQ(s.tier, 1);
+    EXPECT_NEAR(s.skyDist, t, 1e-6);
+    s = UpdateFarTier(s, body, view(t * 0.97));
+    EXPECT_EQ(s.tier, 1);                       // hysteresis band
+    s = UpdateFarTier(s, body, view(t * 0.94));
+    EXPECT_EQ(s.tier, 0);
+    // The same camera judged against a body at the origin: about 1.04e6 M away, sky only.
+    const FarTierState o = UpdateFarTier({}, BlackHoleParams{}, view(10.0));
+    EXPECT_NEAR(o.dist, glm::length(body.center + DVec3(10.0, 0.0, 0.0)), 1e-6);
+    EXPECT_EQ(o.tier, 1);
+}

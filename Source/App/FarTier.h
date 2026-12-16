@@ -13,6 +13,7 @@
 //                      or the hole is outside the view by more than S/d + 8 M / (d N p),
 //                      the radius inside which the sky is displaced by N/2 px or more.
 
+#include "BlackHole/BlackHoleParams.h"
 #include "Utils/Math.h"
 
 #include <algorithm>
@@ -74,6 +75,42 @@ inline FarTierState EvalFarTier(const FarTierInput& in, const FarTierState& prev
     out.culled = culled && tier < 2;
     out.tier   = culled ? 2 : tier;
     return out;
+}
+
+// Reach of what a body draws around itself (disk, star, object), in scene units; 0 = none.
+[[nodiscard]] inline double FarFeatureRadius(const BlackHoleParams& body)
+{
+    double r = 0.0;
+    if (body.diskEnabled) r = std::max(r, static_cast<double>(body.diskOuterRadius));
+    if (body.starEnabled) r = std::max(r, (body.starDistanceM + 4.0) * body.mass);
+    if (body.objEnabled)  r = std::max(r, (body.objDistanceM + 4.0 * body.objHalfSizeM) * body.mass);
+    return r;
+}
+
+// The viewer, for UpdateFarTier.
+struct FarView
+{
+    DVec3    camPos{0.0};               // world position
+    DVec3    forward{1.0, 0.0, 0.0};    // unit view direction
+    double   fovY        = 1.0;         // radians
+    uint32_t heightPx    = 1080;
+    double   aspect      = 16.0 / 9.0;
+    double   tolerancePx = 1.0;         // N
+};
+
+// This frame's tier of `body` (the parameters of the body in question, not a global one),
+// from the last frame's (hysteresis).
+[[nodiscard]] inline FarTierState UpdateFarTier(const FarTierState& prev, const BlackHoleParams& body, const FarView& view)
+{
+    return EvalFarTier({.mass          = body.mass,
+                        .rel           = view.camPos - body.center,
+                        .forward       = view.forward,
+                        .fovY          = view.fovY,
+                        .heightPx      = view.heightPx,
+                        .aspect        = view.aspect,
+                        .tolerancePx   = view.tolerancePx,
+                        .featureRadius = FarFeatureRadius(body)},
+                       prev);
 }
 
 } // namespace bhr

@@ -110,8 +110,6 @@ private:
     void ReloadSkyMergedCube(const std::string& path);
 
     // ---- Distance tiers: when the hole stops mattering to the picture (App/FarTier.h) ----
-    void UpdateFarTier(double fovY, uint32_t heightPx, double aspect);
-    double FarFeatureRadius() const;    // disk / star / object reach around the hole
     // Sky-only tier: the unresolved disk (and star / object) as one point of light. Its
     // flux is measured by tracing a small probe image of the hole region (32x32) and
     // scaled by 1/d^2 between probes.

@@ -673,31 +673,6 @@ bool Application::DrawPostSettingsControls()
     return ch;
 }
 
-double Application::FarFeatureRadius() const
-{
-    const BlackHoleParams& bp = m_blackHole.Params();
-    double r = 0.0;
-    if (bp.diskEnabled) r = std::max(r, static_cast<double>(bp.diskOuterRadius));
-    if (bp.starEnabled) r = std::max(r, (bp.starDistanceM + 4.0) * bp.mass);
-    if (bp.objEnabled)  r = std::max(r, (bp.objDistanceM + 4.0 * bp.objHalfSizeM) * bp.mass);
-    return r;
-}
-
-void Application::UpdateFarTier(double fovY, uint32_t heightPx, double aspect)
-{
-    const BlackHoleParams& bp = m_blackHole.Params();
-    FarTierInput in;
-    in.mass        = bp.mass;
-    in.rel         = m_camera.GetWorldPosition() - bp.center;
-    in.forward     = m_camera.GetForward();
-    in.fovY        = fovY;
-    in.heightPx    = heightPx;
-    in.aspect      = aspect;
-    in.tolerancePx = m_mode.farPixels;
-    in.featureRadius = std::max(in.featureRadius, FarFeatureRadius());
-    m_far = EvalFarTier(in, m_far);
-}
-
 SparseRenderer::InitInfo Application::MakeSparseInfo(VkExtent2D extent, VkImage out, VkImageView outView)
 {
     SparseRenderer::InitInfo info{};
@@ -754,7 +729,7 @@ void Application::UpdateFarPoint(double fovY, uint32_t heightPx)
     const BlackHoleParams& bp = m_blackHole.Params();
     const DVec3  rel    = m_camera.GetWorldPosition() - bp.center;      // hole -> camera
     const double d      = glm::length(rel);
-    const double reach  = FarFeatureRadius() + 4.0 * bp.mass;
+    const double reach  = FarFeatureRadius(bp) + 4.0 * bp.mass;
     const double sigma  = 0.5 * fovY / std::max(heightPx, 1u);         // half a pixel
     if (reach <= 4.0 * bp.mass || d <= 2.0 * reach)
     {
@@ -1124,7 +1099,10 @@ void Application::MainLoop()
         }
 
         UpdateUniverseNav();
-        UpdateFarTier(m_camera.GetFovY(), extent.height, aspect);
+        m_far = UpdateFarTier(m_far, m_blackHole.Params(),
+                              {.camPos = m_camera.GetWorldPosition(), .forward = m_camera.GetForward(),
+                               .fovY = m_camera.GetFovY(), .heightPx = extent.height, .aspect = aspect,
+                               .tolerancePx = m_mode.farPixels});
         RenderMode effective = EffectiveMode(m_mode, ModeIn());
 
         // When auto-mode flips from Progressive -> Full (or vice versa),
