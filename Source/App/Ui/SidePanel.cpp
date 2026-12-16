@@ -33,11 +33,8 @@ bool Application::BeginSidePanel()
     const float w = ui::SideBarWidth(left, vp->Size.x, sc);
     const float e = 1.0f - (1.0f - m_panelAnim) * (1.0f - m_panelAnim);   // ease-out
     m_panelWidthPx = left ? 0.0f : w * e;       // only the right panel takes room from the view's widgets
-    ImGui::SetNextWindowPos(ImVec2(left ? vp->Pos.x - w + w * e : vp->Pos.x + vp->Size.x - w * e, vp->Pos.y));
-    ImGui::SetNextWindowSize(ImVec2(w, vp->Size.y - StatusBarHeight()));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-    ImGui::Begin("##sidepanel", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
-    ImGui::PopStyleVar();
+    ui::BeginDocked("##sidepanel", ImVec2(left ? vp->Pos.x - w + w * e : vp->Pos.x + vp->Size.x - w * e, vp->Pos.y),
+                    ImVec2(w, vp->Size.y - StatusBarHeight()));
 
     if (m_menuKind == MenuKind::Pause)
     {

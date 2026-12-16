@@ -126,12 +126,8 @@ void Application::DrawTimelineDock()
     const float w = vp->Size.x - m_panelWidthPx;
     if (w < 260.0f * sc)
         return;
-    ImGui::SetNextWindowPos(ImVec2(vp->Pos.x, vp->Pos.y + vp->Size.y - barH - dockH));
-    ImGui::SetNextWindowSize(ImVec2(w, dockH));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-    ImGui::Begin("##timelinedock", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
-                                            | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    ImGui::PopStyleVar();
+    ui::BeginDocked("##timelinedock", ImVec2(vp->Pos.x, vp->Pos.y + vp->Size.y - barH - dockH), ImVec2(w, dockH),
+                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
     const bool empty = m_timeline.Empty();
     const bool locked = RenderLocked();

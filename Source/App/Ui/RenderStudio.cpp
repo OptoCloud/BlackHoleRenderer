@@ -66,11 +66,7 @@ void Application::DrawRenderStudio()
     ImGuiViewport* vp = ImGui::GetMainViewport();
     const float sc = ui::Scale();
     const float w = std::min(440.0f * sc, vp->Size.x * 0.9f);
-    ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x - w, vp->Pos.y));
-    ImGui::SetNextWindowSize(ImVec2(w, vp->Size.y));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-    ImGui::Begin("##renderstudio", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
-    ImGui::PopStyleVar();
+    ui::BeginDocked("##renderstudio", ImVec2(vp->Pos.x + vp->Size.x - w, vp->Pos.y), ImVec2(w, vp->Size.y));
 
     if (m_studioStep == StudioStep::Rendering && m_renderMode == RenderMode::Full && m_tile.IsComplete()
         && m_lastEffectiveMode == RenderMode::Full && glfwGetTime() - m_hudTraceStart > 0.2)

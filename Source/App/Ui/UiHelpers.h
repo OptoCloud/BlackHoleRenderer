@@ -62,6 +62,23 @@ void LockedText(char (&buf)[N], const char* reason)
     std::snprintf(buf, N, "LOCKED: %s", reason);
 }
 
+namespace ui {
+
+// A docked, square-cornered panel window without decoration, placed at pos with the given
+// size. Like ImGui::Begin, the caller always calls ImGui::End.
+inline bool BeginDocked(const char* id, ImVec2 pos, ImVec2 size, ImGuiWindowFlags extra = 0)
+{
+    ImGui::SetNextWindowPos(pos);
+    ImGui::SetNextWindowSize(size);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    const bool open = ImGui::Begin(id, nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
+                                                    | ImGuiWindowFlags_NoSavedSettings | extra);
+    ImGui::PopStyleVar();
+    return open;
+}
+
+} // namespace ui
+
 inline float StatusBarHeight() { return ui::StatusBarHeight(ui::Scale()); }
 
 // HUD drawing: drawn on the swapchain only, so it is never part of a saved render.
