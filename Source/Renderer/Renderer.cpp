@@ -1,6 +1,5 @@
 #include "Renderer.h"
 #include "Platform/Window.h"
-#include "FlatSpace/SkyRenderer.h"
 #include "Utils/Log.h"
 #include "Renderer/VkHelpers.h"
 
@@ -20,7 +19,7 @@ Renderer::~Renderer()
     Shutdown();
 }
 
-void Renderer::Init(Window& window, SkyRenderer& sky, const InitOptions& options)
+void Renderer::Init(Window& window, const InitOptions& options)
 {
     m_renderExtentOverride = (options.renderExtent.width != 0 && options.renderExtent.height != 0)
                            ? options.renderExtent : VkExtent2D{0, 0};
@@ -51,8 +50,7 @@ void Renderer::Init(Window& window, SkyRenderer& sky, const InitOptions& options
     if (options.onReadyToPresent)
         options.onReadyToPresent();
 
-    sky.Init(m_device.GetDevice(), m_allocator, m_device.GetGraphicsQueue(), m_device.GetGraphicsQueueFamily());
-    InitSkyPipeline(sky);
+    InitStorageImage();
 
     LOG_INFO("Renderer initialized");
 }
@@ -63,7 +61,8 @@ void Renderer::Shutdown()
 
     m_device.WaitIdle();
 
-    ShutdownSkyPipeline();
+    m_display.Destroy(m_device.GetDevice(), m_allocator);
+    m_storageImage.Destroy(m_allocator, m_device.GetDevice());
     m_timestamps.Shutdown(m_device.GetDevice());
     m_pipelineCache.Shutdown(m_device.GetDevice());
     m_descriptorAllocator.Shutdown(m_device.GetDevice());
@@ -80,7 +79,7 @@ void Renderer::Shutdown()
     m_context.Shutdown();
 }
 
-void Renderer::InitSkyPipeline(SkyRenderer& sky)
+void Renderer::InitStorageImage()
 {
     auto device = m_device.GetDevice();
     auto extent = GetRenderExtent();
@@ -90,109 +89,12 @@ void Renderer::InitSkyPipeline(SkyRenderer& sky)
                           extent.width, extent.height,
                           VK_FORMAT_R16G16B16A16_SFLOAT,
                           VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
-
-    // Camera UBO (persistently mapped)
-    m_cameraUBO.Create(m_allocator, sizeof(CameraData),
-                       VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                       VMA_MEMORY_USAGE_CPU_TO_GPU);
-
-    // Load sky shader + reflect layouts directly from the SPIR-V.
-    m_skyPass.Create(device, &m_pipelineCache, "Shaders/FlatSpace/SkyTrace.spv", 2);
-
-    // Allocate descriptor sets
-    m_skyDS0 = m_descriptorAllocator.Allocate(device, m_skyPass.SetLayout(0));
-    m_skyDS1 = m_descriptorAllocator.Allocate(device, m_skyPass.SetLayout(1));
-
-    // Write set 0: camera UBO + storage image
-    VkDescriptorBufferInfo bufInfo{};
-    bufInfo.buffer = m_cameraUBO.GetBuffer();
-    bufInfo.offset = 0;
-    bufInfo.range = sizeof(CameraData);
-
-    VkDescriptorImageInfo imgInfo{};
-    imgInfo.imageView = m_storageImage.GetView();
-    imgInfo.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-
-    VkWriteDescriptorSet writes[2] = {};
-    writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    writes[0].dstSet = m_skyDS0;
-    writes[0].dstBinding = 0;
-    writes[0].descriptorCount = 1;
-    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    writes[0].pBufferInfo = &bufInfo;
-
-    writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    writes[1].dstSet = m_skyDS0;
-    writes[1].dstBinding = 1;
-    writes[1].descriptorCount = 1;
-    writes[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-    writes[1].pImageInfo = &imgInfo;
-
-    vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
-
-    RefreshSkyDescriptor(sky);
+    ++m_storageGeneration;
 
     m_display.Create(device, &m_pipelineCache);
     m_display.Bind(device, m_allocator, m_descriptorAllocator, m_storageImage.GetView(), extent);
 
-    LOG_INFO("Sky compute pipeline created ({}x{})", extent.width, extent.height);
-}
-
-void Renderer::RefreshSkyDescriptor(SkyRenderer& sky)
-{
-    VkDevice device = m_device.GetDevice();
-
-    // Set 1: cubemap (binding 0, SAMPLED_IMAGE) + sampler (binding 1, SAMPLER)
-    VkDescriptorImageInfo cubemapInfo{};
-    cubemapInfo.imageView   = sky.GetCubemapView();
-    cubemapInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-    VkDescriptorImageInfo samplerInfo{};
-    samplerInfo.sampler = sky.GetSampler();
-
-    VkWriteDescriptorSet skyWrites[2] = {};
-    skyWrites[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    skyWrites[0].dstSet = m_skyDS1;
-    skyWrites[0].dstBinding = 0;
-    skyWrites[0].descriptorCount = 1;
-    skyWrites[0].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-    skyWrites[0].pImageInfo = &cubemapInfo;
-
-    skyWrites[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    skyWrites[1].dstSet = m_skyDS1;
-    skyWrites[1].dstBinding = 1;
-    skyWrites[1].descriptorCount = 1;
-    skyWrites[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
-    skyWrites[1].pImageInfo = &samplerInfo;
-
-    vkUpdateDescriptorSets(device, 2, skyWrites, 0, nullptr);
-}
-
-void Renderer::SetSkyBlackHoleBuffer(VkBuffer buffer, VkDeviceSize size)
-{
-    VkDescriptorBufferInfo info{};
-    info.buffer = buffer;
-    info.offset = 0;
-    info.range  = size;
-
-    VkWriteDescriptorSet w{};
-    w.sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    w.dstSet          = m_skyDS1;
-    w.dstBinding      = 2;
-    w.descriptorCount = 1;
-    w.descriptorType  = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    w.pBufferInfo     = &info;
-    vkUpdateDescriptorSets(m_device.GetDevice(), 1, &w, 0, nullptr);
-}
-
-void Renderer::ShutdownSkyPipeline()
-{
-    auto device = m_device.GetDevice();
-
-    m_display.Destroy(device, m_allocator);
-    m_skyPass.Destroy(device);
-    m_cameraUBO.Destroy(m_allocator);
-    m_storageImage.Destroy(m_allocator, device);
+    LOG_INFO("Storage image created ({}x{})", extent.width, extent.height);
 }
 
 void Renderer::TransitionImage(VkCommandBuffer cmd, VkImage image,
@@ -201,40 +103,6 @@ void Renderer::TransitionImage(VkCommandBuffer cmd, VkImage image,
                                 VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess)
 {
     CmdImageBarrier(cmd, image, oldLayout, newLayout, srcStage, srcAccess, dstStage, dstAccess);
-}
-
-void Renderer::DispatchSky(const CameraData& camData)
-{
-    auto cmd = GetCurrentCmd();
-    auto extent = GetRenderExtent();
-
-    // Upload camera data
-    CmdUpdateUniform(cmd, m_cameraUBO.GetBuffer(), &camData, static_cast<uint32_t>(sizeof(CameraData)));
-
-    m_timestamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, "SkyBegin");
-
-    // Transition storage image to GENERAL
-    TransitionImage(cmd, m_storageImage.GetImage(),
-                    VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
-                    VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
-                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
-
-    // Bind pipeline and descriptors
-    const VkDescriptorSet sets[] = {m_skyDS0, m_skyDS1};
-    m_skyPass.Bind(cmd, sets, 2);
-
-    // Push constants: width, height, the far tier's point lens and point of light.
-    struct { uint32_t width, height, pad0, pad1; float lens[4]; float point[4]; } pc{
-        extent.width, extent.height, 0u, 0u,
-        {m_skyLens[0], m_skyLens[1], m_skyLens[2], m_skyLens[3]},
-        {m_skyPoint[0], m_skyPoint[1], m_skyPoint[2], m_skyPoint[3]}};
-    static_assert(sizeof(pc) == 48);
-    m_skyPass.Push(cmd, pc);
-
-    // Dispatch
-    vkCmdDispatch(cmd, (extent.width + 7) / 8, (extent.height + 7) / 8, 1);
-
-    m_timestamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, "SkyEnd");
 }
 
 void Renderer::BlitToSwapchain()
@@ -568,9 +436,9 @@ bool Renderer::SetRenderExtent(VkExtent2D extent)
 
 void Renderer::RecreateStorageImage()
 {
-    // Before the sky pipeline exists (the start-up screen presents earlier) there is no storage
-    // image to replace; InitSkyPipeline creates it at the then-current size.
-    if (m_skyDS0 == VK_NULL_HANDLE)
+    // Before Init has made it (the start-up screen presents earlier) there is no storage
+    // image to replace; InitStorageImage creates it at the then-current size.
+    if (m_storageImage.GetImage() == VK_NULL_HANDLE)
         return;
     auto device = m_device.GetDevice();
     auto extent = GetRenderExtent();
@@ -587,19 +455,7 @@ void Renderer::RecreateStorageImage()
                           VK_FORMAT_R16G16B16A16_SFLOAT,
                           VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
 
-    // Update sky descriptor set 0 binding 1 to the new image view.
-    VkDescriptorImageInfo imgInfo{};
-    imgInfo.imageView   = m_storageImage.GetView();
-    imgInfo.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-
-    VkWriteDescriptorSet w{};
-    w.sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    w.dstSet          = m_skyDS0;
-    w.dstBinding      = 1;
-    w.descriptorCount = 1;
-    w.descriptorType  = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-    w.pImageInfo      = &imgInfo;
-    vkUpdateDescriptorSets(device, 1, &w, 0, nullptr);
+    ++m_storageGeneration;   // the passes writing it rebind (SkyTracePass)
 
     m_display.Bind(device, m_allocator, m_descriptorAllocator, m_storageImage.GetView(), extent);
 

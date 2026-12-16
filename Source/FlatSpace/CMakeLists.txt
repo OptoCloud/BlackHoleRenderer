@@ -1,5 +1,6 @@
 add_library(FlatSpace STATIC
     SkyRenderer.cpp
+    SkyTracePass.cpp
 )
 target_include_directories(FlatSpace PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 

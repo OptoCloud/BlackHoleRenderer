@@ -1,10 +1,12 @@
 #pragma once
 
 // App/State/LiveView.h - what is on screen between full renders: the realtime preview
-// tracer, its settle / hold bookkeeping, and the GPU post chains over the preview and over
-// the full render. GPU objects (not CPU-testable); the decisions about them are elsewhere.
+// tracer, its settle / hold bookkeeping, the far tier's flat sky pass, and the GPU post
+// chains over the preview and over the full render. GPU objects (not CPU-testable); the
+// decisions about them are elsewhere.
 
 #include "App/State/PreviewSettings.h"
+#include "FlatSpace/SkyTracePass.h"
 #include "PostProcessCore/PostSettings.h"
 #include "PostProcessGpu/GpuPostChain.h"
 #include "Progressive/SparseRenderer.h"
@@ -26,6 +28,7 @@ struct LiveView
     // the mode or the target size change.
     bool           skyOnlyDrawn      = false;
     bool           tracerUnloaded    = false;     // unloaded far tier: the per-pixel targets are 1x1 (freed)
+    SkyTracePass   skyPass;                       // the sky-only pass (far tier), with its point lens and light
 
     GpuPostChain   livePost;                      // desktop preview post FX (PostState settings, livePostEnabled)
     bool           livePostReady     = false;

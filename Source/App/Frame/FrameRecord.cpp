@@ -20,7 +20,7 @@ bool RecordSkyOnly(const RecordCtx& c, const FrameView& view)
     // one thing that can change the picture with the camera still.
     if (view.cameraMoved || view.paramsChanged || !c.live.skyOnlyDrawn)
     {
-        c.renderer.DispatchSky(view.cam);
+        c.live.skyPass.Dispatch(c.renderer, view.cam);
         c.live.skyOnlyDrawn = true;
         return true;
     }

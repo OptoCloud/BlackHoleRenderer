@@ -13,7 +13,6 @@
 #include "ComputePass.h"
 #include "DisplayPass.h"
 #include "GpuTimestamps.h"
-#include "Scene/CameraData.h"
 
 #include <vk_mem_alloc.h>
 #include <functional>
@@ -23,7 +22,6 @@
 namespace bhr {
 
 class Window;
-class SkyRenderer;
 
 // Optional start-up requirements from a client that shares this Vulkan
 // device (the VR compositor): extra extensions, and whether the desktop
@@ -51,17 +49,10 @@ public:
 
     using InitOptions = RendererInitOptions;
 
-    void Init(Window& window, SkyRenderer& sky, const InitOptions& options = {});
+    void Init(Window& window, const InitOptions& options = {});
     void Shutdown();
 
     bool BeginFrame();
-    void DispatchSky(const CameraData& camData);
-    // The point lens DispatchSky bends the sky with: the hole relative to the camera
-    // and its mass, in the same units. mass <= 0 = none (a plain sky).
-    void SetSkyLens(float hx, float hy, float hz, float mass) { m_skyLens[0] = hx; m_skyLens[1] = hy; m_skyLens[2] = hz; m_skyLens[3] = mass; }
-    // The unresolved hole's light (disk, star) as a point at the lens: flux in
-    // radiance x steradians, spread over a Gaussian of sigma radians. sigma <= 0 = none.
-    void SetSkyPoint(float r, float g, float b, float sigma) { m_skyPoint[0] = r; m_skyPoint[1] = g; m_skyPoint[2] = b; m_skyPoint[3] = sigma; }
     // The shared storage image as it is: for a picture already tone mapped there (the full
     // render's composite, a CPU grade upload).
     void BlitToSwapchain();
@@ -107,17 +98,6 @@ public:
     // image's size. Empty if the GPU work failed. Blocks (device idle): for capture, not
     // per frame.
     std::vector<uint16_t> ReadbackStorageImageRGBA16F(uint32_t& outWidth, uint32_t& outHeight);
-
-    // Re-points the SkyTrace compute pass's cubemap/sampler descriptor (set 1)
-    // at `sky`'s current GPU resources. Call after the SkyRenderer is
-    // reloaded at runtime (e.g. the ImGui skybox panel) — InitSkyPipeline
-    // writes this once at startup, but a runtime sky swap needs it rewritten
-    // against the new cubemap view/sampler the same way. Does not touch
-    // SparseRenderer/TileRenderer's own copies of this descriptor — callers
-    // refresh those separately (e.g. by re-running their Resize()).
-    void RefreshSkyDescriptor(SkyRenderer& sky);
-    // The black hole parameter buffer the sky pass reads (the physical starfield settings).
-    void SetSkyBlackHoleBuffer(VkBuffer buffer, VkDeviceSize size);
 
     // CPU post-process plumbing (CPU path). Both block (device
     // idle) — used once per convergence, not per frame.
@@ -179,6 +159,9 @@ public:
     // reads from. External passes (SparseRenderer) write into this.
     VkImage          GetStorageImage() const     { return m_storageImage.GetImage(); }
     VkImageView      GetStorageImageView() const { return m_storageImage.GetView(); }
+    // Changes whenever the storage image is recreated (resize, render extent): a pass that
+    // binds its view rebinds when this differs from the value it bound at.
+    uint32_t         StorageImageGeneration() const { return m_storageGeneration; }
 
     DescriptorAllocator& GetDescriptorAllocator() { return m_descriptorAllocator; }
     PipelineCache&       GetPipelineCache()       { return m_pipelineCache; }
@@ -192,10 +175,9 @@ public:
     Renderer& operator=(const Renderer&) = delete;
 
 private:
-    void InitSkyPipeline(SkyRenderer& sky);
-    void ShutdownSkyPipeline();
-    // Destroy and recreate m_storageImage at the current swapchain extent,
-    // then update the sky descriptor set binding 1 to the new view.
+    void InitStorageImage();   // Shutdown releases it
+    // Destroy and recreate m_storageImage at the current render extent, then rebind the
+    // display pass to it (and bump the generation, for the passes that write it).
     // Must only be called after vkWaitForFences (GPU not using the old image).
     void RecreateStorageImage();
     // One-shot command buffer: record, submit, wait. False if any Vulkan call failed.
@@ -221,20 +203,14 @@ private:
     DescriptorAllocator m_descriptorAllocator;
     PipelineCache    m_pipelineCache;
     GpuTimestamps    m_timestamps;
-    float            m_skyLens[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    float            m_skyPoint[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     VmaAllocator     m_allocator = VK_NULL_HANDLE;
     uint32_t         m_imageIndex = 0;
     bool             m_resizedThisFrame = false; // cleared each BeginFrame
     bool             m_pendingResize    = false; // deferred from EndFrame
     VkExtent2D       m_renderExtentOverride{0, 0};
 
-    // Sky compute pass
-    Image                m_storageImage;
-    Buffer               m_cameraUBO;
-    ComputePass          m_skyPass;                        // set 0: camera + output, set 1: cubemap
-    VkDescriptorSet      m_skyDS0        = VK_NULL_HANDLE;
-    VkDescriptorSet      m_skyDS1        = VK_NULL_HANDLE;
+    Image                m_storageImage;                   // the shared HDR target
+    uint32_t             m_storageGeneration = 0;          // bumped when m_storageImage is recreated
     DisplayPass          m_display;                        // preview display transform (storage image -> its own image)
 };
 

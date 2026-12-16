@@ -159,14 +159,14 @@ void Application::Init()
         rendererOptions.onReadyToPresent = [this] {
             boot::SetCallback([this](const boot::Step& step) { DrawBootFrame(step); });
         };
-    m_renderer->Init(m_window, *m_sky, rendererOptions);
+    m_renderer->Init(m_window, rendererOptions);
+    m_sky->Init(m_renderer->GetDevice(), m_renderer->GetAllocator(), m_renderer->GetGraphicsQueue(), m_renderer->GetQueueFamily());
     m_imgui->Init(m_window.GetHandle(), *m_renderer);
 
-    // Install our scroll callback, chaining to ImGui's (installed above) so the
-    // UI still receives wheel events.
-    // The GLFW user pointer belongs to Window (its resize callback casts it to Window*).
-    // Pointing it at the Application made every resize write the new size into this
-    // object instead, so the scroll callback finds the application through s_scrollApp.
+    // Install our scroll callback, chaining to ImGui's (installed above) so the UI still receives
+    // wheel events. The GLFW user pointer belongs to Window (its resize callback casts it to
+    // Window*): pointed at the Application, every resize wrote the new size into this object
+    // instead, so the scroll callback finds the application through s_scrollApp.
     s_scrollApp = this;
     m_input.prevScrollCb = glfwSetScrollCallback(m_window.GetHandle(), &Application::ScrollCallback);
 
@@ -178,13 +178,12 @@ void Application::Init()
         if (EnvNumber("BHR_FPS_CAP", cap, 0.0, 1000.0))
             m_pacing.fpsCap = static_cast<int>(cap);
     }
-    m_renderer->SetSkyBlackHoleBuffer(m_bodyGpu->GetUBO(), TracedBodyGpu::GetUBOSize());
+    m_live->skyPass.Init(*m_renderer, *m_sky, m_bodyGpu->GetUBO(), TracedBodyGpu::GetUBOSize());
 
-    // The live view is blitted to an sRGB swapchain, which applies the display encode
-    // itself (Tonemap.hlsl relies on the same thing). PostProcessSettings defaults to
-    // gamma 2.2 because its other consumer, the PostProcessor CLI, writes files; in
-    // the app that default double-encoded every graded frame (washed out until the
-    // slider was dragged to 1 by hand).
+    // The live view is blitted to an sRGB swapchain, which applies the display encode itself
+    // (Tonemap.hlsl relies on the same thing). PostProcessSettings defaults to gamma 2.2 because
+    // its other consumer, the PostProcessor CLI, writes files; in the app that default
+    // double-encoded every graded frame (washed out until the slider was dragged to 1 by hand).
     m_post.settings.gamma = 1.0f;
     InitSparseRenderer();
     InitTileRenderer();
@@ -386,7 +385,7 @@ bool Application::ReloadSky(const std::function<void()>& load, const std::string
         initProcedural();   // leave the renderer with a working sky, not a torn-down one
     }
 
-    m_renderer->RefreshSkyDescriptor(*m_sky);
+    m_live->skyPass.SetSky(*m_sky);
     HandleResize(); // refreshes SparseRenderer/TileRenderer's sky descriptors too
     return ok;
 }
@@ -1161,6 +1160,7 @@ void Application::Shutdown()
     ReleaseFarProbe(*m_farProbe, *m_renderer);
     m_nearStars->Shutdown();
     m_bodyGpu->Shutdown(m_renderer->GetAllocator());
+    m_live->skyPass.Shutdown(m_renderer->GetDevice(), m_renderer->GetAllocator());
     m_sky->Shutdown(m_renderer->GetDevice(), m_renderer->GetAllocator());
     m_renderer->Shutdown();
     LOG_INFO("Application shutdown");

@@ -47,15 +47,16 @@ namespace {
 void UpdateFarPoint(const SkyLensCtx& c, const BlackHoleParams& bp, const Camera& camera, double fovY, uint32_t heightPx,
                     double now)
 {
-    Renderer& renderer = c.deps.renderer;
-    FarProbe& p = c.probe;
+    Renderer&     renderer = c.deps.renderer;
+    SkyTracePass& sky      = c.live.skyPass;
+    FarProbe&     p        = c.probe;
     const DVec3  rel    = camera.GetWorldPosition() - bp.center;      // hole -> camera
     const double d      = glm::length(rel);
     const double reach  = FarFeatureRadius(bp) + 4.0 * bp.mass;
     const double sigma  = 0.5 * fovY / std::max(heightPx, 1u);         // half a pixel
     if (reach <= 4.0 * bp.mass || d <= 2.0 * reach)
     {
-        renderer.SetSkyPoint(0.0f, 0.0f, 0.0f, 0.0f);
+        sky.SetPoint(0.0f, 0.0f, 0.0f, 0.0f);
         return;
     }
 
@@ -152,12 +153,12 @@ void UpdateFarPoint(const SkyLensCtx& c, const BlackHoleParams& bp, const Camera
 
     if (p.fluxDist <= 0.0)
     {
-        renderer.SetSkyPoint(0.0f, 0.0f, 0.0f, 0.0f);
+        sky.SetPoint(0.0f, 0.0f, 0.0f, 0.0f);
         return;
     }
     const double  k = (p.fluxDist / d) * (p.fluxDist / d);
-    renderer.SetSkyPoint(static_cast<float>(p.flux.x * k), static_cast<float>(p.flux.y * k),
-                           static_cast<float>(p.flux.z * k), static_cast<float>(sigma));
+    sky.SetPoint(static_cast<float>(p.flux.x * k), static_cast<float>(p.flux.y * k),
+                 static_cast<float>(p.flux.z * k), static_cast<float>(sigma));
 }
 
 } // namespace
@@ -165,15 +166,15 @@ void UpdateFarPoint(const SkyLensCtx& c, const BlackHoleParams& bp, const Camera
 void UpdateSkyLens(const SkyLensCtx& c, const BlackHoleParams& body, const Camera& camera, RenderMode requested,
                    uint32_t heightPx, double now)
 {
-    Renderer& renderer = c.deps.renderer;
+    SkyTracePass& sky = c.live.skyPass;
     const DVec3 rel = body.center - camera.GetWorldPosition();
     const bool  lens = requested == RenderMode::Progressive;
-    renderer.SetSkyLens(static_cast<float>(rel.x), static_cast<float>(rel.y), static_cast<float>(rel.z),
-                        lens ? static_cast<float>(body.mass) : 0.0f);
+    sky.SetLens(static_cast<float>(rel.x), static_cast<float>(rel.y), static_cast<float>(rel.z),
+                lens ? static_cast<float>(body.mass) : 0.0f);
     if (lens)
         UpdateFarPoint(c, body, camera, camera.GetFovY(), heightPx, now);
     else
-        renderer.SetSkyPoint(0.0f, 0.0f, 0.0f, 0.0f);
+        sky.SetPoint(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
 } // namespace bhr

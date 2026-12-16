@@ -40,7 +40,7 @@ struct SkyLensCtx
 {
     const TracerDeps& deps;             // the probe is built over them
     FarProbe&         probe;
-    const LiveView&   live;             // preview step budget and precision
+    LiveView&         live;             // preview step budget and precision; its sky pass takes the lens
 };
 void UpdateSkyLens(const SkyLensCtx& c, const BlackHoleParams& body, const Camera& camera, RenderMode requested,
                    uint32_t heightPx, double now);
