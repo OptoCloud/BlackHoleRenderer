@@ -150,7 +150,7 @@ void Application::Init()
     // gamma 2.2 because its other consumer, the PostProcessor CLI, writes files; in
     // the app that default double-encoded every graded frame (washed out until the
     // slider was dragged to 1 by hand).
-    m_postSettings.gamma = 1.0f;
+    m_post.settings.gamma = 1.0f;
     InitSparseRenderer();
     InitTileRenderer();
     boot::End();
@@ -224,7 +224,7 @@ void Application::Init()
 
     {
         auto ext = m_renderer.GetRenderExtent();
-        m_post.Init(ext.width, ext.height);
+        m_post.cpu.Init(ext.width, ext.height);
     }
 
     // Headless: BHR_MESH=<path> imports a model as the scene object (placement via BHR_OBJECT).
@@ -240,7 +240,7 @@ void Application::Init()
     if (m_vr.IsActive())
         ApplyVREnvOverrides();   // a launch-time BHR_VR_* value beats the saved one
     else
-        EnvFlag("BHR_VR_POST", m_vrPostEnabled);   // the same switch for the desktop GPU post FX
+        EnvFlag("BHR_VR_POST", m_post.livePostEnabled);   // the same switch for the desktop GPU post FX
     // Interactive desktop sessions start in flight mode (keys and mouse are thrusters). Scripted
     // runs and VR keep the plain camera.
     if (!Scripted() && !m_vr.IsActive())
@@ -316,7 +316,7 @@ void Application::HandleResize(bool sceneChanged)
         // the new output image. Camera history is kept, so nothing restarts.
         m_tile.RebindOutput(tinfo);
         m_sparse.Resize(sinfo);
-        m_postDirty = true;
+        m_post.dirty = true;
         InitLivePost();
         if (m_vr.IsActive())
             RefreshVRRenderers();
@@ -326,8 +326,8 @@ void Application::HandleResize(bool sceneChanged)
 
     m_sparse.Resize(sinfo);
     m_tile.Resize(tinfo);
-    m_post.Resize(ext.width, ext.height);
-    m_postDirty = true;
+    m_post.cpu.Resize(ext.width, ext.height);
+    m_post.dirty = true;
     InitLivePost();
     // Every caller of HandleResize has the device idle and may have replaced the
     // sky / mesh buffers, so the per-eye VR renderers need the same rewrite.
@@ -566,17 +566,17 @@ void Application::DrawPostProcessPanel()
     ImGui::Separator();
 
     bool ch = false;
-    ch |= ImGui::Checkbox("Enable CPU post-process", &m_cpuPostEnabled);
-    ImGui::BeginDisabled(!m_cpuPostEnabled);
+    ch |= ImGui::Checkbox("Enable CPU post-process", &m_post.cpuEnabled);
+    ImGui::BeginDisabled(!m_post.cpuEnabled);
     ch |= DrawPostSettingsControls();
     ImGui::EndDisabled();
-    if (ch) m_postDirty = true;
+    if (ch) m_post.dirty = true;
 }
 
 bool Application::DrawPostSettingsControls()
 {
     bool ch = false;
-    auto& s = m_postSettings;
+    auto& s = m_post.settings;
 
     const char* tonemaps[] = {"None", "Reinhard", "ACES", "AgX"};
     int tm = static_cast<int>(s.tonemap);
@@ -653,10 +653,10 @@ bool Application::DrawPostSettingsControls()
     // one-time events, and the drivers themselves.
     if (ImGui::CollapsingHeader("Effects and drivers", ImGuiTreeNodeFlags_DefaultOpen))
     {
-        ch |= ui::PostEffectsControls(s, &m_postFrameIn);
-        ch |= ui::PostEventsControls(s, &m_postFrameIn);
-        ch |= ui::PostDriversControls(m_postManualDrivers, m_postManualOverride, CurrentTelemetry() != nullptr,
-                                      &m_postFrameIn, s.driverMapping);
+        ch |= ui::PostEffectsControls(s, &m_post.frameIn);
+        ch |= ui::PostEventsControls(s, &m_post.frameIn);
+        ch |= ui::PostDriversControls(m_post.manualDrivers, m_post.manualOverride, CurrentTelemetry() != nullptr,
+                                      &m_post.frameIn, s.driverMapping);
     }
     // The cos^4 falloff follows this camera's lens.
     const float fovDeg = static_cast<float>(m_camera.GetFovY() * 180.0 / PI);
@@ -667,7 +667,7 @@ bool Application::DrawPostSettingsControls()
     }
     if (ch)
     {
-        m_postDirty = true;
+        m_post.dirty = true;
         m_livePostValid = false;
     }
     return ch;
@@ -987,9 +987,9 @@ bool Application::WriteCaptureExr(const std::string& path, const std::string& me
 
     // Post grade, if a current CPU-post result is available.
     std::vector<uint16_t> post;
-    if (m_cpuPostEnabled && !m_postDirty && m_post.Width() == w && m_post.Height() == h)
+    if (m_post.cpuEnabled && !m_post.dirty && m_post.cpu.Width() == w && m_post.cpu.Height() == h)
     {
-        const uint16_t* o = reinterpret_cast<const uint16_t*>(m_post.OutputBuffer());
+        const uint16_t* o = reinterpret_cast<const uint16_t*>(m_post.cpu.OutputBuffer());
         post.assign(o, o + static_cast<size_t>(w) * h * 4);
         layers.push_back({ "post", ExrLayer::Format::RGBA16F, post.data() });
     }
@@ -1194,16 +1194,16 @@ void Application::MainLoop()
         // TileRenderer keeps its Normal composite (live preview) until a fresh
         // grade has actually been uploaded; only then does it yield the view.
         if (cameraMoved || bhChanged)
-            m_postDirty = true;
+            m_post.dirty = true;
         const bool postOwnsNormal =
-            m_cpuPostEnabled && !m_postDirty &&
+            m_post.cpuEnabled && !m_post.dirty &&
             effective == RenderMode::Full &&
             m_tile.GetDebugView() == TileRenderer::DebugView::Normal &&
             m_tile.IsComplete();
         // The GPU grade of the full render while it traces (and after, until a CPU grade
         // owns the view): the same chain as the preview, reading the tile HDR.
         const bool fullLive =
-            m_vrPostEnabled && m_livePostReady && !headless && !postOwnsNormal &&
+            m_post.livePostEnabled && m_livePostReady && !headless && !postOwnsNormal &&
             effective == RenderMode::Full &&
             m_tile.GetDebugView() == TileRenderer::DebugView::Normal;
         m_tile.SetSkipNormalComposite(postOwnsNormal || fullLive);
@@ -1250,18 +1250,18 @@ void Application::MainLoop()
                     m_previewFullFrames = (!cameraMoved && m_sparse.GetDensity() >= 1.0f) ? m_previewFullFrames + 1 : 0;
                 }
                 m_previewSettled = settled;
-                if (m_vrPostEnabled && m_livePostReady)
+                if (m_post.livePostEnabled && m_livePostReady)
                 {
                     shownPost = &m_livePost;
                     // The post chain only has to run again when its input or its settings
                     // changed (film grain changes every frame by design, except while paused:
                     // Esc leaves the GPU idle).
-                    const bool postChanged = !settled || (post::PostIsTemporal(m_postResolved) && !Paused()) || !m_livePostValid
-                                          || !(m_postResolved == m_livePostLast);
+                    const bool postChanged = !settled || (post::PostIsTemporal(m_post.resolved) && !Paused()) || !m_livePostValid
+                                          || !(m_post.resolved == m_livePostLast);
                     if (postChanged)
                     {
-                        m_livePost.Record(m_renderer.GetCurrentCmd(), extent, m_postResolved, static_cast<uint32_t>(frameNo));
-                        m_livePostLast = m_postResolved;
+                        m_livePost.Record(m_renderer.GetCurrentCmd(), extent, m_post.resolved, static_cast<uint32_t>(frameNo));
+                        m_livePostLast = m_post.resolved;
                         m_livePostValid = true;
                     }
                 }
@@ -1280,13 +1280,13 @@ void Application::MainLoop()
                 {
                     shownPost = &m_fullPost;
                     // Re-grade while the trace still adds to the image, or when the grade changed.
-                    const bool postChanged = (!m_tile.IsComplete() && traceNow) || (post::PostIsTemporal(m_postResolved) && traceNow)
+                    const bool postChanged = (!m_tile.IsComplete() && traceNow) || (post::PostIsTemporal(m_post.resolved) && traceNow)
                                           || !m_fullPostValid
-                                          || !(m_postResolved == m_fullPostLast);
+                                          || !(m_post.resolved == m_fullPostLast);
                     if (postChanged)
                     {
-                        m_fullPost.Record(m_renderer.GetCurrentCmd(), extent, m_postResolved, static_cast<uint32_t>(frameNo));
-                        m_fullPostLast  = m_postResolved;
+                        m_fullPost.Record(m_renderer.GetCurrentCmd(), extent, m_post.resolved, static_cast<uint32_t>(frameNo));
+                        m_fullPostLast  = m_post.resolved;
                         m_fullPostValid = true;
                     }
                 }
@@ -1347,24 +1347,24 @@ void Application::MainLoop()
         // PostProcessCore and upload it to the display image. Done after submit
         // (device idle) so hdrColor holds the converged result; presented next
         // frame and kept because TileRenderer then skips its Normal composite.
-        // Runs once per convergence (m_postDirty), not per frame.
-        if (m_cpuPostEnabled && m_postDirty
+        // Runs once per convergence (m_post.dirty), not per frame.
+        if (m_post.cpuEnabled && m_post.dirty
             && effective == RenderMode::Full
             && m_tile.GetDebugView() == TileRenderer::DebugView::Normal
             && m_tile.IsComplete()
-            && m_post.Width() == extent.width && m_post.Height() == extent.height)
+            && m_post.cpu.Width() == extent.width && m_post.cpu.Height() == extent.height)
         {
             const uint32_t w = extent.width, h = extent.height;
             auto linear = m_renderer.ReadbackImageRGBA16F(m_tile.GetHdrColorImage(), w, h);
             if (linear.empty())     // readback failed: keep the buffer's previous content
                 linear.assign(static_cast<size_t>(w) * h * 4, 0);
-            std::memcpy(m_post.InputBuffer(), linear.data(),
+            std::memcpy(m_post.cpu.InputBuffer(), linear.data(),
                         static_cast<size_t>(w) * h * 4 * sizeof(uint16_t));
-            m_postResolved.frameIndex = static_cast<uint32_t>(frameNo);
-            m_post.ApplyWithCameraStress(m_postResolved);
+            m_post.resolved.frameIndex = static_cast<uint32_t>(frameNo);
+            m_post.cpu.ApplyWithCameraStress(m_post.resolved);
             m_renderer.UploadStorageImageRGBA16F(
-                reinterpret_cast<const uint16_t*>(m_post.OutputBuffer()), w, h);
-            m_postDirty = false;
+                reinterpret_cast<const uint16_t*>(m_post.cpu.OutputBuffer()), w, h);
+            m_post.dirty = false;
         }
 
         // GPU duty cycle: leave the GPU idle for part of every frame during a job.
@@ -2858,7 +2858,7 @@ void Application::RenderJobFrameMinimized()
     }
     UpdateUniverseNav();                // the starfield inputs, as in MainLoop
     PrepareTrace(RenderMode::Full);     // a minimised frame only exists while a job runs
-    m_postDirty = true;
+    m_post.dirty = true;
 
     m_tile.Render(m_renderer.GetCurrentCmd(), camData);
     m_renderer.EndComputeFrame();
@@ -3000,22 +3000,22 @@ void Application::EnsurePostTrack()
     auto mix = [&](double v) { uint64_t b; std::memcpy(&b, &v, 8); key = (key ^ b) * 1099511628211ull; };
     mix(m_timeline.fps);
     mix(static_cast<double>(m_timeline.keys.size()));
-    const post::PostDriverMapping& m = m_postSettings.driverMapping;
+    const post::PostDriverMapping& m = m_post.settings.driverMapping;
     for (double v : {m.fluxLo, m.fluxHi, m.tidalLo, m.tidalHi, m.tempLo, m.tempHi, m.gloadLo, m.gloadHi}) mix(v);
     for (const TimelineKey& k : m_timeline.keys)
     {
         mix(k.t); mix(k.pos.x); mix(k.yaw); mix(k.pitch); mix(k.roll);
         mix(k.hasTelemetry ? k.telemetry.tidal_g + 3.0 * k.telemetry.radiationFlux_Wm2 + 7.0 * k.telemetry.temperatureK : -1.0);
     }
-    if (key == m_postTrackKey) return;
-    m_postTrackKey = key;
-    m_postTrack.fps = m_timeline.fps > 0.0 ? m_timeline.fps : 30.0;
-    m_postTrack.frames.clear();
+    if (key == m_post.trackKey) return;
+    m_post.trackKey = key;
+    m_post.track.fps = m_timeline.fps > 0.0 ? m_timeline.fps : 30.0;
+    m_post.track.frames.clear();
     Camera cam;   // SetLook alone decides the view (the basis does not depend on the rest)
     const int n = m_timeline.FrameCount();
     for (int i = 0; i < n; ++i)
     {
-        const TimelineSample s = m_timeline.Evaluate(static_cast<double>(i) / m_postTrack.fps, m_blackHole.Params());
+        const TimelineSample s = m_timeline.Evaluate(static_cast<double>(i) / m_post.track.fps, m_blackHole.Params());
         post::PostTelemetry t;
         if (s.hasTelemetry)
         {
@@ -3029,28 +3029,28 @@ void Application::EnsurePostTrack()
             for (int c = 0; c < 3; ++c) { t.right[c] = invV[0][c]; t.up[c] = invV[1][c]; }
             t.hasBasis = true;
         }
-        m_postTrack.frames.push_back(post::PostSampleFromTelemetry(t, m_postSettings.driverMapping));
+        m_post.track.frames.push_back(post::PostSampleFromTelemetry(t, m_post.settings.driverMapping));
     }
 }
 
 void Application::UpdatePostResolved(long frameNo)
 {
     const TimelineTelemetry* tm = CurrentTelemetry();
-    if (tm && !m_postManualOverride)
+    if (tm && !m_post.manualOverride)
     {
         EnsurePostTrack();
-        const double f = std::max(0.0, std::round(m_player.sampleTime * m_postTrack.fps));
-        m_postFrameIn = post::PostFrameInSequence(m_postTrack, m_postSettings, static_cast<uint32_t>(f));
+        const double f = std::max(0.0, std::round(m_player.sampleTime * m_post.track.fps));
+        m_post.frameIn = post::PostFrameInSequence(m_post.track, m_post.settings, static_cast<uint32_t>(f));
     }
     else
-        m_postFrameIn = post::PostFrameAlone(m_postManualDrivers, m_postSettings, static_cast<uint32_t>(frameNo));
-    const post::PostProcessSettings r = post::ResolvePostFrame(m_postSettings, m_postFrameIn);
+        m_post.frameIn = post::PostFrameAlone(m_post.manualDrivers, m_post.settings, static_cast<uint32_t>(frameNo));
+    const post::PostProcessSettings r = post::ResolvePostFrame(m_post.settings, m_post.frameIn);
     // frameIndex animates grain and the failures; the chains set it per frame themselves.
-    post::PostProcessSettings a = r, b = m_postResolved;
+    post::PostProcessSettings a = r, b = m_post.resolved;
     a.frameIndex = b.frameIndex = 0;
     if (!(a == b))
-        m_postDirty = true;   // the CPU grade of a converged frame follows the drivers too
-    m_postResolved = r;
+        m_post.dirty = true;   // the CPU grade of a converged frame follows the drivers too
+    m_post.resolved = r;
 }
 
 void Application::ApplyTimelineSample(double t)
@@ -3289,7 +3289,7 @@ void Application::DrawTimelinePanel()
     if (ImGui::Button("Save"))
     {
         std::string err;
-        m_timeline.postJson = post::PostSettingsToJson(m_postSettings).dump();   // the grade goes with it
+        m_timeline.postJson = post::PostSettingsToJson(m_post.settings).dump();   // the grade goes with it
         m_timelineUi.status = m_timeline.Save(m_timelineUi.path, err) ? std::string("Saved ") + m_timelineUi.path
                                                                 : "Save failed: " + err;
     }
@@ -3302,8 +3302,8 @@ void Application::DrawTimelinePanel()
             m_timelineUi.status = std::string("Loaded ") + m_timelineUi.path;
             if (!m_timeline.postJson.empty())
             {   // the timeline carries its grade (effects, responses, events)
-                post::PostSettingsFromJson(nlohmann::json::parse(m_timeline.postJson, nullptr, false), m_postSettings);
-                m_postDirty = true;
+                post::PostSettingsFromJson(nlohmann::json::parse(m_timeline.postJson, nullptr, false), m_post.settings);
+                m_post.dirty = true;
                 m_timelineUi.status += " (with its post grade)";
             }
             m_player.playhead = 0.0;

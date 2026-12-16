@@ -125,7 +125,7 @@ bool Application::SaveScenario(const std::string& path, std::string& err) const
         root["render"] = r;
 
         // Realtime post FX: part of how the scenario looks.
-        root["livePost"] = PostToJson(m_vrPostEnabled, m_postSettings);
+        root["livePost"] = PostToJson(m_post.livePostEnabled, m_post.settings);
 
         json sky = json::object();
         sky["layout"]   = static_cast<int>(m_skyUI.layout);
@@ -201,9 +201,9 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
 
         if (auto it = root.find("livePost"); it != root.end() && it->is_object())
         {
-            PostFromJson(*it, m_vrPostEnabled, m_postSettings);
+            PostFromJson(*it, m_post.livePostEnabled, m_post.settings);
             m_livePostValid   = false;
-            m_postDirty       = true;
+            m_post.dirty       = true;
         }
         if (auto it = root.find("render"); it != root.end() && it->is_object())
         {

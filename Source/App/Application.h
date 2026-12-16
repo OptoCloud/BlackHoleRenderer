@@ -31,6 +31,7 @@
 #include "State/CameraMotion.h"
 #include "State/EditWatch.h"
 #include "State/ModeState.h"
+#include "State/PostState.h"
 #include "State/TimelinePlayer.h"
 
 #include <array>
@@ -330,7 +331,7 @@ private:
     bool       m_fullPostValid = false;
     post::PostProcessSettings m_fullPostLast{};
     GpuPostChain* m_shownPost = nullptr;     // the chain whose image is on screen (null: none)
-    GpuPostChain m_livePost;              // desktop preview post FX (shares m_postSettings / m_vrPostEnabled)
+    GpuPostChain m_livePost;              // desktop preview post FX (shares m_post.settings / m_post.livePostEnabled)
     bool       m_livePostReady = false;
     bool       m_livePostValid = false;  // the post image matches the current input and settings
     post::PostProcessSettings m_livePostLast{};
@@ -445,33 +446,13 @@ private:
 
     SkyUIState m_skyUI;                 // the Sky panel (App/SkyUi.h)
 
-    // CPU post-process (CPU path). Default OFF — when off the live
-    // view uses the existing GPU bloom+tonemap composite untouched. When on, the
-    // converged Normal-view frame is graded with the shared PostProcessCore
-    // (readback hdrColor -> grade -> upload to the display image) and TileRenderer
-    // yields the Normal composite. Re-grades only when m_postDirty (settings
-    // change or a fresh convergence), not per frame.
-    post::CpuPostProcessBackend m_post;
-    // THE post settings: live preview, VR and the graded final frame all read this one struct.
-    post::PostProcessSettings   m_postSettings;
-    // Draws every post control on `m_postSettings`; returns true on a change.
+    PostState m_post;                   // settings, drivers, CPU grade (App/State/PostState.h)
+    // Draws every post control on `m_post.settings`; returns true on a change.
     bool DrawPostSettingsControls();
-    // Effect system: m_postSettings resolved against this frame's drivers. Every
-    // grade (live preview, VR, full live view, CPU post) uses m_postResolved. Drivers: the
-    // timeline telemetry under the camera (history replayed from the timeline's first frame,
-    // the same track PostProcessor builds from the rendered EXRs), else the manual values.
-    post::PostProcessSettings   m_postResolved;
-    post::PostFrameInput        m_postFrameIn{};
-    post::PostDriverSample      m_postManualDrivers{};
-    bool                        m_postManualOverride = false;
-    post::PostDriverTrack       m_postTrack;
-    uint64_t                    m_postTrackKey = 0;
     void UpdatePostResolved(long frameNo);
     void EnsurePostTrack();
     char        m_meshPath[512] = {};
     std::string m_meshStatus;
-    bool                        m_cpuPostEnabled = false;
-    bool                        m_postDirty      = true;
 
     // ---- VR state ----------------------------------------------------------
     static constexpr float kVRMinFps = 24.0f;   // hard floor the governor defends
@@ -480,7 +461,6 @@ private:
     VRSystem       m_vr;
     VrState        m_vrs;                       // eyes, in-headset panel, rig (App/VrState.h)
     VrGovernor     m_vrGov;                     // frame-rate governor state
-    bool                m_vrPostEnabled = false;
 
 };
 

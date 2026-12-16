@@ -36,8 +36,8 @@ void Application::EnterRenderStudio()
 void Application::StartStudioRender()
 {
     BeginJobRenderSize();               // offscreen at the chosen size (no-op for "window size")
-    m_cpuPostEnabled = false;
-    m_postDirty = true;
+    m_post.cpuEnabled = false;
+    m_post.dirty = true;
     m_mode.renderMode = RenderMode::Full;
     m_tile.Restart();
     m_studioStatus.clear();
@@ -47,7 +47,7 @@ void Application::StartStudioRender()
 void Application::StopStudioRender()
 {
     m_mode.renderMode = RenderMode::Progressive;
-    m_cpuPostEnabled = false;
+    m_post.cpuEnabled = false;
     EndJobRenderSize();
     m_sparse.Invalidate();
     m_studioStep = StudioStep::Setup;

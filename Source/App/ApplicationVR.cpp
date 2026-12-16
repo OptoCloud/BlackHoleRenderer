@@ -73,7 +73,7 @@ SparseRenderer::InitInfo Application::MakeVREyeInfo(int eye)
 // value saved in user/settings.json does not silently replace one asked for on launch.
 void Application::ApplyVREnvOverrides()
 {
-    EnvFlag("BHR_VR_POST", m_vrPostEnabled);   // BHR_VR_POST=1: start with post-FX on
+    EnvFlag("BHR_VR_POST", m_post.livePostEnabled);   // BHR_VR_POST=1: start with post-FX on
     EnvNumber("BHR_VR_FPS", m_vrGov.targetFps, kVRMinFps, 240.0);
     EnvNumber("BHR_VR_STEPS", m_vrs.maxSteps, 8, 192);
     EnvNumber("BHR_VR_WEAKFIELD", m_vrs.weakFieldM, 0.0, 1e6);
@@ -624,12 +624,12 @@ bool Application::RenderVRFrame(long frameNo)
 
     // Optional post-FX: grade each eye's HDR into its post image, which then
     // takes the HDR image's place as the source of everything below.
-    const bool postOn = m_vrPostEnabled;
+    const bool postOn = m_post.livePostEnabled;
     ++m_vrs.frameCounter;
     if (postOn)
     {
         for (int eye = 0; eye < 2; ++eye)
-            m_vrs.post[eye].Record(cmd, active, m_postResolved, m_vrs.frameCounter);
+            m_vrs.post[eye].Record(cmd, active, m_post.resolved, m_vrs.frameCounter);
         stamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, "VR post FX");
     }
 
@@ -863,7 +863,7 @@ void Application::DrawVRPanel()
         ImGui::SetTooltip("Make your current head position and facing the camera's. The mouse / keyboard camera\n"
                           "(orbit, free-fly) still moves the whole rig.");
     ImGui::Checkbox("Mirror both eyes", &m_vrs.mirrorBoth);
-    ImGui::Checkbox("Post FX (bloom, tone map, grain)", &m_vrPostEnabled);
+    ImGui::Checkbox("Post FX (bloom, tone map, grain)", &m_post.livePostEnabled);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Settings are on the Post FX tab.");
 
@@ -876,8 +876,8 @@ void Application::DrawVRPostPanel()
         "the finished render (render mode) and the PostProcessor.");
     ImGui::Separator();
 
-    ImGui::Checkbox("Enable post FX", &m_vrPostEnabled);
-    ImGui::BeginDisabled(!m_vrPostEnabled);
+    ImGui::Checkbox("Enable post FX", &m_post.livePostEnabled);
+    ImGui::BeginDisabled(!m_post.livePostEnabled);
     DrawPostSettingsControls();
     ImGui::EndDisabled();
 }

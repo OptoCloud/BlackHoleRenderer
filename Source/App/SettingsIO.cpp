@@ -97,7 +97,7 @@ nlohmann::json Application::SettingsJson()
     SettingsGather();
     nlohmann::json j = nlohmann::json::object();
     settings::Write(j, SettingsTable());
-    j["post"] = PostToJson(m_vrPostEnabled, m_postSettings);
+    j["post"] = PostToJson(m_post.livePostEnabled, m_post.settings);
     return j;
 }
 
@@ -141,7 +141,7 @@ void Application::LoadSettings()
     {
         settings::Read(j, SettingsTable());
         if (const auto p = j.find("post"); p != j.end())
-            PostFromJson(*p, m_vrPostEnabled, m_postSettings);
+            PostFromJson(*p, m_post.livePostEnabled, m_post.settings);
     }
     SettingsScatter();
     m_autosave.MarkWritten(SettingsJson().dump());   // what is in effect now; no write at start
