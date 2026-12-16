@@ -1,14 +1,24 @@
 // Settings that belong to the user, not to a scenario (user/settings.json): the table of
 // rows, load, save and the debounced autosave; and the start-up environment overrides.
 
-#include "Application.h"
-#include "ScenarioIO.h"
-#include "UserSettings.h"
+#include "SettingsIO.h"
+#include "App/FlightModel.h"
+#include "App/ScenarioIO.h"
+#include "App/State/DesktopInput.h"
+#include "App/State/JobRunner.h"
+#include "App/State/ModeState.h"
+#include "App/State/PostState.h"
+#include "App/State/PreviewSettings.h"
+#include "App/State/SettingRanges.h"
+#include "App/State/TimelinePlayer.h"
+#include "App/State/VrGovernor.h"
+#include "App/State/VrSettings.h"
+#include "App/Ui/UiState.h"
+#include "App/Units.h"
+#include "Progressive/SparseRenderer.h"
+#include "Scene/Camera.h"
 #include "Utils/Env.h"
 #include "Utils/Log.h"
-
-#define GLFW_INCLUDE_NONE
-#include <GLFW/glfw3.h>
 
 #include <nlohmann/json.hpp>
 
@@ -24,148 +34,138 @@ namespace bhr {
 // Settings that belong to the user, not to a scenario (user/settings.json).
 // The generic part (rows, clamping, old keys, the debounce) is App/UserSettings.
 // ---------------------------------------------------------------------------
-namespace { const char* const kSettingsFile = "user/settings.json"; }
+namespace {
+const char* const kSettingsFile = "user/settings.json";
 
 // One row per setting. A new setting is one more line here (post settings: one line in
 // PostProcessCore/PostSettingsJson's visitor). Never rename a key: add oldPath instead.
-std::vector<settings::Row> Application::SettingsTable()
+std::vector<settings::Row> SettingsTable(const SettingsRefs& r, SettingProxies& px)
 {
     return {
-        {"flight", "on", &m_flight.on},            {"flight", "gravity", &m_flight.gravity},
-        {"flight", "stabilize", &m_flight.stabilize}, {"flight", "shipView", &m_flight.shipView},
-        {"flight", "thrust", &m_flight.thrust, 0.0005, 2.0},
-        {"flight", "turn", &m_flight.turn, 0.1, 20.0},
-        {"flight", "mouse", &m_flight.mouse, 0.5, 12.0},
-        {"flight", "spinDamping", &m_flight.spinDamping, 0.0, 8.0},
-        {"flight", "timeRate", &m_flight.timeRate, 0.1, 100.0},
-        {"flight", "hudFrame", &m_flight.hudFrame, 0, 1},
-        {"hud", "corner", &m_hud.showCorner}, {"hud", "cockpit", &m_hud.showCockpit}, {"hud", "graphs", &m_hud.showStats},
-        {"hud", "page", &m_panel.page},
-        {"units", "distance", &m_hud.distUnit, 0, static_cast<int>(units::Dist::Count) - 1},
-        {"units", "speed", &m_hud.speedUnit, 0, static_cast<int>(units::Speed::Count) - 1},
-        {"vr", "minScale", &m_vrGov.minScale, 0.25, 1.0},
-        {"vr", "minDensity", &m_vrGov.minDensity, 1.0 / 12.0, 1.0},
+        {"flight", "on", &r.flight.on},            {"flight", "gravity", &r.flight.gravity},
+        {"flight", "stabilize", &r.flight.stabilize}, {"flight", "shipView", &r.flight.shipView},
+        {"flight", "thrust", &r.flight.thrust, 0.0005, 2.0},
+        {"flight", "turn", &r.flight.turn, 0.1, 20.0},
+        {"flight", "mouse", &r.flight.mouse, 0.5, 12.0},
+        {"flight", "spinDamping", &r.flight.spinDamping, 0.0, 8.0},
+        {"flight", "timeRate", &r.flight.timeRate, 0.1, 100.0},
+        {"flight", "hudFrame", &r.flight.hudFrame, 0, 1},
+        {"hud", "corner", &r.hud.showCorner}, {"hud", "cockpit", &r.hud.showCockpit}, {"hud", "graphs", &r.hud.showStats},
+        {"hud", "page", &r.panel.page},
+        {"units", "distance", &r.hud.distUnit, 0, static_cast<int>(units::Dist::Count) - 1},
+        {"units", "speed", &r.hud.speedUnit, 0, static_cast<int>(units::Speed::Count) - 1},
+        {"vr", "minScale", &r.vrGov.minScale, 0.25, 1.0},
+        {"vr", "minDensity", &r.vrGov.minDensity, 1.0 / 12.0, 1.0},
         // InitVR has already chosen a target from the headset's refresh rate; a saved one wins.
-        {"vr", "targetFps", &m_vrGov.targetFps, kVRMinFps, 240.0},
-        {"vr", "maxSteps", &m_vrs.set.maxSteps, 16, 192},
-        {"vr", "weakFieldM", &m_vrs.set.weakFieldM, 0.0, 100.0},
-        {"vr", "turnRate", &m_vrs.set.turnRate, 10.0, 360.0},
-        {"vr", "hudFov", &m_vrs.set.hudFovDeg, 40.0, 160.0},
-        {"vr", "panel", &m_vrs.set.panelEnabled}, {"vr", "hudInHeadset", &m_vrs.set.hudInHeadset},
-        {"vr", "mirrorBoth", &m_vrs.set.mirrorBoth},
-        {"far", "on", &m_mode.farCull}, {"far", "pixels", &m_mode.farPixels, 0.25, 8.0},
-        {"preview", "steps", &m_live.set.previewSteps, kPreviewSteps.lo, kPreviewSteps.hi},
-        {"preview", "hold", &m_live.set.previewHold}, {"preview", "idleRefine", &m_mode.idleRefine},
-        {"preview", "idleRefineDelay", &m_mode.idleRefineDelay, 0.2, 60.0},
-        {"preview", "quickQuality", &m_set.quickQuality, 0, 1},
-        {"preview", "quality", &m_set.previewQuality, 0, 3},
-        {"display", "dither", &m_live.set.ditherStrength, 0.0, 2.0},
-        {"render", "fullQuality", &m_set.fullQuality, 0, 1},
-        {"render", "width", &m_jobs.renderW, 0, 16384}, {"render", "height", &m_jobs.renderH, 0, 16384},
-        {"gpu", "share", &m_jobs.dutyCycle, kGpuShare.lo, kGpuShare.hi},
-        {"gpu", "jobBudgetMs", &m_jobs.jobBudgetMs, kJobBudgetMs.lo, kJobBudgetMs.hi},
-        {"gpu", "liveBudgetMs", &m_jobs.liveBudgetMs, kLiveBudgetMs.lo, kLiveBudgetMs.hi},
-        {"input", "rollRate", &m_input.rollRate, 5.0, 360.0},
-        {"input", "lookSensitivity", &m_set.lookSensitivity, 1e-5, 0.05},
-        {"timeline", "loop", &m_player.loop},
-        {"timeline", "keySpacing", &m_player.keySpacing, 0.05, 600.0},
-        {"timeline", "recordInterval", &m_player.recordInterval, 0.02, 10.0},
-        {"window", "display", &m_startup.display, 0, 64},
+        {"vr", "targetFps", &r.vrGov.targetFps, kVrMinFps, 240.0},
+        {"vr", "maxSteps", &r.vr.maxSteps, 16, 192},
+        {"vr", "weakFieldM", &r.vr.weakFieldM, 0.0, 100.0},
+        {"vr", "turnRate", &r.vr.turnRate, 10.0, 360.0},
+        {"vr", "hudFov", &r.vr.hudFovDeg, 40.0, 160.0},
+        {"vr", "panel", &r.vr.panelEnabled}, {"vr", "hudInHeadset", &r.vr.hudInHeadset},
+        {"vr", "mirrorBoth", &r.vr.mirrorBoth},
+        {"far", "on", &r.mode.farCull}, {"far", "pixels", &r.mode.farPixels, 0.25, 8.0},
+        {"preview", "steps", &r.preview.previewSteps, kPreviewSteps.lo, kPreviewSteps.hi},
+        {"preview", "hold", &r.preview.previewHold}, {"preview", "idleRefine", &r.mode.idleRefine},
+        {"preview", "idleRefineDelay", &r.mode.idleRefineDelay, 0.2, 60.0},
+        {"preview", "quickQuality", &px.quickQuality, 0, 1},
+        {"preview", "quality", &px.previewQuality, 0, 3},
+        {"display", "dither", &r.preview.ditherStrength, 0.0, 2.0},
+        {"render", "fullQuality", &px.fullQuality, 0, 1},
+        {"render", "width", &r.jobs.renderW, 0, 16384}, {"render", "height", &r.jobs.renderH, 0, 16384},
+        {"gpu", "share", &r.jobs.dutyCycle, kGpuShare.lo, kGpuShare.hi},
+        {"gpu", "jobBudgetMs", &r.jobs.jobBudgetMs, kJobBudgetMs.lo, kJobBudgetMs.hi},
+        {"gpu", "liveBudgetMs", &r.jobs.liveBudgetMs, kLiveBudgetMs.lo, kLiveBudgetMs.hi},
+        {"input", "rollRate", &r.input.rollRate, 5.0, 360.0},
+        {"input", "lookSensitivity", &px.lookSensitivity, 1e-5, 0.05},
+        {"timeline", "loop", &r.player.loop},
+        {"timeline", "keySpacing", &r.player.keySpacing, 0.05, 600.0},
+        {"timeline", "recordInterval", &r.player.recordInterval, 0.02, 10.0},
+        {"window", "display", &r.startup.display, 0, 64},
     };
 }
 
-// Values that are not plain variables go through m_set: copied out before a save ...
-void Application::SettingsGather()
+// Values that are not plain variables go through the proxies: copied out before a save ...
+void SettingsGather(const SettingsRefs& r, SettingProxies& px)
 {
-    m_set.quickQuality    = static_cast<int>(m_mode.quickQuality);
-    m_set.fullQuality     = static_cast<int>(m_mode.fullQuality);
-    m_set.previewQuality  = static_cast<int>(m_live.sparse.GetQuality());
-    m_set.lookSensitivity = m_scene.camera.GetLookSensitivity();
+    px.quickQuality    = static_cast<int>(r.mode.quickQuality);
+    px.fullQuality     = static_cast<int>(r.mode.fullQuality);
+    px.previewQuality  = static_cast<int>(r.previewTracer.GetQuality());
+    px.lookSensitivity = r.camera.GetLookSensitivity();
 }
 
 // ... and back after a load.
-void Application::SettingsScatter()
+void SettingsScatter(const SettingsRefs& r, const SettingProxies& px)
 {
-    m_mode.quickQuality = static_cast<FullQuality>(std::clamp(m_set.quickQuality, 0, 1));
-    m_mode.fullQuality  = static_cast<FullQuality>(std::clamp(m_set.fullQuality, 0, 1));
-    if (m_set.previewQuality != static_cast<int>(m_live.sparse.GetQuality()))
+    r.mode.quickQuality = static_cast<FullQuality>(std::clamp(px.quickQuality, 0, 1));
+    r.mode.fullQuality  = static_cast<FullQuality>(std::clamp(px.fullQuality, 0, 1));
+    if (px.previewQuality != static_cast<int>(r.previewTracer.GetQuality()))
     {
-        m_live.sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(std::clamp(m_set.previewQuality, 0, 3)));
-        m_live.sparse.Invalidate();
+        r.previewTracer.SetQuality(static_cast<SparseRenderer::QualityPreset>(std::clamp(px.previewQuality, 0, 3)));
+        r.previewTracer.Invalidate();
     }
-    m_scene.camera.SetLookSensitivity(m_set.lookSensitivity);
+    r.camera.SetLookSensitivity(px.lookSensitivity);
 }
 
-nlohmann::json Application::SettingsJson()
+nlohmann::json SettingsJson(SettingsStore& store, const SettingsRefs& r)
 {
-    SettingsGather();
+    SettingsGather(r, store.proxies);
     nlohmann::json j = nlohmann::json::object();
-    settings::Write(j, SettingsTable());
-    j["post"] = PostToJson(m_post.livePostEnabled, m_post.settings);
+    settings::Write(j, SettingsTable(r, store.proxies));
+    j["post"] = PostToJson(r.post.livePostEnabled, r.post.settings);
     return j;
 }
 
-void Application::SaveSettings()
+} // namespace
+
+void SaveSettings(SettingsStore& store, const SettingsRefs& r)
 {
-    if (Scripted())
-        return;
-    const nlohmann::json j = SettingsJson();
+    const nlohmann::json j = SettingsJson(store, r);
     if (settings::SaveFile(kSettingsFile, j))
-        m_autosave.MarkWritten(j.dump());
+        store.autosave.MarkWritten(j.dump());
     else
         LOG_WARN("Could not write {}", kSettingsFile);
 }
 
-// Save on change: polled from the main loop a few times a second; writes once the
-// settings have stopped changing for a second (Shutdown writes the rest).
-void Application::AutosaveSettings()
+void AutosaveSettings(SettingsStore& store, const SettingsRefs& r, double now)
 {
-    if (Scripted())
+    if (now < store.autosaveNext)
         return;
-    const double now = glfwGetTime();
-    if (now < m_autosaveNext)
-        return;
-    m_autosaveNext = now + 0.25;
-    if (m_autosave.Poll(now, SettingsJson().dump()))
-        SaveSettings();
+    store.autosaveNext = now + 0.25;
+    if (store.autosave.Poll(now, SettingsJson(store, r).dump()))
+        SaveSettings(store, r);
 }
 
-void Application::LoadSettings()
+void LoadSettings(SettingsStore& store, const SettingsRefs& r)
 {
-    // A headless job or a BHR_SHOT capture renders what its command line and environment
-    // say, never what the last interactive session left behind.
-    if (Scripted())
-        return;
     std::string warning;
     const nlohmann::json j = settings::LoadFile(kSettingsFile, &warning);
     if (!warning.empty())
         LOG_WARN("{}", warning);
-    SettingsGather();                   // missing values keep the current ones
+    SettingsGather(r, store.proxies);   // missing values keep the current ones
     if (j.is_object())
     {
-        settings::Read(j, SettingsTable());
+        settings::Read(j, SettingsTable(r, store.proxies));
         if (const auto p = j.find("post"); p != j.end())
-            PostFromJson(*p, m_post.livePostEnabled, m_post.settings);
+            PostFromJson(*p, r.post.livePostEnabled, r.post.settings);
     }
-    SettingsScatter();
-    m_autosave.MarkWritten(SettingsJson().dump());   // what is in effect now; no write at start
+    SettingsScatter(r, store.proxies);
+    store.autosave.MarkWritten(SettingsJson(store, r).dump());   // what is in effect now; no write at start
 }
 
-// Headless stress and A/B overrides of the camera distance and the traced body
-// (docs/Environment-Variables.md).
-void Application::ApplyEnvOverrides()
+void ApplyEnvOverrides(Camera& camera, BlackHoleParams& body)
 {
     // Headless stress/A-B overrides: BHR_DIST=<camera distance in M>, BHR_SSAA=<max samples>.
     {
-        auto& bp = TracedBody();
+        auto& bp = body;
         double dist = 0.0;
-        if (EnvNumber("BHR_DIST", dist, 0.01, 1e12)) m_scene.camera.SetDistance(dist);
+        if (EnvNumber("BHR_DIST", dist, 0.01, 1e12)) camera.SetDistance(dist);
         EnvNumber("BHR_SSAA", bp.ssaaSamples, 1, 256);
         EnvNumber("BHR_DISKVIEW", bp.diskDebug, 0, 2);
         EnvNumber("BHR_MAXSTEPS", bp.maxSteps, 1, 1 << 20);
     }
     {
-        auto& bp = TracedBody();
+        auto& bp = body;
         if (const char* di = EnvString("BHR_DISKIN"))     // "<radius in M>" or "isco"
         {
             double r = 0.0;   // "isco" (or anything that is not a number) puts the edge at the ISCO
@@ -199,7 +199,7 @@ void Application::ApplyEnvOverrides()
         }
     }
     {
-        auto& bp = TracedBody();
+        auto& bp = body;
         EnvNumber("BHR_SKYEV", bp.skyExposureEV, -40.0, 10.0);
         EnvNumber("BHR_DISKTEMP", bp.diskPeakTempK, 100.0, 1e9);
         EnvNumber("BHR_DISKSCAT", bp.diskScattering, 0.0, 1.0);

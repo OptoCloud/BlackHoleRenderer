@@ -21,7 +21,7 @@
 #include "FlightModel.h"
 #include "KeyBindings.h"
 #include "Units.h"
-#include "UserSettings.h"
+#include "SettingsIO.h"
 #include "UiShell.h"
 #include "RenderJob.h"
 #include "SkyUi.h"
@@ -92,7 +92,6 @@ private:
     [[nodiscard]] const BlackHoleParams& TracedBody() const { return m_scene.HomeHole(); }
 
     void Init();
-    void ApplyEnvOverrides();
     void InitSparseRenderer();
     void InitTileRenderer();
     void MainLoop();
@@ -220,17 +219,10 @@ private:
     // Robust to missing, old, unknown and out-of-range values (App/UserSettings.h); saved on
     // every change (debounced, AutosaveSettings), on a GUI state change and on exit. A
     // scripted run (Scripted()) neither reads nor writes it.
-    void LoadSettings();
-    void SaveSettings();
-    void AutosaveSettings();
-    nlohmann::json SettingsJson();
-    std::vector<settings::Row> SettingsTable();
-    void SettingsGather();          // m_set <- the values that are not plain variables
-    void SettingsScatter();         // and back
-    struct SettingProxies { int quickQuality = 0, fullQuality = 1, previewQuality = 2; double lookSensitivity = 0.002; };
-    SettingProxies     m_set;
-    settings::Autosave m_autosave;
-    double             m_autosaveNext = 0.0;
+    // (App/SettingsIO.h: the table, load, save, autosave over SettingsView's structs.)
+    [[nodiscard]] SettingsRefs SettingsView();
+    void SaveSettings();            // no-op for scripted runs
+    SettingsStore m_settings;
     // Esc opens the pause menu (session actions and their submenus) in the side bar;
     // Tab opens the adjustment pages there instead.
     using MenuKind = shell::MenuKind;
@@ -304,8 +296,6 @@ private:
     std::string SequenceFramePath(int frame) const;
     std::string JobMetadata(double timelineTime) const;
     int  CurrentTraceSsaa() const;
-    void SeedCalibration();
-    void SaveCalibration();
     void StartHeadlessJob();
     // Offscreen render size for GUI-started jobs (0 = the window size).
     void BeginJobRenderSize();

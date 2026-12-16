@@ -32,6 +32,7 @@ add_executable(BlackHoleRenderer
     Ui/BodyPanel.cpp
     Capture.cpp
     Frame.cpp
+    Calibration.cpp
     # The frame's steps (free functions over narrow contexts).
     Frame/FarProbe.cpp
     Frame/FramePacing.cpp

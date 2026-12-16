@@ -17,6 +17,7 @@
 #include "Frame/FarProbe.h"
 #include "Frame/FramePacing.h"
 #include "Frame/TracerDeps.h"
+#include "Calibration.h"
 
 #include <nlohmann/json.hpp>
 #include <glm/gtc/packing.hpp>
@@ -184,7 +185,7 @@ void Application::Init()
 
     m_scene.camera.SetDistance(50.0);
     m_scene.camera.SetElevation(0.3);
-    ApplyEnvOverrides();
+    ApplyEnvOverrides(m_scene.camera, TracedBody());
 
     {
         auto ext = m_renderer.GetRenderExtent();
@@ -200,7 +201,10 @@ void Application::Init()
         m_shell.ui = UiState::Fly;
     InitScenarios();
     m_binds.Load();
-    LoadSettings();
+    // A headless job or a BHR_SHOT capture renders what its command line and environment
+    // say, never what the last interactive session left behind.
+    if (!Scripted())
+        LoadSettings(m_settings, SettingsView());
     if (m_vr->IsActive())
         ApplyVREnvOverrides();   // a launch-time BHR_VR_* value beats the saved one
     else
@@ -880,6 +884,18 @@ void Application::EndJobRenderSize()
 // ==========================================================================
 // Render lock
 // ==========================================================================
+SettingsRefs Application::SettingsView()
+{
+    return {m_flight, m_hud, m_panel, m_vrGov, m_vrs.set, m_mode, m_live.set, m_live.sparse, m_jobs, m_input, m_player,
+            m_startup, m_post, m_scene.camera};
+}
+
+void Application::SaveSettings()
+{
+    if (!Scripted())
+        bhr::SaveSettings(m_settings, SettingsView());
+}
+
 bool Application::Scripted() const
 {
     return m_jobs.headless.kind != HeadlessRequest::Kind::None || EnvString("BHR_SHOT") != nullptr;
@@ -909,83 +925,6 @@ int Application::CurrentTraceSsaa() const
 }
 
 // ==========================================================================
-// Calibration cache: learned ms per trace unit per cost class, per
-// GPU / resolution / quality, so a job's first frames are already full size.
-// ==========================================================================
-namespace {
-constexpr const char* kCalibrationFile = "calibration.json";
-
-std::string CalibrationKey(const std::string& gpu, VkExtent2D ext, int ssaa, const BlackHoleParams& p)
-{
-    char buf[256];
-    std::snprintf(buf, sizeof(buf), "%s|%ux%u|ssaa%d|steps%d|h%.4g",
-                  gpu.c_str(), ext.width, ext.height, ssaa, p.maxSteps, static_cast<double>(p.stepSize));
-    return buf;
-}
-
-nlohmann::json ReadCalibration()
-{
-    std::ifstream f(kCalibrationFile);
-    if (!f) return nlohmann::json::object();
-    try
-    {
-        nlohmann::json j = nlohmann::json::parse(f);
-        return j.is_object() ? j : nlohmann::json::object();
-    }
-    catch (...) { return nlohmann::json::object(); }
-}
-} // namespace
-
-void Application::SeedCalibration()
-{
-    const int ssaa = CurrentTraceSsaa();
-    const std::string key = CalibrationKey(m_tile.GetGpuName(), m_tile.GetExtent(), ssaa, TracedBody());
-    const nlohmann::json j = ReadCalibration();
-    auto it = j.find(key);
-    if (it == j.end() || !it->is_object())
-    {
-        LOG_INFO("Calibration: no entry for '{}', the first frames measure the GPU", key);
-        return;
-    }
-    double ms[TileRenderer::kCostClasses] = {};
-    const char* names[TileRenderer::kCostClasses] = {"far", "near", "ring"};
-    for (int c = 0; c < TileRenderer::kCostClasses; ++c)
-        ms[c] = it->value(names[c], 0.0);
-    MonotoneUnitCosts(ms, TileRenderer::kCostClasses);
-    m_tile.SeedUnitCosts(ms, ssaa);
-    LOG_INFO("Calibration: seeded '{}' (far {:.3f} near {:.3f} ring {:.3f} ms/unit)", key, ms[0], ms[1], ms[2]);
-}
-
-void Application::SaveCalibration()
-{
-    if (m_tile.GetCostSsaa() <= 0)
-        return;
-    nlohmann::json j = ReadCalibration();
-    const std::string key = CalibrationKey(m_tile.GetGpuName(), m_tile.GetExtent(), m_tile.GetCostSsaa(),
-                                           TracedBody());
-    nlohmann::json e = j.contains(key) && j[key].is_object() ? j[key] : nlohmann::json::object();
-    const char* names[TileRenderer::kCostClasses] = {"far", "near", "ring"};
-    bool any = false;
-    double costs[TileRenderer::kCostClasses];
-    for (int c = 0; c < TileRenderer::kCostClasses; ++c)
-        costs[c] = m_tile.GetUnitCostMs(c);
-    MonotoneUnitCosts(costs, TileRenderer::kCostClasses);     // never store a class cheaper than a nearer-to-sky one
-    for (int c = 0; c < TileRenderer::kCostClasses; ++c)
-    {
-        if (costs[c] > 0.0) { e[names[c]] = costs[c]; any = true; }
-    }
-    if (!any)
-        return;
-    e["unitPixels"] = m_tile.GetUnitPixels();
-    if (m_tile.GetPixelsPerSecond() > 0.0)
-        e["pxPerSecGpu"] = m_tile.GetPixelsPerSecond();
-    j[key] = e;
-    std::ofstream f(kCalibrationFile);
-    if (f)
-        f << j.dump(2);
-}
-
-// ==========================================================================
 // Render jobs (background still and sequence)
 // ==========================================================================
 // What every job start shares: the render size override, a fresh job record, playback
@@ -1005,7 +944,7 @@ void Application::BeginJob(RenderJob::Kind kind, const std::string& path, bool e
     m_player.playing   = false;
     m_player.recording = false;
     m_mode.renderMode = RenderMode::Full;
-    SeedCalibration();
+    SeedCalibration(m_tile, TracedBody(), CurrentTraceSsaa());
 }
 
 void Application::RequestExit(int exitCode)
@@ -1075,7 +1014,7 @@ std::string Application::JobMetadata(double timelineTime) const
 
 void Application::FinishJob(bool ok, const std::string& message)
 {
-    SaveCalibration();
+    SaveCalibration(m_tile, TracedBody());
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_jobs.job.start).count();
     m_jobs.status = message + (ok ? "" : " (FAILED)");
     LOG_INFO("Render job: measured trace GPU time {:.0f} ms over {:.1f} s wall (GPU share target {:.0f} %)",

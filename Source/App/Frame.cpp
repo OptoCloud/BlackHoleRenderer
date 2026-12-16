@@ -159,7 +159,8 @@ void Application::BeginFrameStep(bool poll, const ShotRequest& shot, FrameClock&
     // over the capture window orbits the camera and every run frames something else.
     if (shot.frame < 0 && m_jobs.headless.kind == HeadlessRequest::Kind::None)
         ProcessInput();
-    AutosaveSettings();                 // no-op for scripted runs
+    if (!Scripted())
+        AutosaveSettings(m_settings, SettingsView(), glfwGetTime());
 
     // This frame's drivers -> the grade every chain uses (App/State/PostState.h).
     const bool fromTimeline = CurrentTelemetry() && !m_post.manualOverride;
