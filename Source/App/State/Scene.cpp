@@ -1,7 +1,9 @@
 #include "App/State/Scene.h"
 
+#include "App/FarTier.h"
 #include "Universe/Generator.h"
 
+#include <algorithm>
 #include <limits>
 #include <utility>
 
@@ -24,6 +26,32 @@ Scene::Scene()
         .radius = p.OuterHorizon(),
         .rank   = std::numeric_limits<double>::infinity()});
     m_home = r.handle;
+}
+
+universe::LevelInput HoleLevelInput(const BlackHoleParams& hole, const LevelView& view)
+{
+    const double M = std::max(hole.mass, 1e-9);
+    const double N = std::max(view.tolerancePx, 0.1);
+    return universe::LevelInput{
+        .radius      = FarResolvedRadius(M, view.radPerPx, FarFeatureRadius(hole)),
+        .distance    = glm::length(view.camPos - hole.center),
+        .footprint   = 0.5 * N * view.radPerPx,
+        .compression = view.compression,
+        .reach       = FarUnloadDistance(N, view.radPerPx) * M};
+}
+
+void Scene::SelectHoleLevels(const LevelView& view)
+{
+    objects.ForEach(universe::Kind::BlackHole, [&](universe::Handle h, universe::ActiveObject& o) {
+        const BlackHoleParams& p = m_holeParams[h.slot];
+        o.local  = p.center;
+        o.mass   = p.mass;
+        o.radius = p.OuterHorizon();
+    });
+    objects.ResolveHierarchy();
+    objects.ForEach(universe::Kind::BlackHole, [&](universe::Handle h, universe::ActiveObject& o) {
+        o.level = universe::SelectLevel(HoleLevelInput(m_holeParams[h.slot], view), o.level);
+    });
 }
 
 BlackHoleParams* Scene::HoleParams(universe::Handle h)

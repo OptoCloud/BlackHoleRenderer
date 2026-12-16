@@ -34,6 +34,20 @@ struct FarTierInput
     double   featureRadius = 0.0;   // reach of disk / star / object (same units as rel); 0 = none
 };
 
+// S: beyond impact parameter b the bending is the weak-field series; its first omitted term,
+// ~170 (M/b)^4, is under a quarter pixel for b > M (680 / p)^(1/4). Inside that, and wherever
+// there is something to hit (featureRadius), the picture needs the tracer. p in radians per pixel.
+[[nodiscard]] inline double FarResolvedRadius(double mass, double radPerPx, double featureRadius)
+{
+    return std::max(mass * std::pow(680.0 / radPerPx, 0.25), featureRadius);
+}
+
+// Tier 1 -> 2, in M: theta_E < N p / 2 beyond it.
+[[nodiscard]] inline double FarUnloadDistance(double tolerancePx, double radPerPx)
+{
+    return 16.0 / ((tolerancePx * radPerPx) * (tolerancePx * radPerPx));
+}
+
 struct FarTierState
 {
     int    tier       = 0;      // 0 traced, 1 sky only, 2 unloaded
@@ -50,15 +64,12 @@ inline FarTierState EvalFarTier(const FarTierInput& in, const FarTierState& prev
     const double d = glm::length(in.rel);
     const double N = std::max(in.tolerancePx, 0.1);
     const double p = in.fovY / std::max(in.heightPx, 1u);           // radians per pixel
-    // S: beyond impact parameter b the bending is the weak-field series; its first omitted
-    // term, ~170 (M/b)^4, is under a quarter pixel for b > M (680 / p)^(1/4). Inside that,
-    // and wherever there is something to hit, the picture needs the tracer.
-    const double S = std::max(M * std::pow(680.0 / p, 0.25), in.featureRadius);
+    const double S = FarResolvedRadius(M, p, in.featureRadius);
 
     FarTierState out;
     out.dist       = d / M;
     out.skyDist    = 2.0 * S / (N * p) / M;
-    out.unloadDist = 16.0 / ((N * p) * (N * p));
+    out.unloadDist = FarUnloadDistance(N, p);
 
     // Out of view: the angle from the view axis to the hole, less the half diagonal of the
     // picture, exceeds the radius inside which anything is displaced by N/2 pixels.

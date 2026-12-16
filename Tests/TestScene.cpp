@@ -1,9 +1,11 @@
 // App/State/Scene.h: the scene owns the home hole's parameters as its BlackHole entry.
 
 #include "App/State/Scene.h"
+#include "App/FarTier.h"
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstring>
 
 using namespace bhr;
@@ -63,4 +65,65 @@ TEST(Scene, HomeHoleIsPinned)
     EXPECT_EQ(s.objects.Size(Kind::BlackHole), kSceneHoleCapacity);
     EXPECT_EQ(s.objects.Find(HomeHoleId()), s.HomeHandle());
     EXPECT_EQ(s.HoleParams(s.HomeHandle()), &s.HomeHole());
+}
+
+// The hole's level is the far tier's choice (App/FarTier.h) away from the 5 % bands: Disc or finer
+// where it traces, Point where it draws the sky only, Culled where it unloads.
+TEST(Scene, HoleLevelMatchesTheFarTier)
+{
+    for (const double fovY : {0.3, 1.0, 1.6})
+        for (const uint32_t height : {270u, 1080u, 2160u})
+            for (const bool disk : {true, false})
+            {
+                BlackHoleParams hole;
+                hole.diskEnabled = disk;
+                const double p = fovY / height;
+                int seen[3] = {0, 0, 0};
+                for (double d = 2.0; d < 1e14; d *= 1.07)
+                {
+                    const DVec3 rel(d, 0.0, 0.0);
+                    const FarTierState far = EvalFarTier({.mass = hole.mass, .rel = rel, .forward = -rel / d,
+                                                          .fovY = fovY, .heightPx = height, .aspect = 16.0 / 9.0,
+                                                          .tolerancePx = 1.0, .featureRadius = FarFeatureRadius(hole)},
+                                                         FarTierState{});
+                    const double ratioSky = d / (far.skyDist * hole.mass), ratioUnload = d / (far.unloadDist * hole.mass);
+                    if (std::abs(ratioSky - 1.0) < 0.06 || std::abs(ratioUnload - 1.0) < 0.06)
+                        continue;
+                    const universe::Level level = universe::SelectLevel(HoleLevelInput(hole, {.camPos = rel, .radPerPx = p}));
+                    ++seen[far.tier];
+                    switch (far.tier)
+                    {
+                    case 0: ASSERT_GE(level, universe::Level::Disc) << d; break;
+                    case 1: ASSERT_EQ(level, universe::Level::Point) << d; break;
+                    default: ASSERT_EQ(level, universe::Level::Culled) << d; break;
+                    }
+                }
+                EXPECT_GT(seen[0], 0);
+                EXPECT_GT(seen[2], 0);
+            }
+}
+
+// SelectHoleLevels syncs the entry from the params and keeps its level inside the band.
+TEST(Scene, SelectHoleLevelsSyncsAndHolds)
+{
+    Scene s;
+    s.HomeHole().mass   = 2.0;
+    s.HomeHole().center = DVec3(5.0, 0.0, 0.0);
+    const LevelView near{.camPos = DVec3(25.0, 0.0, 0.0), .radPerPx = 1e-3};
+    s.SelectHoleLevels(near);
+    const universe::ActiveObject* o = s.objects.Get(s.HomeHandle());
+    EXPECT_EQ(o->world, DVec3(5.0, 0.0, 0.0));
+    EXPECT_EQ(o->mass, 2.0);
+    EXPECT_EQ(o->level, universe::Level::Surface);
+
+    // Just past the traced boundary (by 3 %): a hole that was a disc stays one, a new one is a point.
+    const universe::LevelInput at = HoleLevelInput(s.HomeHole(), near);
+    const double dDisc = at.radius / at.footprint;
+    const LevelView past{.camPos = s.HomeHole().center + DVec3(dDisc * 1.03, 0.0, 0.0), .radPerPx = 1e-3};
+    s.objects.Get(s.HomeHandle())->level = universe::Level::Disc;
+    s.SelectHoleLevels(past);
+    EXPECT_EQ(s.objects.Get(s.HomeHandle())->level, universe::Level::Disc);
+    s.objects.Get(s.HomeHandle())->level = universe::Level::Culled;
+    s.SelectHoleLevels(past);
+    EXPECT_EQ(s.objects.Get(s.HomeHandle())->level, universe::Level::Point);
 }
