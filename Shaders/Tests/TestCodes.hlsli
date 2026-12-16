@@ -23,5 +23,6 @@
 #define TEST_LATTICEW   16u  // SfLatticeWeight: its mean over the hashed u and its change with accept
 #define TEST_DISKCROSS  17u  // IntegrateKS with the thin disk on, every step cap scaled (convergence of the crossing)
 #define TEST_REJECT     18u  // IntegrateKS with the Hamiltonian drift tolerance replaced (reject-exhaustion path)
+#define TEST_NEARSTAR   19u  // StarfieldSky with a near-star buffer read by device address
 
 #endif // TESTS_TEST_CODES_HLSLI

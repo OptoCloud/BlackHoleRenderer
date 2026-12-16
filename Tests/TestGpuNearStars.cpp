@@ -1,0 +1,147 @@
+// TestGpuNearStars.cpp - the generated stars near the camera as the GPU reads them: the buffer
+// Universe/NearStars.h writes, found by device address and direction bin by
+// Shaders/FlatSpace/Starfield.hlsli. Same harness as TestGpuShaders.cpp (Tests/GpuHarness.h).
+
+#include "GpuHarness.h"
+
+#include "Universe/NearStars.h"
+
+using namespace GpuHarness;
+using bhr::DVec3;
+using bhr::universe::NearStarBin;
+using bhr::universe::NearStarBuffer;
+using bhr::universe::NearStarRadiusPc;
+
+namespace {
+
+struct TestStar { DVec3 dir; double dist, lum; bool close; };
+
+// Counting sort into the production layout; `close` stars go to the list every ray walks.
+NearStarBuffer Pack(const std::vector<TestStar>& stars, double temp)
+{
+    NearStarBuffer out;
+    const size_t nb = static_cast<size_t>(6) * out.bins * out.bins;
+    out.binStart.assign(nb + 2, 0);
+    out.count = static_cast<uint32_t>(stars.size());
+    auto binOf = [&](const TestStar& s) {
+        return s.close ? nb : static_cast<size_t>(NearStarBin(s.dir, out.bins));
+    };
+    for (const TestStar& s : stars) ++out.binStart[binOf(s) + 1];
+    for (size_t b = 1; b < out.binStart.size(); ++b) out.binStart[b] += out.binStart[b - 1];
+    std::vector<uint32_t> next = out.binStart;
+    out.stars.assign(stars.size() * 8, 0.0f);
+    for (const TestStar& s : stars)
+    {
+        float* f = &out.stars[static_cast<size_t>(next[binOf(s)]++) * 8];
+        f[0] = static_cast<float>(s.dir.x * s.dist);
+        f[1] = static_cast<float>(s.dir.y * s.dist);
+        f[2] = static_cast<float>(s.dir.z * s.dist);
+        f[3] = static_cast<float>(s.lum);
+        f[4] = static_cast<float>(temp);
+    }
+    return out;
+}
+
+DVec3 Unit(double x, double y, double z)
+{
+    const double l = std::sqrt(x * x + y * y + z * z);
+    return DVec3(x / l, y / l, z / l);
+}
+
+} // namespace
+
+// Every star in the buffer is found where it is, with its own distance and luminosity, and
+// only once: for point stars of one temperature seen through a Gaussian of sigma, the light
+// added at angle theta from the star is  C (R / d)^2 exp(-theta^2 / 2 v) / v  with
+// v = sigma^2 + (R / d)^2 / 4 (the Gaussian convolved with a disc of angular radius R / d),
+// one constant C (the disc radiance) and R from NearStarRadiusPc. C is taken from the first
+// star; every other star, query direction (off centre, across bin and cube-face edges) and the
+// close list must reproduce it. A wrong byte offset, stride, bin or address changes a star's
+// L or d or loses it; a star visited twice doubles.
+// Tolerance: theta is formed from float32 directions (~1e-7 rad of 1e-3), so the exponent
+// (<= theta^2 / 2 v = 2) is good to a few 1e-4; 2e-3 relative.
+TEST(GpuShaders, NearStarsAreReadFromTheirBuffer)
+{
+    REQUIRE_GPU();
+    const double sigma = 1.0e-3, temp = 5772.0, nearPc = 20.0, edge = 2.0 / 16.0;
+    std::vector<TestStar> stars = {
+        {Unit(1.0, 0.03, 0.02), 2.0, 1e8, false},
+        {Unit(-1.0, 0.4, -0.3), 3.0, 2e8, false},
+        {Unit(0.2, 1.0, -0.5), 4.0, 3e8, false},
+        {Unit(0.1, -1.0, 0.7), 5.0, 4e8, false},
+        {Unit(-0.6, 0.2, 1.0), 6.0, 5e8, false},
+        {Unit(0.3, -0.4, -1.0), 7.0, 6e8, false},
+        {Unit(1.0, edge + 1e-5, 0.3), 2.5, 1.5e8, false},     // just past a bin edge
+        {Unit(1.0, -edge - 1e-5, -0.6), 3.5, 2.5e8, false},
+        {Unit(1.0, 0.9999, -0.2), 4.5, 3.5e8, false},         // by a cube-face edge
+        {Unit(0.9999, -1.0, -0.9998), 5.5, 4.5e8, false},     // by a cube corner
+        {Unit(-0.2, -0.3, 1.0), 6.5, 5.5e8, true},            // the close list
+        {Unit(1.0, edge + 1e-5 + 0.02, 0.3), 2.0, 1e8, false},
+    };
+    const NearStarBuffer packed = Pack(stars, temp);
+    const NearStarBuffer empty  = Pack({}, temp);
+
+    GpuContext& gpu = GpuContext::Get();
+    auto full = gpu.MakeAddressBuffer(packed.ByteSize());
+    auto none = gpu.MakeAddressBuffer(empty.ByteSize());
+    if (!full.address || !none.address) GTEST_SKIP() << "no bufferDeviceAddress";
+    packed.Write(full.mapped);
+    empty.Write(none.mapped);
+
+    // Queries: each star's centre, and 2 sigma away in four directions (some of them in the
+    // neighbouring bin or face, which the ray must then look into).
+    std::vector<DVec3> dirs;
+    std::vector<size_t> who;
+    std::vector<double> theta;
+    for (size_t s = 0; s < stars.size(); ++s)
+    {
+        const DVec3 d = stars[s].dir;
+        const DVec3 e1 = std::abs(d.z) < 0.9 ? Unit(d.y, -d.x, 0.0) : Unit(0.0, d.z, -d.y);
+        const DVec3 e2 = Unit(d.y * e1.z - d.z * e1.y, d.z * e1.x - d.x * e1.z, d.x * e1.y - d.y * e1.x);
+        dirs.push_back(d); who.push_back(s); theta.push_back(0.0);
+        for (const DVec3& e : {e1, e2})
+            for (double sign : {-1.0, 1.0})
+            {
+                const double t = 2.0 * sigma;
+                dirs.push_back(Unit(d.x + sign * t * e.x, d.y + sign * t * e.y, d.z + sign * t * e.z));
+                who.push_back(s); theta.push_back(std::atan(t));
+            }
+    }
+    auto run = [&](VkDeviceAddress addr, int bins) {
+        std::vector<In> in;
+        for (const DVec3& d : dirs)
+        {
+            In c;
+            c.v[0] = {d.x, d.y, d.z, sigma};
+            c.v[1] = {3.0, -2.0, 1.0, 1.0};
+            c.v[2] = {nearPc, static_cast<double>(bins), static_cast<double>(addr & 0xffffffffull),
+                      static_cast<double>(addr >> 32)};
+            in.push_back(c);
+        }
+        return gpu.Run(TEST_NEARSTAR, in);
+    };
+    const auto with = run(full.address, packed.bins);
+    const auto without = run(none.address, empty.bins);
+    gpu.Free(full);
+    gpu.Free(none);
+
+    double C[3] = {0, 0, 0}, worst = 0.0;
+    for (size_t q = 0; q < dirs.size(); ++q)
+    {
+        const TestStar& s = stars[who[q]];
+        const double R = NearStarRadiusPc(s.lum, temp);
+        const double angR = R / s.dist, v = sigma * sigma + 0.25 * angR * angR;
+        const double shape = angR * angR * std::exp(-0.5 * theta[q] * theta[q] / v) / v;
+        for (int k = 0; k < 3; ++k)
+        {
+            const double light = with[q].v[0][k] - without[q].v[0][k];
+            if (q == 0) { C[k] = light / shape; ASSERT_GT(C[k], 0.0) << "the first star was not drawn"; }
+            const double off = std::abs(light / (C[k] * shape) - 1.0);
+            worst = std::max(worst, off);
+            EXPECT_LE(off, 2e-3) << "star " << who[q] << " theta " << theta[q] << " channel " << k << ": light "
+                                 << light << ", expected " << C[k] * shape;
+        }
+    }
+    std::printf("[ NEARSTAR ] %zu stars, %zu queries, worst relative deviation %.2e\n", stars.size(), dirs.size(),
+                worst);
+}

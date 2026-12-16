@@ -65,6 +65,10 @@ add_executable(BlackHoleTests
     TestBootScreen.cpp
     # GPU harness: dispatches Shaders/Tests/ShaderTests.hlsl (the shipped HLSL) on Vulkan.
     TestGpuShaders.cpp
+    # IntegrateKS on the GPU: disk crossing convergence order, reject-exhaustion path.
+    TestGpuIntegrator.cpp
+    # The near-star buffer as the GPU reads it, by device address.
+    TestGpuNearStars.cpp
     # GPU post chain vs the CPU post backend (drift), and its 720p cost.
     TestGpuPost.cpp
     # GPU swapchain encode pass vs the closed forms; the 8-bit display pass vs its old source.

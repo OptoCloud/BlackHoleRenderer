@@ -242,6 +242,15 @@ void main(uint3 id : SV_DispatchThreadID)
         }
         o0 = double4((double3) c, 0.0);
     }
+    else if (pushConsts.test == TEST_NEARSTAR)
+    {
+        // in0 = (ray direction, footprint rad), in1 = (observer pc, seed), in2 = (near radius pc,
+        // bins per face side, buffer address low, high). No dust, no glow. o0 = (rgb, 0).
+        float4 nearStars = float4((float) in2.x, (float) in2.y, asfloat((uint) in2.z), asfloat((uint) in2.w));
+        float3 c = StarfieldSky((float3) in1.xyz, normalize((float3) in0.xyz), (float) in0.w,
+                                float4(1.0, 1.0, (float) in1.w, 1.0), float4(0.0, 0.0, 6.0, 0.0), nearStars);
+        o0 = double4((double3) c, 0.0);
+    }
     else if (pushConsts.test == TEST_STARKERNEL)
     {
         // in0 = (jx, screen sigma px), in1 = (jy, star angular radius rad), in2 = (star image

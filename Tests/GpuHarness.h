@@ -48,6 +48,39 @@ public:
     const std::string& Why() const       { return m_why; }
     const std::string& DeviceName() const { return m_deviceName; }
 
+    // A host-visible storage buffer a kernel reads by device address (vk::RawBufferLoad);
+    // address 0 when the device has no bufferDeviceAddress feature.
+    struct AddressBuffer { VkBuffer buf = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; void* mapped = nullptr; VkDeviceAddress address = 0; };
+    AddressBuffer MakeAddressBuffer(VkDeviceSize bytes)
+    {
+        AddressBuffer b;
+        if (!m_hasBda) return b;
+        VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+        bci.size = bytes; bci.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+        Check(vkCreateBuffer(m_dev, &bci, nullptr, &b.buf), "vkCreateBuffer");
+        VkMemoryRequirements req{};
+        vkGetBufferMemoryRequirements(m_dev, b.buf, &req);
+        VkMemoryAllocateFlagsInfo flags{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO};
+        flags.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
+        VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        mai.pNext = &flags; mai.allocationSize = req.size; mai.memoryTypeIndex = HostMemoryType(req.memoryTypeBits);
+        Check(vkAllocateMemory(m_dev, &mai, nullptr, &b.mem), "vkAllocateMemory");
+        vkBindBufferMemory(m_dev, b.buf, b.mem, 0);
+        vkMapMemory(m_dev, b.mem, 0, bytes, 0, &b.mapped);
+        VkBufferDeviceAddressInfo ai{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO};
+        ai.buffer = b.buf;
+        b.address = vkGetBufferDeviceAddress(m_dev, &ai);
+        return b;
+    }
+    void Free(AddressBuffer& b)
+    {
+        if (!b.buf) return;
+        vkUnmapMemory(m_dev, b.mem);
+        vkDestroyBuffer(m_dev, b.buf, nullptr);
+        vkFreeMemory(m_dev, b.mem, nullptr);
+        b = {};
+    }
+
     // f32 = run the single-precision build of the kernels (ShaderTestsF32.spv).
     std::vector<Out> Run(uint32_t test, const std::vector<In>& in, bool f32 = false)
     {
@@ -185,6 +218,14 @@ private:
         VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
         qci.queueFamilyIndex = m_qf; qci.queueCount = 1; qci.pQueuePriorities = &prio;
         VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
+        VkPhysicalDeviceVulkan12Features has12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+        VkPhysicalDeviceFeatures2 has2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        has2.pNext = &has12;
+        vkGetPhysicalDeviceFeatures2(m_phys, &has2);
+        m_hasBda = has12.bufferDeviceAddress == VK_TRUE;
+        VkPhysicalDeviceVulkan12Features want12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+        want12.bufferDeviceAddress = has12.bufferDeviceAddress;
+        dci.pNext = &want12;
         dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qci; dci.pEnabledFeatures = &feats;
         if (vkCreateDevice(m_phys, &dci, nullptr, &m_dev) != VK_SUCCESS) return Fail("vkCreateDevice failed");
         vkGetDeviceQueue(m_dev, m_qf, 0, &m_queue);
@@ -244,6 +285,16 @@ private:
         return true;
     }
 
+    uint32_t HostMemoryType(uint32_t bits) const
+    {
+        VkPhysicalDeviceMemoryProperties mp{};
+        vkGetPhysicalDeviceMemoryProperties(m_phys, &mp);
+        const VkMemoryPropertyFlags want = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        for (uint32_t i = 0; i < mp.memoryTypeCount; ++i)
+            if ((bits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & want) == want) return i;
+        throw std::runtime_error("no host-visible coherent memory type");
+    }
+
     Buf MakeBuffer(VkDeviceSize bytes)
     {
         Buf b;
@@ -252,15 +303,8 @@ private:
         Check(vkCreateBuffer(m_dev, &bci, nullptr, &b.buf), "vkCreateBuffer");
         VkMemoryRequirements req{};
         vkGetBufferMemoryRequirements(m_dev, b.buf, &req);
-        VkPhysicalDeviceMemoryProperties mp{};
-        vkGetPhysicalDeviceMemoryProperties(m_phys, &mp);
-        const VkMemoryPropertyFlags want = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-        uint32_t type = UINT32_MAX;
-        for (uint32_t i = 0; i < mp.memoryTypeCount; ++i)
-            if ((req.memoryTypeBits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & want) == want) { type = i; break; }
-        if (type == UINT32_MAX) throw std::runtime_error("no host-visible coherent memory type");
         VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        mai.allocationSize = req.size; mai.memoryTypeIndex = type;
+        mai.allocationSize = req.size; mai.memoryTypeIndex = HostMemoryType(req.memoryTypeBits);
         Check(vkAllocateMemory(m_dev, &mai, nullptr, &b.mem), "vkAllocateMemory");
         vkBindBufferMemory(m_dev, b.buf, b.mem, 0);
         vkMapMemory(m_dev, b.mem, 0, bytes, 0, &b.mapped);
@@ -275,6 +319,7 @@ private:
     }
 
     bool             m_ok = false;
+    bool             m_hasBda = false;
     std::string      m_why, m_deviceName;
     VkInstance       m_inst = VK_NULL_HANDLE;
     VkPhysicalDevice m_phys = VK_NULL_HANDLE;
