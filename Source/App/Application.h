@@ -171,6 +171,13 @@ private:
     void RefreshVRRenderers();
     // One VR frame. Returns false when the app should exit.
     bool RenderVRFrame(long frameNo);
+    // RenderVRFrame's steps (App/ApplicationVR.cpp).
+    bool RecordVrEyes(VkCommandBuffer cmd, VkExtent2D active);
+    void CopyVrEyesToSubmit(VkCommandBuffer cmd, VkExtent2D active);
+    void MirrorVrEyes(VkExtent2D active, VkExtent2D window);
+    void SubmitVrEyes(VkExtent2D active);
+    void LogVrStats(VkExtent2D active);
+    void CaptureVrEyes(VkExtent2D active, bool postOn);
     // Frame-rate governor: picks the render scale + sample density for the next
     // frame from the last frame's duration so the headset never drops below
     // kVRMinFps (and aims for m_vrGov.targetFps).

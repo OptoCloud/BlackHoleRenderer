@@ -29,6 +29,7 @@ add_executable(BlackHoleRenderer
     Capture.cpp
     Present.cpp
     Frame.cpp
+    VrFrame.cpp
     ScenarioIO.cpp
     SettingsIO.cpp
     UiExec.cpp

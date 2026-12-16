@@ -11,6 +11,16 @@
 namespace bhr {
 
 inline constexpr float kVrMinFps      = 24.0f;          // hard floor the governor defends
+// Governor range. The budget is the fraction of a full-size eye's NEAR-HOLE rays
+// (the ones that need the geodesic integrator) traced each frame. Rays that pass
+// far from the hole are closed-form and effectively free, so the far sky is
+// always drawn at every pixel; the budget only decides how the expensive region
+// is paid for: render scale and sample density drop together, so the picture
+// softens rather than turning sparse and flickery at full resolution.
+// The floors are the user's (VR page: the "Lowest resolution" and "Lowest ray density"
+// sliders): the governor may not go below them, so near the hole the frame rate gives way before the picture does (the
+// headset's compositor reprojects between frames).
+// Absolute limits of the sliders:
 inline constexpr float kFloorResScale = 0.25f;
 inline constexpr float kFloorDensity  = 1.0f / 12.0f;   // below this the fill-in leaves holes
 

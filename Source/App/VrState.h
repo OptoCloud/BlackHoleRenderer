@@ -14,6 +14,11 @@
 
 namespace bhr {
 
+// What the compositor is handed. 8-bit sRGB is the one format every OpenVR
+// Vulkan compositor path accepts; the blit into it applies the display encode,
+// exactly as the desktop blit into the sRGB swapchain does.
+inline constexpr VkFormat kEyeSubmitFormat = VK_FORMAT_R8G8B8A8_SRGB;
+
 struct VrState
 {
     SparseRenderer sparse[2];                    // one preview tracer per eye
