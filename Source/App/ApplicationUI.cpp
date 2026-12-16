@@ -56,7 +56,12 @@ void Application::DrawUI(bool jobOverlayOnly)
     if (jobOverlayOnly)
         DrawJobOverlay(view, m_jobs, m_uiCmds);
     else
-        DrawPanels(view);
+    {
+        const GuiRefs refs{m_shell, m_startup, m_shellUi, m_panel, m_hud, m_timelineUi, m_files, m_skyUI, m_binds, m_input,
+                           m_menuBg, m_pacing, m_jobs, m_mode, m_post, m_live.set, m_far, m_timeline, m_player, m_flight,
+                           m_scene, TracedBody(), m_nearStars.Field(), m_vrs.set, m_vrGov};
+        DrawGui(view, refs, m_uiCmds);
+    }
     ExecUiCommands();
 }
 
@@ -205,6 +210,9 @@ UiView Application::MakeUiView() const
     v.renderOffscreen = m_renderer.HasRenderExtentOverride();
     v.passMs = &m_renderer.GetTimestamps().GetAllTimesMs();
     v.previewQuality = static_cast<int>(m_live.sparse.GetQuality());
+    v.previewFp32    = m_live.previewSinglePrecision;
+    v.previewDensity = m_live.sparse.GetDensity();
+    v.previewFramesSinceMove = m_live.sparse.GetFramesSinceInvalidation();
     glfwGetFramebufferSize(m_window.GetHandle(), &v.windowW, &v.windowH);
 
     v.jobActive    = JobActive();
@@ -241,7 +249,22 @@ UiView Application::MakeUiView() const
     v.vrHud = m_vr->IsActive() && VrHeadBasis(v.viewF, v.viewR, v.viewU);
     if (!v.vrHud)
         m_scene.camera.GetBasis(v.viewF, v.viewR, v.viewU);
-    v.vrHudFovDeg = m_vrs.hudFovDeg;
+    v.vrHudFovDeg = m_vrs.set.hudFovDeg;
+    if (v.vrActive)
+    {
+        v.vrHmdName   = m_vr->GetHmdName().c_str();
+        v.vrDisplayHz = m_vr->GetDisplayHz();
+        v.vrSimulated = m_vr->GetBackend() == VRSystem::Backend::Simulated;
+        v.vrEyeW    = m_vrs.eyeExtent.width;
+        v.vrEyeH    = m_vrs.eyeExtent.height;
+        v.vrActiveW = m_vrs.activeExtent.width;
+        v.vrActiveH = m_vrs.activeExtent.height;
+        for (int hand = 0; hand < 2; ++hand)
+        {
+            const VRSystem::Controller& c = m_vr->GetController(hand);
+            v.vrPads[hand] = {c.connected, c.stick.x, c.stick.y, c.trigger};
+        }
+    }
     v.telemetry   = CurrentTelemetry();
     v.binds       = &m_binds;
     return v;

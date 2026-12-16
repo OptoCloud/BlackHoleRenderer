@@ -24,7 +24,7 @@ const std::optional<float>& EnvDither()
 
 float Application::DitherStrength() const
 {
-    return EnvDither().value_or(m_live.ditherStrength);
+    return EnvDither().value_or(m_live.set.ditherStrength);
 }
 
 void Application::PresentView(RenderMode effective, bool pictureChanged)

@@ -104,26 +104,14 @@ private:
     // The GUI: this frame's view (MakeUiView), the panels, then their commands (ExecUiCommands,
     // App/UiExec.cpp). jobOverlayOnly: a headless job draws its progress overlay only.
     void DrawUI(bool jobOverlayOnly = false);
-    void DrawPanels(const UiView& view);
-    // The side panel's inspector groups (App/Ui/Inspector.cpp, App/Ui/BodyPanel.cpp).
-    void DrawRendererGroup(const UiView& view);
-    void DrawFlightGroup(const UiView& view);
-    void DrawCameraGroup(const UiView& view);
-    void DrawStatsGroup(const UiView& view);
     [[nodiscard]] UiView MakeUiView() const;
     void ExecUiCommands();
     void Shutdown();
 
-    // "Sky" tab: layout dropdown, path field(s), Load button,
-    // recent-files dropdown, error banner on load failure.
-    // Each Reload* tears down the current
-    // SkyRenderer's GPU resources and rebuilds them, then refreshes every
-    // descriptor set that references the cubemap (Renderer's own SkyTrace
-    // pass, plus SparseRenderer/TileRenderer via HandleResize, which already
-    // rewrites their sky descriptor as part of its normal resize path).
-    void DrawSkyPanel();
-    void DrawSkyFileRow(char* buf, size_t bufSize, const std::vector<std::string>& recent, const char* hint,
-                        void (Application::*reload)(const std::string&));
+    // The Sky group's loads (App/Ui/SkyPanel.cpp pushes them). Each Reload* tears down the
+    // current SkyRenderer's GPU resources and rebuilds them, then refreshes every descriptor
+    // set that references the cubemap (Renderer's own SkyTrace pass, plus SparseRenderer /
+    // TileRenderer via HandleResize, which rewrites their sky descriptor on resize).
     // The one reload path the four below share; `load` builds the cubemap (empty = the
     // procedural sky). False when it threw (the procedural sky is then in place).
     bool ReloadSky(const std::function<void()>& load, const std::string& what);
@@ -187,7 +175,6 @@ private:
     void UpdateVRQuality();
     CameraData BuildVREyeCamera(int eye, VkExtent2D activeExtent) const;
     void RecenterVR();
-    void DrawVRPanel();
     SparseRenderer::InitInfo MakeVREyeInfo(int eye);
     // Hand controllers: fly the rig, toggle the menu, recenter, and point at the
     // in-headset panel (the ray becomes the GUI mouse). Runs once per VR frame.
@@ -217,7 +204,7 @@ private:
     bool SaveShownView(const std::string& path, const std::string& metadata);   // what the GPU post chains are built with
     void InitLivePost();            // GPU post FX for the realtime preview
     // App/Present.cpp: the frame's picture into the swapchain through the display pass, with
-    // the output dither (LiveView::ditherStrength, BHR_DITHER); pictureChanged advances its seed.
+    // the output dither (PreviewSettings::ditherStrength, BHR_DITHER); pictureChanged advances its seed.
     void PresentView(RenderMode effective, bool pictureChanged);
     [[nodiscard]] float DitherStrength() const;   // the setting, or BHR_DITHER when set
     // Fast screenshot (F12): what is on screen right now, written at once. No full render.
@@ -241,7 +228,6 @@ private:
     void SyncNav();                 // nav follows the camera when something else moved it
     void DrawBootFrame(const boot::Step& step);   // start-up shader-build progress
     void FlyToStar(const universe::NearStarInfo& star);   // stop beside a generated star, facing it
-    void DrawNearestStars();        // the TAB panel's list of the nearest stars
     void UpdateUniverseNav();       // per frame: sync, and hand the starfield its observer
     void UpdateFlight(double dt, const bool* keys, double mouseDx, double mouseDy, double rollDir, bool brake,
                       const DVec3* analogDir = nullptr);

@@ -8,6 +8,28 @@
 
 namespace bhr {
 
+// --------------------------------------------------------------------------
+// Frame-rate governor.
+//
+// The frame loop is synchronous in VR (one frame in flight, see RenderVRFrame),
+// so a frame's cost is measured on the very next frame (GPU timestamps plus the
+// CPU recording time; the wall time between frames when there are no timestamps)
+// and responds to a budget change at once. A multiplicative controller on the
+// traced-ray budget is enough:
+//   - slower than the 24 fps floor   -> cut hard, at once
+//   - slower than the target (twice) -> scale down in proportion
+//   - comfortably faster             -> creep back up (3% a frame)
+//   - on target                      -> probe upward slowly, below a ceiling
+//
+// The last rule exists because of how a headset compositor paces the app: when a
+// frame does not fit one refresh, SteamVR locks the app to an integer fraction of
+// the display rate (45 fps on a 90 Hz headset). Frame time then reads exactly
+// "on target" however much of the interval the GPU actually used, so "raise only
+// when faster than the target" never fires and every stray slow frame ratchets
+// quality down for good. Probing upward finds the real limit; the ceiling (the
+// budget at the last overrun, relaxing slowly) keeps the probe from hammering
+// that limit every second.
+// --------------------------------------------------------------------------
 std::optional<VrEyeSize> StepGovernor(VrGovernor& g, const VrFrameCost& cost, VrEyeSize eye)
 {
     const float wallMs = cost.wallMs;

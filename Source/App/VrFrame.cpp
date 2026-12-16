@@ -142,8 +142,8 @@ bool Application::RecordVrEyes(VkCommandBuffer cmd, VkExtent2D active)
         // and the plain sample density has to do the thinning.
         m_vrs.sparse[eye].SetFixedDensity(m_vrGov.density);
         m_vrs.sparse[eye].SetNearDensity(m_vrGov.density);
-        m_vrs.sparse[eye].SetWeakFieldImpact(m_vrs.weakFieldM);
-        m_vrs.sparse[eye].SetPreviewSteps(static_cast<uint32_t>(std::max(m_vrs.maxSteps, 8)));
+        m_vrs.sparse[eye].SetWeakFieldImpact(m_vrs.set.weakFieldM);
+        m_vrs.sparse[eye].SetPreviewSteps(static_cast<uint32_t>(std::max(m_vrs.set.maxSteps, 8)));
         m_vrs.sparse[eye].RenderBegin(cmd, BuildVREyeCamera(eye, active), /*cameraMoved=*/true);
     }
     for (int eye = 0; eye < 2; ++eye)
@@ -242,7 +242,7 @@ void Application::MirrorVrEyes(VkExtent2D active, VkExtent2D window)
     // Desktop mirror: each shown eye fills its slice of the window, cropped (not
     // stretched) to the slice's aspect ratio.
     {
-        const int   eyes        = m_vrs.mirrorBoth ? 2 : 1;
+        const int   eyes        = m_vrs.set.mirrorBoth ? 2 : 1;
         const float sliceAspect = (static_cast<float>(window.width) / static_cast<float>(eyes))
                                 / static_cast<float>(std::max(window.height, 1u));
         const auto W = static_cast<int32_t>(active.width), H = static_cast<int32_t>(active.height);   // the eye's picture: the active rectangle at the top-left

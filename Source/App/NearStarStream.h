@@ -105,6 +105,8 @@ public:
     {
         return m_field.Nearest(cameraModelPc, modelToTier, n);
     }
+    // The generator behind the stream (the GUI lists the nearest stars from it).
+    const universe::NearStarField& Field() const { return m_field; }
     uint32_t LastCount() const { return m_set.count; }
     double   NearestPc() const
     {

@@ -308,14 +308,14 @@ bool Application::RecordSkyOnly(const FrameView& view)
 bool Application::RecordPreview(const FrameView& view, const FrameClock& clock)
 {
     const VkCommandBuffer cmd = m_renderer.GetCurrentCmd();
-    m_live.sparse.SetPreviewSteps(static_cast<uint32_t>(std::clamp(m_live.previewSteps, 16, 4096)));
+    m_live.sparse.SetPreviewSteps(static_cast<uint32_t>(std::clamp(m_live.set.previewSteps, 16, 4096)));
     m_live.sparse.SetWeakFieldImpact(-1.0f);   // closed-form far field, quarter-pixel accurate
     m_live.sparse.SetFarCamera(glm::length(m_scene.camera.GetWorldPosition() - TracedBody().center)
                                > static_cast<double>(SparseRenderer::kFloat32MaxRadius));
     // The preview refines to one ray per pixel and then repeats itself: nothing
     // accumulates over time. Once two full-density frames are on screen and
     // nothing has changed, stop tracing and keep showing the picture.
-    const bool changed = view.cameraMoved || view.paramsChanged || m_live.sparse.NeedsReset() || !(m_live.previewHold || view.paused);
+    const bool changed = view.cameraMoved || view.paramsChanged || m_live.sparse.NeedsReset() || !(m_live.set.previewHold || view.paused);
     const bool settled = !changed && m_live.previewFullFrames >= 2;
     if (!settled)
     {

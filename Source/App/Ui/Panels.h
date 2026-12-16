@@ -29,7 +29,14 @@ struct BlackHoleParams;
 class  FlightModel;
 class  Timeline;
 class  UiCommands;
+struct PreviewSettings;
+struct FarTierState;
+struct Scene;
+struct SkyUIState;
+struct VrSettings;
+struct VrGovernor;
 namespace shell { struct State; }
+namespace universe { class NearStarField; }
 
 // ---- HUD (App/Ui/Hud.cpp, CornerHud.cpp, Cockpit.cpp) ----
 // The HUD's render-state line ("PREVIEW", "FINAL 42 %", "JOB 12.0 %", ...). Returns whether
@@ -113,6 +120,56 @@ void DrawPostProcessPanel(const UiView& v, PostState& post, UiCommands& cmds);
 void DrawLivePostPanel(const UiView& v, PostState& post, UiCommands& cmds);
 // The output dither (Renderer page, render mode next to the exposure); true on a change.
 bool DitherSlider(float& strength);
+
+// ---- Inspector groups (App/Ui/Inspector.cpp, SkyPanel.cpp, VrPanel.cpp) ----
+// Renderer: render mode, quick render, the preview's knobs, distance tiers, the lock, job budgets.
+void DrawRendererGroup(const UiView& v, ModeState& mode, PreviewSettings& preview, const FarTierState& farTier,
+                       JobRunner& jobs, UiCommands& cmds);
+// Flight: thrusters, gravity, HUD units, and the nearest generated stars (Fly to).
+void DrawFlightGroup(const UiView& v, FlightModel& flight, HudState& hud, const Scene& scene,
+                     const BlackHoleParams& body, const universe::NearStarField& stars, UiCommands& cmds);
+// Camera: the pose around the traced body, the timeline sample's telemetry, copy pose.
+void DrawCameraGroup(const UiView& v, const Scene& scene, const BlackHoleParams& body, const Timeline& timeline,
+                     const TimelinePlayer& player);
+// Stats: frame time and the GPU passes.
+void DrawStatsGroup(const UiView& v);
+// Sky: the source layout, file rows, recent files, the load error.
+void DrawSkyPanel(SkyUIState& sky, UiCommands& cmds);
+// VR (only with a headset): readouts, the governor's floors, the rig and the in-headset panel.
+void DrawVrPanel(const UiView& v, VrSettings& vr, VrGovernor& gov, PostState& post, UiCommands& cmds);
+
+// ---- The GUI's top level (App/Ui/Inspector.cpp) ----
+// Every state struct the panels edit or read, built by the application once per frame.
+struct GuiRefs
+{
+    shell::State&       shell;
+    StartupUI&          startup;
+    ShellUiState&       shellUi;
+    SidePanelState&     panel;
+    HudState&           hud;
+    TimelineUiState&    timelineUi;
+    FilesUiState&       files;
+    SkyUIState&         sky;
+    KeyBindings&        binds;
+    DesktopInput&       input;
+    const GuiTexture&   menuBg;
+    WindowPacing&       pacing;
+    JobRunner&          jobs;
+    ModeState&          mode;
+    PostState&          post;
+    PreviewSettings&    preview;
+    const FarTierState& farTier;
+    Timeline&           timeline;
+    TimelinePlayer&     player;
+    FlightModel&        flight;
+    const Scene&        scene;
+    BlackHoleParams&    body;     // the traced body
+    const universe::NearStarField& stars;
+    VrSettings&         vr;
+    VrGovernor&         vrGov;
+};
+// Which panels draw in which state: the main menu, render mode, or the HUD and the side panel.
+void DrawGui(const UiView& v, const GuiRefs& g, UiCommands& cmds);
 
 // Frame counter and graphs (F3).
 void DrawStatsOverlay(const UiView& v, const HudState& hud);

@@ -41,7 +41,7 @@ double NowSeconds()
 SparseRenderer::InitInfo Application::MakeVREyeInfo(int eye)
 {
     SparseRenderer::InitInfo info = MakeSparseInfo(m_vrs.eyeExtent, m_vrs.eyeHdr[eye].GetImage(), m_vrs.eyeHdr[eye].GetView());
-    info.singlePrecision = m_vrs.singlePrecision;
+    info.singlePrecision = m_vrs.set.singlePrecision;
     return info;
 }
 
@@ -51,9 +51,9 @@ void Application::ApplyVREnvOverrides()
 {
     EnvFlag("BHR_VR_POST", m_post.livePostEnabled);   // BHR_VR_POST=1: start with post-FX on
     EnvNumber("BHR_VR_FPS", m_vrGov.targetFps, kVRMinFps, 240.0);
-    EnvNumber("BHR_VR_STEPS", m_vrs.maxSteps, 8, 192);
-    EnvNumber("BHR_VR_WEAKFIELD", m_vrs.weakFieldM, 0.0, 1e6);
-    EnvNumber("BHR_VR_SCALE", m_vrs.worldScale, 0.01, 100.0);
+    EnvNumber("BHR_VR_STEPS", m_vrs.set.maxSteps, 8, 192);
+    EnvNumber("BHR_VR_WEAKFIELD", m_vrs.set.weakFieldM, 0.0, 1e6);
+    EnvNumber("BHR_VR_SCALE", m_vrs.set.worldScale, 0.01, 100.0);
 }
 
 void Application::InitVR()
@@ -62,9 +62,9 @@ void Application::InitVR()
 
     // BHR_VR_FP64=1: trace the eyes in double precision (the desktop preview's
     // shader) instead of float32. Much slower; for comparing the two.
-    bool fp64 = !m_vrs.singlePrecision;
+    bool fp64 = !m_vrs.set.singlePrecision;
     if (EnvFlag("BHR_VR_FP64", fp64))
-        m_vrs.singlePrecision = !fp64;
+        m_vrs.set.singlePrecision = !fp64;
 
     m_vrs.eyeExtent    = m_vr->GetEyeExtent();
     m_vrs.activeExtent = m_vrs.eyeExtent;
@@ -189,7 +189,7 @@ void Application::UpdateVRControls()
 
     // ---- Menu: the right controller is the mouse ---------------------------------
     m_vrs.laserOnPanel = false;
-    if (m_shell.ui == UiState::Menu && m_vrs.panelEnabled && R.poseValid && m_vrs.panelExtent.width != 0)
+    if (m_shell.ui == UiState::Menu && m_vrs.set.panelEnabled && R.poseValid && m_vrs.panelExtent.width != 0)
     {
         // Ray in the panel's own space: the panel is the z = 0 plane, x right, y up.
         const DMat4 panelFromTracking = glm::inverse(m_vrs.menuPose);
@@ -198,7 +198,7 @@ void Application::UpdateVRControls()
         if (d.z < -1e-6 && o.z > 0.0)
         {
             const double t = -o.z / d.z;
-            const double w = static_cast<double>(m_vrs.panelWidthM);
+            const double w = static_cast<double>(m_vrs.set.panelWidthM);
             const double h = w * static_cast<double>(m_vrs.panelExtent.height) / static_cast<double>(m_vrs.panelExtent.width);
             const double u = (o.x + d.x * t) / w + 0.5;
             const double v = 0.5 - (o.y + d.y * t) / h;
@@ -255,7 +255,7 @@ void Application::UpdateVRControls()
     // Yaw: the stick adds turn rate (the flight model's spin; positive turns right). The turn
     // setting is the rate a held stick builds up to, reached in about a quarter of a second.
     const double sens = std::max(m_scene.camera.GetLookSensitivity(), 1e-9) * std::max(static_cast<double>(m_flight.mouse), 1e-9);
-    const double yawAccel = glm::radians(static_cast<double>(m_vrs.turnRate)) * 4.0;
+    const double yawAccel = glm::radians(static_cast<double>(m_vrs.set.turnRate)) * 4.0;
     const double yawInput = tx * yawAccel * dt / sens;
     UpdateFlight(dt, keys, yawInput, 0.0, 0.0, L.trigger > 0.5f, &thrustDir);
 }
@@ -269,7 +269,7 @@ void Application::RenderVRPanel(VkCommandBuffer cmd, VkExtent2D window)
     // BHR_VR_PANEL_TEST=1 draws the panel image on the simulated headset too (it is
     // never shown there): exercises this path under the validation layers.
     static const bool testOnSim = EnvFlag("BHR_VR_PANEL_TEST");
-    const bool wanted = m_vrs.panelEnabled && (m_shell.ui == UiState::Menu || m_vrs.hudInHeadset);
+    const bool wanted = m_vrs.set.panelEnabled && (m_shell.ui == UiState::Menu || m_vrs.set.hudInHeadset);
     const bool usable = m_vr->EnsureOverlay() || testOnSim;
     if (!wanted || !usable || window.width == 0 || window.height == 0)
         return;
@@ -332,22 +332,22 @@ void Application::SubmitVRPanel()
             DVec3 fwd = -DVec3(head[2]);
             fwd.y = 0.0;
             fwd = glm::length(fwd) > 1e-6 ? glm::normalize(fwd) : DVec3(0.0, 0.0, -1.0);
-            const DVec3 pos = DVec3(head[3]) + fwd * static_cast<double>(m_vrs.panelDistM);
+            const DVec3 pos = DVec3(head[3]) + fwd * static_cast<double>(m_vrs.set.panelDistM);
             const double yaw = std::atan2(-fwd.x, -fwd.z);
             DMat4 pose = glm::rotate(DMat4(1.0), yaw, DVec3(0.0, 1.0, 0.0));
             pose[3] = DVec4(pos, 1.0);
             m_vrs.menuPose = pose;
         }
         m_vr->SetOverlayCurvature(1e-4f);            // the menu stays flat: it is pointed at
-        m_vr->SetOverlayInTracking(m_vrs.menuPose, m_vrs.panelWidthM);
+        m_vr->SetOverlayInTracking(m_vrs.menuPose, m_vrs.set.panelWidthM);
     }
     else
     {
         // Flying: the HUD rides with the head and wraps around the field of view: a cylinder of
         // radius r = the panel distance with the head on its axis, theta wide (arc = r theta),
         // centred on the line of sight. curvature = width / (2 pi r) = theta / (2 pi).
-        const double r     = static_cast<double>(m_vrs.panelDistM);
-        const double theta = glm::radians(static_cast<double>(std::clamp(m_vrs.hudFovDeg, 40.0f, 160.0f)));
+        const double r     = static_cast<double>(m_vrs.set.panelDistM);
+        const double theta = glm::radians(static_cast<double>(std::clamp(m_vrs.set.hudFovDeg, 40.0f, 160.0f)));
         DMat4 pose(1.0);
         pose[3] = DVec4(0.0, 0.0, -r, 1.0);
         m_vr->SetOverlayCurvature(static_cast<float>(theta / (2.0 * glm::pi<double>())));
@@ -383,7 +383,7 @@ void Application::RecenterVR()
 // The desktop camera (orbit / free-fly) is the RIG: its view space is the
 // headset's tracking space after recentering, so the mouse and keyboard still
 // fly the viewer around while the head looks about within it. Tracking-space
-// distances are metres; m_vrs.worldScale converts them to scene units (M), which
+// distances are metres; m_vrs.set.worldScale converts them to scene units (M), which
 // scales head motion and the eye separation together.
 CameraData Application::BuildVREyeCamera(int eye, VkExtent2D activeExtent) const
 {
@@ -392,113 +392,8 @@ CameraData Application::BuildVREyeCamera(int eye, VkExtent2D activeExtent) const
     pose.recenterInv = m_vrs.recenterInv;
     pose.eyeToHead   = m_vr->GetEyeToHead(eye);
     m_vr->GetEyeTangents(eye, pose.left, pose.right, pose.bottom, pose.top);
-    pose.worldScale  = static_cast<double>(m_vrs.worldScale);
+    pose.worldScale  = static_cast<double>(m_vrs.set.worldScale);
     return BuildVrEyeCamera(m_scene.camera, pose, m_timer.ElapsedTime(), activeExtent.width, activeExtent.height);
 }
-
-// --------------------------------------------------------------------------
-// Frame-rate governor.
-//
-// The frame loop is synchronous in VR (one frame in flight, see RenderVRFrame),
-// so a frame's cost is measured on the very next frame (GPU timestamps plus the
-// CPU recording time; the wall time between frames when there are no timestamps)
-// and responds to a budget change at once. A multiplicative controller on the
-// traced-ray budget is enough:
-//   - slower than the 24 fps floor   -> cut hard, at once
-//   - slower than the target (twice) -> scale down in proportion
-//   - comfortably faster             -> creep back up (3% a frame)
-//   - on target                      -> probe upward slowly, below a ceiling
-//
-// The last rule exists because of how a headset compositor paces the app: when a
-// frame does not fit one refresh, SteamVR locks the app to an integer fraction of
-// the display rate (45 fps on a 90 Hz headset). Frame time then reads exactly
-// "on target" however much of the interval the GPU actually used, so "raise only
-// when faster than the target" never fires and every stray slow frame ratchets
-// quality down for good. Probing upward finds the real limit; the ceiling (the
-// budget at the last overrun, relaxing slowly) keeps the probe from hammering
-// that limit every second.
-// --------------------------------------------------------------------------
-void Application::DrawVRPanel()
-{
-    const bool sim = m_vr->GetBackend() == VRSystem::Backend::Simulated;
-    ui::Readout("Headset : %s", m_vr->GetHmdName().c_str());
-    ui::Readout("Runtime : %s, %.0f Hz", sim ? "simulated" : "SteamVR", m_vr->GetDisplayHz());
-    ui::Readout("Eye     : %u x %u", m_vrs.eyeExtent.width, m_vrs.eyeExtent.height);
-    ui::Readout("Tracer  : %s", m_vrs.singlePrecision ? "float32 (fast)" : "float64 (BHR_VR_FP64)");
-
-    ImGui::SeparatorText("Frame rate");
-    const float fps = m_vrGov.wallMs > 0.0f ? 1000.0f / m_vrGov.wallMs : 0.0f;
-    ui::Readout("Rendering : %.1f fps (%.1f ms apart)", fps, m_vrGov.wallMs);
-    ui::Readout("Cost      : %.1f ms %s", m_vrGov.frameMs,
-                m_vrGov.costTimed ? "(GPU + CPU, what the governor steers by)" : "(wall time: no GPU timestamps)");
-    ui::Readout("Traced    : %u x %u (%.0f%% scale)", m_vrs.activeExtent.width, m_vrs.activeExtent.height,
-                m_vrGov.resScale * 100.0f);
-    ui::Readout("Density   : %.0f%% of near-hole rays per frame", m_vrGov.density * 100.0f);
-    ImGui::SliderFloat("Target FPS", &m_vrGov.targetFps, kVRMinFps, std::max(m_vr->GetDisplayHz(), 60.0f), "%.0f");
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("The governor trades resolution (then sample density) for speed to hold this rate.\n"
-                          "It never lets the headset fall below %.0f fps: a slower frame halves the budget at once.\n"
-                          "Lower target = sharper picture; the compositor reprojects between frames.", kVRMinFps);
-
-    ImGui::SliderFloat("Lowest resolution", &m_vrGov.minScale, kFloorResScale, 1.0f, "%.2f x");
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("The governor never renders the eyes below this fraction of their full size. Higher = the\n"
-                          "picture stays sharp near the hole and the frame rate drops instead (the headset reprojects).");
-    ImGui::SliderFloat("Lowest ray density", &m_vrGov.minDensity, kFloorDensity, 1.0f, "%.2f");
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Smallest share of the near-hole rays traced each frame; the rest are filled in from\n"
-                          "neighbours and earlier frames, which is what smears when it gets low.");
-
-    ImGui::SliderFloat("Analytic far field (M)", &m_vrs.weakFieldM, 0.0f, 100.0f, "%.0f");
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Rays passing farther than this from the hole (and clear of the disk and objects) use a\n"
-                          "closed-form light-bending formula instead of the geodesic integrator: several times faster.\n"
-                          "0 = integrate every ray (exact, much slower). Raise it if you see a faint ring in the stars.");
-
-    ImGui::SliderInt("Max geodesic steps", &m_vrs.maxSteps, 16, 192);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("A frame takes at least as long as its slowest ray, and the slowest rays are the ones\n"
-                          "circling the photon ring. Rays that run out of steps are drawn black: lower = faster,\n"
-                          "but the shadow's edge and the thin rings around it lose detail.");
-
-    ImGui::SeparatorText("View");
-    ImGui::SliderFloat("World scale (M per metre)", &m_vrs.worldScale, 0.01f, 100.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("How far one real metre of head movement (and your eye separation) reaches in the scene.\n"
-                          "Larger = you are a giant: stronger stereo depth and parallax, the hole looks like a model.");
-
-    ImGui::SeparatorText("In the headset");
-    ImGui::Checkbox("Show the GUI in the headset", &m_vrs.panelEnabled);
-    ImGui::SetItemTooltip("The menu opens as a panel fixed in front of you; point the right controller at it\n"
-                          "and pull the trigger to click. Right menu / A button opens and closes it.");
-    ImGui::BeginDisabled(!m_vrs.panelEnabled);
-    ImGui::Checkbox("HUD while flying", &m_vrs.hudInHeadset);
-    ImGui::SliderFloat("HUD field of view (deg)", &m_vrs.hudFovDeg, 40.0f, 160.0f, "%.0f");
-    ImGui::SetItemTooltip("How far around you the flying HUD wraps (a curved sheet, centred on where the head looks).");
-    ImGui::SliderFloat("Panel width (m)", &m_vrs.panelWidthM, 0.6f, 3.0f, "%.2f");
-    ImGui::SliderFloat("Panel distance (m)", &m_vrs.panelDistM, 0.8f, 4.0f, "%.2f");
-    ImGui::EndDisabled();
-    ImGui::SliderFloat("Turn rate (deg/s)", &m_vrs.turnRate, 20.0f, 180.0f, "%.0f");
-    {
-        const VRSystem::Controller& cl = m_vr->GetController(0);
-        const VRSystem::Controller& cr = m_vr->GetController(1);
-        ui::Readout("Left  : %s  stick %+.2f %+.2f  trigger %.2f", cl.connected ? "ok  " : "none", cl.stick.x, cl.stick.y, cl.trigger);
-        ui::Readout("Right : %s  stick %+.2f %+.2f  trigger %.2f", cr.connected ? "ok  " : "none", cr.stick.x, cr.stick.y, cr.trigger);
-        ImGui::TextDisabled("Left stick: move. Right stick: turn, up/down. Right trigger: faster, left: slower.\n"
-                            "Right menu or A: menu. Left menu or A: recenter.");
-    }
-    if (ImGui::Button("Recenter"))
-        RecenterVR();
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Make your current head position and facing the camera's. The mouse / keyboard camera\n"
-                          "(orbit, free-fly) still moves the whole rig.");
-    ImGui::Checkbox("Mirror both eyes", &m_vrs.mirrorBoth);
-    ImGui::Checkbox("Post FX (bloom, tone map, grain)", &m_post.livePostEnabled);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Settings are on the Post FX tab.");
-
-    ImGui::TextWrapped("VR uses the fast preview tracer. The full-quality render is desktop-only.");
-}
-
 
 } // namespace bhr

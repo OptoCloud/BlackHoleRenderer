@@ -43,6 +43,7 @@ struct SetTileExposure   { float ev = 0.0f; };
 struct SetTileBloom      { float intensity = 0.0f; };
 struct SetPreviewQuality { int preset = 2; bool invalidate = true; };   // SparseRenderer::QualityPreset
 struct PostEdited        {};                         // the grade changed: the live post chain re-grades
+struct QuickScreenshot   {};                         // what is on screen, saved at the end of the frame
 
 // Scenarios, presets and the shell.
 // The main menu's selection (preset, last session or file), then fly; or then start a job
@@ -90,7 +91,7 @@ using UiCommand = std::variant<std::monostate,
     cmd::StartStillJob, cmd::StartSequenceJob, cmd::FinishJob, cmd::StartQuickRender,
     cmd::EnterRenderStudio, cmd::ExitRenderStudio, cmd::StartStudioRender, cmd::StopStudioRender,
     cmd::SaveStudioExr, cmd::SetAnalyticShadow, cmd::SetTileDebugView, cmd::SetTileExposure, cmd::SetTileBloom,
-    cmd::PostEdited, cmd::SetPreviewQuality,
+    cmd::PostEdited, cmd::QuickScreenshot, cmd::SetPreviewQuality,
     cmd::EnterRender, cmd::SaveScenario, cmd::LoadScenario, cmd::ApplyPreset, cmd::SetUiState,
     cmd::ApplyShell, cmd::ExitToMenu, cmd::Quit, cmd::Relaunch, cmd::ShowToast,
     cmd::SetFlightMode, cmd::StopShip, cmd::LevelShip, cmd::FlyToStar, cmd::RecenterVR,

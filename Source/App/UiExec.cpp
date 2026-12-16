@@ -95,6 +95,7 @@ void Application::ExecUiCommands()
         [&](const cmd::SetTileExposure& c)   { m_tile.SetExposureEV(c.ev); },
         [&](const cmd::SetTileBloom& c)      { m_tile.SetBloomIntensity(c.intensity); },
         [&](const cmd::PostEdited&)          { m_live.livePostValid = false; },
+        [&](const cmd::QuickScreenshot&)     { m_quickShotPending = true; },
         [&](const cmd::SetPreviewQuality& c) {
             m_live.sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(c.preset));
             if (c.invalidate) m_live.sparse.Invalidate();

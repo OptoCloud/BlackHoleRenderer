@@ -47,6 +47,9 @@ struct UiView
     bool     renderOffscreen  = false;  // a render size that is not the window's
     const std::unordered_map<std::string, float>* passMs = nullptr;   // GPU pass timings
     int      previewQuality   = 2;      // SparseRenderer::QualityPreset
+    bool     previewFp32      = true;   // the preview tracer is the float32 build
+    float    previewDensity   = 0.0f;   // its sample density, 0..1
+    uint32_t previewFramesSinceMove = 0;
     int      windowW = 0, windowH = 0;  // the window's framebuffer
 
     // Modes and locks.
@@ -72,6 +75,15 @@ struct UiView
     bool   vrHud = false;               // the HUD is the headset's head-locked cylinder
     float  vrHudFovDeg = 90.0f;         // the angle it wraps around
     const TimelineTelemetry* telemetry = nullptr;   // at the playhead, while the camera is there
+
+    // The headset (VR group), filled while vrActive. vrHmdName lives as long as the headset.
+    struct VrPad { bool connected = false; float stickX = 0.0f, stickY = 0.0f, trigger = 0.0f; };
+    const char* vrHmdName   = "";
+    float       vrDisplayHz = 0.0f;
+    bool        vrSimulated = false;
+    uint32_t    vrEyeW = 0, vrEyeH = 0;         // full per-eye size
+    uint32_t    vrActiveW = 0, vrActiveH = 0;   // traced this frame
+    VrPad       vrPads[2]{};                    // left, right
 
     const KeyBindings* binds = nullptr;
 

@@ -297,10 +297,6 @@ void Application::HandleResize(bool sceneChanged)
     m_camMotion.havePrev = false;
 }
 
-namespace {
-std::string OpenImageFileDialog() { return FileDialog("Images", "png,jpg,jpeg,hdr,exr"); }
-} // namespace
-
 std::string Application::LoadSceneMesh(const std::string& pathIn)
 {
     const std::string path = TrimPath(pathIn);
@@ -400,126 +396,6 @@ void Application::ReloadSkyMergedCube(const std::string& pathIn)
         PushRecent(m_skyUI.recentMerged, path);
 }
 
-// A single-file sky source: path field, Browse (loads at once), Load, and the recent list.
-void Application::DrawSkyFileRow(char* buf, size_t bufSize, const std::vector<std::string>& recent, const char* hint,
-                                 void (Application::*reload)(const std::string&))
-{
-    std::string pick;   // loaded after the widgets: a load reorders `recent`
-    ImGui::InputText("Path", buf, bufSize);
-    ImGui::SameLine();
-    if (ImGui::Button("Browse..."))
-        pick = OpenImageFileDialog();
-    ImGui::TextDisabled("%s", hint);
-
-    if (ImGui::Button("Load") && buf[0] != '\0')
-        pick = buf;
-
-    if (!recent.empty())
-    {
-        ImGui::SameLine();
-        if (ImGui::BeginCombo("##Recent", "Recent..."))
-        {
-            for (const auto& p : recent)
-                if (ImGui::Selectable(p.c_str()))
-                    pick = p;
-            ImGui::EndCombo();
-        }
-    }
-    if (!pick.empty())
-    {
-        std::snprintf(buf, bufSize, "%s", pick.c_str());
-        (this->*reload)(pick);
-    }
-}
-
-void Application::DrawSkyPanel()
-{
-    const char* layouts[] = {"Generated (physical stars)", "Equirectangular", "6-Face Cubemap", "Merged Cubemap"};
-    int layoutIdx = static_cast<int>(m_skyUI.layout);
-    if (ImGui::Combo("Layout", &layoutIdx, layouts, IM_ARRAYSIZE(layouts)))
-        m_skyUI.layout = static_cast<SkyLayout>(layoutIdx);
-
-    if (m_skyUI.layout == SkyLayout::Procedural)
-    {
-        ImGui::TextWrapped("The physical starfield, generated as you go: no file needed.");
-    }
-    else if (m_skyUI.layout == SkyLayout::Equirectangular)
-    {
-        DrawSkyFileRow(m_skyUI.equirectPath, sizeof(m_skyUI.equirectPath), m_skyUI.recentEquirect,
-                       "hdr / jpg / png / exr", &Application::ReloadSkyEquirect);
-    }
-    else if (m_skyUI.layout == SkyLayout::CubeFaces)
-    {
-        static const char* kFaceLabels[6] = {
-            "+X (right)", "-X (left)", "+Y (up)", "-Y (down)", "+Z (front)", "-Z (back)"
-        };
-        for (int i = 0; i < 6; i++)
-        {
-            ImGui::InputText(kFaceLabels[i], m_skyUI.facePaths[i], sizeof(m_skyUI.facePaths[i]));
-            ImGui::SameLine();
-            ImGui::PushID(i);
-            if (ImGui::Button("..."))
-            {
-                std::string f = OpenImageFileDialog();
-                if (!f.empty())
-                    std::strncpy(m_skyUI.facePaths[i], f.c_str(), sizeof(m_skyUI.facePaths[i]) - 1);
-            }
-            ImGui::PopID();
-        }
-
-        if (ImGui::Button("Load"))
-        {
-            std::array<std::string, 6> paths;
-            bool allFilled = true;
-            for (int i = 0; i < 6; i++)
-            {
-                paths[i] = m_skyUI.facePaths[i];
-                if (paths[i].empty())
-                    allFilled = false;
-            }
-            if (allFilled)
-                ReloadSkyCubeFaces(paths);
-            else
-                m_skyUI.lastError = "All 6 face paths must be filled in.";
-        }
-
-        if (!m_skyUI.recentCubeFaces.empty())
-        {
-            ImGui::SameLine();
-            if (ImGui::BeginCombo("##RecentCubeFaces", "Recent..."))
-            {
-                for (size_t s = 0; s < m_skyUI.recentCubeFaces.size(); s++)
-                {
-                    const std::string label = "Set " + std::to_string(s + 1) + ": " + m_skyUI.recentCubeFaces[s][0];
-                    if (ImGui::Selectable(label.c_str()))
-                    {
-                        for (int i = 0; i < 6; i++)
-                            std::strncpy(m_skyUI.facePaths[i], m_skyUI.recentCubeFaces[s][i].c_str(),
-                                        sizeof(m_skyUI.facePaths[i]) - 1);
-                        ReloadSkyCubeFaces(m_skyUI.recentCubeFaces[s]);
-                    }
-                }
-                ImGui::EndCombo();
-            }
-        }
-    }
-    else // SkyLayout::MergedCube
-    {
-        DrawSkyFileRow(m_skyUI.mergedCubePath, sizeof(m_skyUI.mergedCubePath), m_skyUI.recentMerged,
-                       "single image; layout auto-detected: cross 4:3 / 3:4, strip 6:1 / 1:6, grid 3:2 / 2:3",
-                       &Application::ReloadSkyMergedCube);
-    }
-
-    if (!m_skyUI.lastError.empty())
-    {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.35f, 1.0f));
-        ImGui::TextWrapped("Load failed: %s", m_skyUI.lastError.c_str());
-        ImGui::PopStyleColor();
-    }
-}
-
-
-
 SparseRenderer::InitInfo Application::MakeSparseInfo(VkExtent2D extent, VkImage out, VkImageView outView)
 {
     SparseRenderer::InitInfo info{};
@@ -600,7 +476,7 @@ void Application::UpdateFarPoint(double fovY, uint32_t heightPx)
             m_farProbeReady = true;
         }
         m_farProbe.SetWeakFieldImpact(-1.0f);
-        m_farProbe.SetPreviewSteps(static_cast<uint32_t>(std::clamp(m_live.previewSteps, 16, 4096)));
+        m_farProbe.SetPreviewSteps(static_cast<uint32_t>(std::clamp(m_live.set.previewSteps, 16, 4096)));
 
         // Frame the hole region with a margin; the border pixels are sky. The probe
         // looks from at most 10^4 M along the same line of sight: an unresolved source
