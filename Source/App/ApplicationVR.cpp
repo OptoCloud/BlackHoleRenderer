@@ -19,6 +19,7 @@
 #include "VR/HiddenAreaMask.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -26,7 +27,6 @@
 
 #define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
-#include <imgui.h>
 
 namespace bhr {
 
@@ -180,8 +180,6 @@ void Application::UpdateVRControls()
 {
     const VRSystem::Controller& L = m_vr->GetController(0);
     const VRSystem::Controller& R = m_vr->GetController(1);
-    ImGuiIO& io = ImGui::GetIO();
-
     const bool menuBtn = R.connected && (R.menu || R.a);
     if (menuBtn && !m_vrs->prevMenuBtn)
         SetUiState(m_shell.ui == UiState::Menu ? UiState::Fly : UiState::Menu);
@@ -192,39 +190,39 @@ void Application::UpdateVRControls()
         RecenterVR();
     m_vrs->prevRecenterBtn = recenterBtn;
 
-    // ---- Menu: the right controller is the mouse ---------------------------------
-    m_vrs->laserOnPanel = false;
-    if (m_shell.ui == UiState::Menu && m_vrs->set.panelEnabled && R.poseValid && m_vrs->panelExtent.width != 0)
+    // ---- Menu: either hand's ray is the mouse ----------------------------------------
+    // The pointer steps both hands over the panels; the hand that owns the mouse is fed to ImGui
+    // after the window backend's input (FeedVrPointer, from the NewFrame hook in RenderVRFrame).
+    std::array<vrpanel::PanelView, vrpanel::kPanelCount> panels{};
+    vrpanel::PanelView& menu = panels[static_cast<size_t>(vrpanel::PanelId::Menu)];
+    if (m_shell.ui == UiState::Menu && m_vrs->set.panelEnabled && m_vrs->panelExtent.width != 0)
     {
-        // Ray in the panel's own space: the panel is the z = 0 plane, x right, y up.
-        const DMat4 panelFromTracking = glm::inverse(m_vrs->menuPose);
-        const DVec3 o = DVec3(panelFromTracking * R.pose * DVec4(0.0, 0.0, 0.0, 1.0));
-        const DVec3 d = DVec3(panelFromTracking * R.pose * DVec4(0.0, 0.0, -1.0, 0.0));
-        if (d.z < -1e-6 && o.z > 0.0)
-        {
-            const double t = -o.z / d.z;
-            const double w = static_cast<double>(m_vrs->set.panelWidthM);
-            const double h = w * static_cast<double>(m_vrs->panelExtent.height) / static_cast<double>(m_vrs->panelExtent.width);
-            const double u = (o.x + d.x * t) / w + 0.5;
-            const double v = 0.5 - (o.y + d.y * t) / h;
-            if (u >= 0.0 && u <= 1.0 && v >= 0.0 && v <= 1.0)
-            {
-                m_vrs->laserOnPanel = true;
-                io.AddMousePosEvent(static_cast<float>(u) * io.DisplaySize.x, static_cast<float>(v) * io.DisplaySize.y);
-            }
-        }
-        if (m_vrs->laserOnPanel && R.triggerClick != m_vrs->prevTrigger)
-            io.AddMouseButtonEvent(0, R.triggerClick);
-        else if (!m_vrs->laserOnPanel && m_vrs->prevTrigger)
-            io.AddMouseButtonEvent(0, false);            // never leave the button held
-        m_vrs->prevTrigger = m_vrs->laserOnPanel && R.triggerClick;
+        menu.visible = menu.pointable = true;
+        menu.trackingFromPanel = m_vrs->menuPose;
+        menu.shape = vrpanel::Shape{static_cast<double>(m_vrs->set.panelWidthM),
+                                    static_cast<double>(m_vrs->panelExtent.height) / static_cast<double>(m_vrs->panelExtent.width), 0.0};
+        menu.pixelW = m_vrs->panelExtent.width;
+        menu.pixelH = m_vrs->panelExtent.height;
     }
-    else if (m_vrs->prevTrigger)
+    const double pointerDt = std::min(static_cast<double>(m_timer.DeltaTime()), 0.1);
+    for (int hand = 0; hand < 2; ++hand)
     {
-        io.AddMouseButtonEvent(0, false);
-        m_vrs->prevTrigger = false;
+        const vrpanel::HandInput in = m_vr->GetHand(hand);
+        vrpanel::HandOutput& out = m_vrs->handOut[hand];
+        out = vrpanel::StepHand(m_vrs->hand[hand], in, panels, hand, pointerDt, m_vrs->pointerTuning);
+        m_vr->Haptic(hand, out.hapticSeconds, out.hapticAmplitude);
+
+        VRSystem::PointerVisual visual;
+        visual.beamVisible = out.beamVisible && in.aimValid && out.beamLength >= VRSystem::kBeamLengthM;
+        visual.beamOrigin = in.aim.origin;
+        visual.beamDir = in.aim.dir;
+        visual.dotVisible = out.hasHit;
+        visual.dotPose = out.hitFrame;
+        visual.dotPose[3] += visual.dotPose[2] * 0.006;       // a few millimetres towards the viewer
+        visual.pressed = out.left || out.right;
+        m_vr->SetPointerVisual(hand, visual);
     }
-    io.MouseDrawCursor = m_vrs->laserOnPanel;               // the pointer has to be visible in the headset
+    m_vrs->mouseOwner = vrpanel::PickMouseOwner(m_vrs->handOut, m_vrs->mouseOwner);
 
     // ---- Flying -----------------------------------------------------------------------
     // The sticks are thrusters, like the keys and mouse on the desktop (the flight model): the

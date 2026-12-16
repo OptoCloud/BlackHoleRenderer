@@ -1,9 +1,11 @@
 #pragma once
 
 #include "Utils/Math.h"
+#include "VR/PanelPointer.h"
 
 #include <vulkan/vulkan.h>
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -33,6 +35,16 @@ struct VRTextureBounds
 {
     float uMin = 0.0f, vMin = 0.0f;
     float uMax = 1.0f, vMax = 1.0f;
+};
+
+// Where a controller's tip is relative to its device (render-model component "tip"), found
+// once the model is loaded. Plain data so the header carries no OpenVR type.
+struct VRTipLookup
+{
+    uint32_t device = 0xFFFFFFFFu;
+    bool     known = false;
+    DMat4    tipFromDevice{1.0};
+    uint32_t cooldown = 0;     // frames until the next attempt
 };
 
 class VRSystem
@@ -111,9 +123,33 @@ public:
         bool  stickClick = false;
         bool  menu = false;       // application-menu / B button
         bool  a = false;          // A / X button
+        bool  thumbTouch = false; // a thumb resting on the stick or the pad
+        bool  aimValid = false;
+        DMat4 aim{1.0};           // tracking-from-tip: the pointing pose, -Z is the ray (the grip pose when the model has no tip)
     };
     // hand: 0 = left, 1 = right. Latched by WaitGetPoses.
     [[nodiscard]] const Controller& GetController(int hand) const { return m_controllers[hand & 1]; }
+
+    // The pointer's view of a hand: aim ray, trigger, stick, thumb. hand: 0 = left, 1 = right.
+    [[nodiscard]] vrpanel::HandInput GetHand(int hand) const;
+    // A short buzz on a hand's controller (hover and press ticks). No-op without a controller.
+    void Haptic(int hand, float seconds, float amplitude);
+
+    // The pointer drawn in the headset: a short beam from the controller tip and a dot on the
+    // panel, each its own overlay. Tracking-space inputs; hide with the visible flags false.
+    struct PointerVisual
+    {
+        bool  beamVisible = false;
+        DVec3 beamOrigin{0.0};
+        DVec3 beamDir{0.0, 0.0, -1.0};
+        bool  dotVisible = false;
+        DMat4 dotPose{1.0};       // tracking-from-dot; the dot's +Z faces the viewer
+        bool  pressed = false;
+    };
+    // False until the overlay interface exists (never on the simulated headset).
+    [[nodiscard]] bool PointerVisualsAvailable() const;
+    void SetPointerVisual(int hand, const PointerVisual& v);
+    static constexpr double kBeamLengthM = 0.25;
 
     // ---- In-headset panel (SteamVR overlay). Not available on the simulated headset. ----
     // Creates the overlay on first use. False when there is no overlay interface.
@@ -153,6 +189,12 @@ private:
     bool        m_submitErrorLogged = false;
     Controller  m_controllers[2];
     uint64_t    m_overlay = 0;      // vr::VROverlayHandle_t, 0 = none
+    std::array<VRTipLookup, 2> m_tip;
+    std::array<uint32_t, 2>    m_handDevice{0xFFFFFFFFu, 0xFFFFFFFFu};   // OpenVR device index of each hand
+    std::array<uint64_t, 2>    m_dotOverlay{};
+    std::array<uint64_t, 2>    m_beamOverlay{};
+    std::array<bool, 2>        m_dotPressed{};
+    bool        m_pointerErrorLogged = false;
     bool        m_overlayErrorLogged = false;
 
     // Simulated headset clock.

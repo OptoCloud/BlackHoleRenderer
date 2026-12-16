@@ -137,12 +137,19 @@ void VRSystem::Shutdown()
 #if BHR_HAVE_OPENVR
     if (m_backend == Backend::OpenVR)
     {
-        if (m_overlay != 0 && vr::VROverlay())
-            vr::VROverlay()->DestroyOverlay(m_overlay);
+        if (vr::VROverlay())
+        {
+            for (const uint64_t h : {m_overlay, m_dotOverlay[0], m_dotOverlay[1], m_beamOverlay[0], m_beamOverlay[1]})
+                if (h != 0)
+                    vr::VROverlay()->DestroyOverlay(h);
+        }
         vr::VR_Shutdown();
     }
 #endif
     m_overlay = 0;
+    m_dotOverlay.fill(0);
+    m_beamOverlay.fill(0);
+    m_tip.fill({});
     m_controllers[0] = m_controllers[1] = {};
     m_backend   = Backend::None;
     m_headValid = false;
@@ -272,8 +279,12 @@ void VRSystem::WaitGetPoses()
             m_headValid = true;
         }
         vr::IVRSystem* sys = vr::VRSystem();
-        vrdetail::ReadController(sys, sys->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_LeftHand), poses, m_controllers[0]);
-        vrdetail::ReadController(sys, sys->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_RightHand), poses, m_controllers[1]);
+        for (int hand = 0; hand < 2; ++hand)
+        {
+            m_handDevice[hand] = sys->GetTrackedDeviceIndexForControllerRole(hand == 0 ? vr::TrackedControllerRole_LeftHand
+                                                                                       : vr::TrackedControllerRole_RightHand);
+            vrdetail::ReadController(sys, m_handDevice[hand], poses, m_controllers[hand], m_tip[hand]);
+        }
         return;
     }
 #endif

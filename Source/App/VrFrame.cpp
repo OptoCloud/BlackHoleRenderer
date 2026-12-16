@@ -105,7 +105,13 @@ bool Application::RenderVRFrame(long frameNo)
     const VkExtent2D window = m_renderer->GetSwapchainExtent();
     MirrorVrEyes(active, window);
 
-    m_imgui->NewFrame();
+    // The headset pointer is queued after the window's own input, so it wins while it is on a panel.
+    struct PointerFeed { VrState* vrs; bool drawCursor; } feed{m_vrs.get(), !m_vr->PointerVisualsAvailable()};
+    m_imgui->NewFrame([](void* p) {
+        auto& f = *static_cast<PointerFeed*>(p);
+        const vrpanel::HandOutput& owner = f.vrs->handOut[f.vrs->mouseOwner & 1];
+        ui::FeedVrPointer(f.vrs->mouse, owner.onPanel ? &owner : nullptr, f.vrs->panelExtent.width, f.vrs->panelExtent.height, f.drawCursor);
+    }, &feed);
     DrawUI();
     m_imgui->Render(cmd, m_renderer->GetCurrentImageView(), window);
     RenderVRPanel(cmd, window);

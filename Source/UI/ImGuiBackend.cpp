@@ -145,7 +145,7 @@ void ImGuiBackend::Shutdown()
     m_initialized = false;
 }
 
-void ImGuiBackend::NewFrame()
+void ImGuiBackend::NewFrame(FrameHook afterPlatform, void* context)
 {
     const float scale = ContentScale(m_window);
     if (scale != m_scale)
@@ -155,6 +155,8 @@ void ImGuiBackend::NewFrame()
     }
     ImGui_ImplVulkan_NewFrame();
     ImGui_ImplGlfw_NewFrame();
+    if (afterPlatform)
+        afterPlatform(context);
     ImGui::NewFrame();
 }
 

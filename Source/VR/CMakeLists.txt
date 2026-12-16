@@ -8,6 +8,7 @@ add_library(VR STATIC
     VRSystem.cpp
     VRSystemInput.cpp
     VRSystemOverlay.cpp
+    VRSystemPointer.cpp
     PanelPointer.cpp
 )
 target_include_directories(VR PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)

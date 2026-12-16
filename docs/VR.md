@@ -96,9 +96,11 @@ the panel size and distance are not saved.
 
 ## Controllers and in-headset GUI
 
-Controller input and the in-headset panel are implemented but
-have only been exercised against the simulated headset; they are not yet checked on
-real hardware. Input uses the legacy OpenVR controller state.
+Controller input, the in-headset panel and the hand pointer are implemented but have not been
+checked on real hardware: the pointer's logic is tested on the CPU
+(`Tests/TestVrPanel.cpp`, `Tests/TestVrPointer.cpp`), everything that talks to SteamVR has
+never run against a headset (the simulated headset has no controllers and no overlays).
+Input uses the legacy OpenVR controller state.
 
 | Input | Effect |
 |---|---|
@@ -107,10 +109,23 @@ real hardware. Input uses the legacy OpenVR controller state.
 | Right trigger / left trigger | Sprint thrust (4x) / brake. |
 | Right menu or A button | Open or close the menu (same as Escape). |
 | Left menu or A button | Recenter. |
-| Menu open | Point the right controller at the panel; the trigger clicks. |
+| Menu open: point either controller at the panel | A short beam from the controller and a dot on the panel show where it points. |
+| Menu open: trigger | Left click. A press stays with the panel until released, also when the ray slides off it (drag a slider past the edge). |
+| Menu open: trigger with the thumb resting on the stick or pad | Right click. |
+| Menu open: stick up / down | Scroll the panel under the ray. |
 
 With "Show the GUI in the headset" on, the menu opens as a SteamVR overlay panel fixed in
-front of where you were facing, and the HUD can ride with the head while flying.
+front of where you were facing, and the HUD can ride with the head while flying (the HUD is
+not pointable).
+
+One hand is the mouse at a time: the one holding a button, else the one that moved onto the
+panel last. While no hand is on the panel the desktop mouse drives the GUI as usual. The ray
+starts at the controller model's "tip" (the grip pose until the model has loaded), and the
+controller buzzes briefly on moving onto the panel and on a press.
+
+Unchecked on a headset: the aim direction with the different controllers, the look and
+position of the beam and dot, the strength of the haptic ticks, and whether the sticks and
+thumb-touch report as expected through the legacy input.
 
 ## Debugging and measuring
 

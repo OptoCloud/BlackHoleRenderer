@@ -11,7 +11,10 @@
 #include "App/State/VrEye.h"
 #include "App/State/VrGovernor.h"
 #include "App/State/VrSettings.h"
+#include "App/Ui/VrPointerFeed.h"
+#include "VR/PanelPointer.h"
 
+#include <array>
 #include <cstdint>
 
 namespace bhr {
@@ -39,8 +42,13 @@ struct VrState
     DMat4          menuPose{1.0};                // tracking-from-panel, set when the menu opens
     bool           prevMenuBtn = false;
     bool           prevRecenterBtn = false;
-    bool           prevTrigger = false;
-    bool           laserOnPanel = false;
+    // The hand pointers (VR/PanelPointer.h): per hand state and this frame's output, which hand
+    // is the mouse, and what ImGui was last told.
+    std::array<vrpanel::HandState, 2>  hand;
+    std::array<vrpanel::HandOutput, 2> handOut;
+    vrpanel::Tuning                    pointerTuning;
+    int                                mouseOwner = 1;
+    ui::VrMouseState                   mouse;
     DMat4          recenterInv{1.0};             // tracking space -> rig space (yaw + position)
     bool           recentered = false;
 };

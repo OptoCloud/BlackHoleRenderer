@@ -33,6 +33,7 @@ add_executable(BlackHoleRenderer
     Ui/Inspector.cpp
     Ui/SkyPanel.cpp
     Ui/VrPanel.cpp
+    Ui/VrPointerFeed.cpp
     Ui/BodyPanel.cpp
     Capture.cpp
     Frame.cpp

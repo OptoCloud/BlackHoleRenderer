@@ -26,8 +26,11 @@ public:
     void Shutdown();
 
     // Starts a GUI frame. Rebuilds the style when the window moved to a monitor
-    // with another content scale.
-    void NewFrame();
+    // with another content scale. `afterPlatform` (optional) runs once the window
+    // backend has queued its own input and before ImGui::NewFrame consumes it, so
+    // input added there (the headset pointer) comes last and wins.
+    using FrameHook = void (*)(void* context);
+    void NewFrame(FrameHook afterPlatform = nullptr, void* context = nullptr);
 
     static void Render(VkCommandBuffer cmd, VkImageView targetView, VkExtent2D extent);
     // Draws the frame that Render() just finished a second time, into another target
