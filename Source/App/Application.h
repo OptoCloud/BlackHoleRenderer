@@ -30,6 +30,7 @@
 #include "VrState.h"
 #include "State/CameraMotion.h"
 #include "State/EditWatch.h"
+#include "State/JobRunner.h"
 #include "State/LiveView.h"
 #include "State/ModeState.h"
 #include "State/PostState.h"
@@ -61,8 +62,8 @@ public:
 
     // Headless render, chosen before Run() (App/RenderJob.h); GetExitCode: 0 ok, 2 failed.
     using HeadlessRequest = bhr::HeadlessRequest;
-    void RequestHeadless(const HeadlessRequest& r) { m_headless = r; }
-    int  GetExitCode() const { return m_exitCode; }
+    void RequestHeadless(const HeadlessRequest& r) { m_jobs.headless = r; }
+    int  GetExitCode() const { return m_jobs.exitCode; }
     // Go straight into the render (no start-up screen). Also BHR_NOSTARTUP=1.
     void SkipStartup() { m_skipStartup = true; }
     // Set when the GUI asked to enter or leave VR: main() re-creates the application
@@ -135,8 +136,6 @@ private:
 
     // Every data channel of the finished trace into one multi-layer EXR (jobs, render mode).
     bool WriteCaptureExr(const std::string& path, const std::string& metadata);
-    double m_lastReadbackMs = 0.0;   // last WriteCaptureExr: GPU readback, then EXR write
-    double m_lastSaveMs     = 0.0;
     // Build the human-readable metadata block embedded in each screenshot:
     // exposure, bloom, black-hole params, and the camera pose.
     std::string BuildScreenshotMetadata() const;   // MetadataJson() as text
@@ -349,7 +348,7 @@ private:
     FullQuality EffectiveQuality() const;
 
     // ---- Render jobs: background still / sequence ----------------------------
-    bool JobActive() const { return m_job.kind != RenderJob::Kind::None; }
+    bool JobActive() const { return m_jobs.job.kind != RenderJob::Kind::None; }
     // A scripted run (a headless job or the BHR_SHOT auto-capture): it neither reads nor
     // writes the user's settings and session files.
     bool Scripted() const;
@@ -373,16 +372,7 @@ private:
     // Offscreen render size for GUI-started jobs (0 = the window size).
     void BeginJobRenderSize();
     void EndJobRenderSize();
-    int  m_jobRenderW = 0, m_jobRenderH = 0;
-    bool m_jobSizeApplied = false;
-    RenderJob       m_job;
-    std::string     m_jobStatus;
-    double          m_dutyCycle        = 0.8;    // GPU share during jobs
-    double          m_liveBudgetMs     = 50.0;   // per-frame trace budget, live tile view
-    double          m_jobBudgetMs      = 150.0;  // background job (desktop stays usable)
-    double          m_headlessBudgetMs = 400.0;  // headless (nothing else to keep smooth)
-    HeadlessRequest m_headless;
-    int             m_exitCode = 0;
+    JobRunner m_jobs;               // the running job, pacing, exit code (App/State/JobRunner.h)
 
     // ---- Timeline ------------------------------------------------------------
     void        DrawTimelinePanel();

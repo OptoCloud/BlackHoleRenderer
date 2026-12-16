@@ -223,9 +223,9 @@ void Application::DrawMainMenu()
                 ImGui::SeparatorText("GPU budget");
                 GpuShareSlider("GPU share for jobs");
                 ImGui::SetItemTooltip("Same as --duty.");
-                BudgetSlider("Job chunk budget", m_jobBudgetMs, kJobBudgetMs);
+                BudgetSlider("Job chunk budget", m_jobs.jobBudgetMs, kJobBudgetMs);
                 ImGui::SetItemTooltip("GPU time per submission during a job. Same as --budget.");
-                BudgetSlider("Live chunk budget", m_liveBudgetMs, kLiveBudgetMs);
+                BudgetSlider("Live chunk budget", m_jobs.liveBudgetMs, kLiveBudgetMs);
 
                 ImGui::SeparatorText("Overlays");
                 ImGui::Checkbox("Frame counter and graphs (F3)", &m_hud.showStats);

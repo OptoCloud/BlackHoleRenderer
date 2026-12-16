@@ -11,11 +11,11 @@ namespace bhr {
 
 bool Application::GpuShareSlider(const char* label)
 {
-    float pct = static_cast<float>(m_dutyCycle * 100.0);
+    float pct = static_cast<float>(m_jobs.dutyCycle * 100.0);
     if (!ImGui::SliderFloat(label, &pct, static_cast<float>(kGpuShare.lo * 100.0),
                             static_cast<float>(kGpuShare.hi * 100.0), "%.0f %%"))
         return false;
-    m_dutyCycle = pct / 100.0;
+    m_jobs.dutyCycle = pct / 100.0;
     return true;
 }
 
@@ -49,27 +49,27 @@ void Application::DrawJobSizeControl()
     };
     int cur = IM_ARRAYSIZE(sizes);          // custom
     for (int i = 0; i < IM_ARRAYSIZE(sizes); ++i)
-        if (sizes[i].w == m_jobRenderW && sizes[i].h == m_jobRenderH) cur = i;
+        if (sizes[i].w == m_jobs.renderW && sizes[i].h == m_jobs.renderH) cur = i;
     const char* preview = cur < IM_ARRAYSIZE(sizes) ? sizes[cur].label : "Custom";
     if (ImGui::BeginCombo("Render size", preview))
     {
         for (int i = 0; i < IM_ARRAYSIZE(sizes); ++i)
             if (ImGui::Selectable(sizes[i].label, i == cur))
             {
-                m_jobRenderW = sizes[i].w;
-                m_jobRenderH = sizes[i].h;
+                m_jobs.renderW = sizes[i].w;
+                m_jobs.renderH = sizes[i].h;
             }
         ImGui::EndCombo();
     }
     ImGui::SetItemTooltip("Jobs can render offscreen at a size larger than the window or the monitor.\n"
                           "The window shows a scaled preview while the job runs. Same as --size for headless jobs.");
-    if (m_jobRenderW != 0)
+    if (m_jobs.renderW != 0)
     {
-        int wh[2] = {m_jobRenderW, m_jobRenderH};
+        int wh[2] = {m_jobs.renderW, m_jobs.renderH};
         if (ImGui::InputInt2("Width x height", wh))
         {
-            m_jobRenderW = std::clamp(wh[0], 16, 16384);
-            m_jobRenderH = std::clamp(wh[1], 16, 16384);
+            m_jobs.renderW = std::clamp(wh[0], 16, 16384);
+            m_jobs.renderH = std::clamp(wh[1], 16, 16384);
         }
     }
 }

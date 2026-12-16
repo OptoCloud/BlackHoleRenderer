@@ -137,7 +137,7 @@ void Application::DrawRenderStudio()
                 m_tile.SetAnalyticMode(analytic);
 
             ImGui::SeparatorText("Pacing");
-            BudgetSlider("Chunk budget", m_liveBudgetMs, kLiveBudgetMs);
+            BudgetSlider("Chunk budget", m_jobs.liveBudgetMs, kLiveBudgetMs);
             ImGui::SetItemTooltip("GPU time per frame while tracing. Smaller keeps the window responsive, larger finishes sooner.");
             ImGui::Spacing();
             if (ui::AccentButton("Start render", ImVec2(170.0f * sc, 34.0f * sc)))

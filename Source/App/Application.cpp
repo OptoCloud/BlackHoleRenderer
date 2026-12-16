@@ -57,8 +57,8 @@ Application::~Application()
 void Application::Run()
 {
     Init();
-    EnvNumber("BHR_BG_DUTY", m_dutyCycle, 0.05, 1.0);
-    if (m_headless.kind != HeadlessRequest::Kind::None)
+    EnvNumber("BHR_BG_DUTY", m_jobs.dutyCycle, 0.05, 1.0);
+    if (m_jobs.headless.kind != HeadlessRequest::Kind::None)
         StartHeadlessJob();
     MainLoop();
 }
@@ -91,7 +91,7 @@ void Application::Init()
     // Offscreen render size: a headless job's --size, or BHR_RENDER_SIZE=W,H. The
     // window then only shows a scaled preview and the progress overlay.
     {
-        unsigned rw = m_headless.width, rh = m_headless.height;
+        unsigned rw = m_jobs.headless.width, rh = m_jobs.headless.height;
         double wh[2];
         if (EnvString("BHR_RENDER_SIZE"))
         {
@@ -980,7 +980,7 @@ bool Application::WriteCaptureExr(const std::string& path, const std::string& me
     if (!m_renderer.ReadbackImages(w, h, reads))   // the GPU readback failed (device lost)
         return false;
     const auto tSave = std::chrono::steady_clock::now();
-    m_lastReadbackMs = std::chrono::duration<double, std::milli>(tSave - tRead).count();
+    m_jobs.lastReadbackMs = std::chrono::duration<double, std::milli>(tSave - tRead).count();
 
     std::vector<ExrLayer> layers;
     layers.push_back({ "", ExrLayer::Format::RGBA16F, color.data() }); // base = linear beauty
@@ -1003,7 +1003,7 @@ bool Application::WriteCaptureExr(const std::string& path, const std::string& me
 #endif
 
     const bool ok = WriteMultiLayerExr(path, w, h, layers, metadata);
-    m_lastSaveMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tSave).count();
+    m_jobs.lastSaveMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tSave).count();
     return ok;
 }
 
@@ -1036,15 +1036,15 @@ void Application::MainLoop()
     // --timeline / --time when given), to check the preview path without a person.
     const bool shotPreview = shotFrame >= 0 && EnvFlag("BHR_SHOT_PREVIEW");
     if (shotFrame >= 0 && !shotPreview) m_mode.renderMode = RenderMode::Full; // capture the converged final path
-    if (shotPreview && m_headless.kind == HeadlessRequest::Kind::None && !m_headless.timeline.empty())
+    if (shotPreview && m_jobs.headless.kind == HeadlessRequest::Kind::None && !m_jobs.headless.timeline.empty())
     {
         std::string err;
-        if (m_timeline.Load(m_headless.timeline, m_blackHole.Params(), err))
-            ApplyTimelineSample(m_headless.time);
+        if (m_timeline.Load(m_jobs.headless.timeline, m_blackHole.Params(), err))
+            ApplyTimelineSample(m_jobs.headless.time);
         else
-            LOG_ERROR("BHR_SHOT_PREVIEW: could not load timeline {}: {}", m_headless.timeline, err);
+            LOG_ERROR("BHR_SHOT_PREVIEW: could not load timeline {}: {}", m_jobs.headless.timeline, err);
     }
-    const bool headless = m_headless.kind != HeadlessRequest::Kind::None;
+    const bool headless = m_jobs.headless.kind != HeadlessRequest::Kind::None;
     long frameNo = 0;
 
     // One frame. poll = false when called from inside the OS's modal move/size loop,
@@ -1866,12 +1866,12 @@ void Application::DrawUI()
 
             ImGui::SeparatorText("GPU budget for jobs");
             GpuShareSlider("GPU share");
-            BudgetSlider("Job chunk budget", m_jobBudgetMs, kJobBudgetMs);
+            BudgetSlider("Job chunk budget", m_jobs.jobBudgetMs, kJobBudgetMs);
             ImGui::SetItemTooltip("GPU time per submission during a background job. Hard cap 1000 ms (the Windows GPU watchdog is 2 s).");
-            BudgetSlider("Render chunk budget", m_liveBudgetMs, kLiveBudgetMs);
+            BudgetSlider("Render chunk budget", m_jobs.liveBudgetMs, kLiveBudgetMs);
             ImGui::SetItemTooltip("GPU time per frame while render mode traces. Smaller keeps the window responsive.");
-            if (!m_jobStatus.empty())
-                ImGui::TextWrapped("%s", m_jobStatus.c_str());
+            if (!m_jobs.status.empty())
+                ImGui::TextWrapped("%s", m_jobs.status.c_str());
             EndPanelGroup();
         }
 
@@ -2413,22 +2413,22 @@ void Application::InitLivePost()
 // removed when it ends; both re-create the render targets.
 void Application::BeginJobRenderSize()
 {
-    m_jobSizeApplied = false;
-    if (m_jobRenderW == 0 || m_jobRenderH == 0 || m_vr.IsActive() || m_renderer.HasRenderExtentOverride())
+    m_jobs.sizeApplied = false;
+    if (m_jobs.renderW == 0 || m_jobs.renderH == 0 || m_vr.IsActive() || m_renderer.HasRenderExtentOverride())
         return;
-    const VkExtent2D want{static_cast<uint32_t>(std::clamp(m_jobRenderW, 16, 16384)),
-                          static_cast<uint32_t>(std::clamp(m_jobRenderH, 16, 16384))};
+    const VkExtent2D want{static_cast<uint32_t>(std::clamp(m_jobs.renderW, 16, 16384)),
+                          static_cast<uint32_t>(std::clamp(m_jobs.renderH, 16, 16384))};
     if (m_renderer.SetRenderExtent(want))
         HandleResize();
-    m_jobSizeApplied = true;
+    m_jobs.sizeApplied = true;
     LOG_INFO("Render job: offscreen at {}x{}", want.width, want.height);
 }
 
 void Application::EndJobRenderSize()
 {
-    if (!m_jobSizeApplied)
+    if (!m_jobs.sizeApplied)
         return;
-    m_jobSizeApplied = false;
+    m_jobs.sizeApplied = false;
     if (m_renderer.SetRenderExtent({0, 0}))
         HandleResize();
 }
@@ -2438,7 +2438,7 @@ void Application::EndJobRenderSize()
 // ==========================================================================
 bool Application::Scripted() const
 {
-    return m_headless.kind != HeadlessRequest::Kind::None || EnvString("BHR_SHOT") != nullptr;
+    return m_jobs.headless.kind != HeadlessRequest::Kind::None || EnvString("BHR_SHOT") != nullptr;
 }
 
 bool Application::RenderLocked() const
@@ -2448,7 +2448,7 @@ bool Application::RenderLocked() const
 
 const char* Application::LockReason() const
 {
-    if (JobActive())       return m_job.kind == RenderJob::Kind::Sequence ? "sequence render" : "background render";
+    if (JobActive())       return m_jobs.job.kind == RenderJob::Kind::Sequence ? "sequence render" : "background render";
     if (m_uiState == UiState::Render) return "render mode";
     if (m_mode.renderLock)      return "user lock (L)";
     return "";
@@ -2558,13 +2558,13 @@ void Application::SaveCalibration()
 void Application::BeginJob(RenderJob::Kind kind, const std::string& path, bool exitWhenDone)
 {
     BeginJobRenderSize();
-    m_job              = RenderJob{};
-    m_job.kind         = kind;
-    m_job.path         = path;
-    m_job.exitWhenDone = exitWhenDone;
-    m_job.restoreMode  = m_mode.renderMode;
-    m_job.start        = std::chrono::steady_clock::now();
-    m_job.gpuMsBase    = m_tile.GetGpuMsTotal();
+    m_jobs.job              = RenderJob{};
+    m_jobs.job.kind         = kind;
+    m_jobs.job.path         = path;
+    m_jobs.job.exitWhenDone = exitWhenDone;
+    m_jobs.job.restoreMode  = m_mode.renderMode;
+    m_jobs.job.start        = std::chrono::steady_clock::now();
+    m_jobs.job.gpuMsBase    = m_tile.GetGpuMsTotal();
     m_player.playing   = false;
     m_player.recording = false;
     m_mode.renderMode = RenderMode::Full;
@@ -2573,7 +2573,7 @@ void Application::BeginJob(RenderJob::Kind kind, const std::string& path, bool e
 
 void Application::RequestExit(int exitCode)
 {
-    m_exitCode = exitCode;
+    m_jobs.exitCode = exitCode;
     glfwSetWindowShouldClose(m_window.GetHandle(), GLFW_TRUE);
 }
 
@@ -2582,9 +2582,9 @@ void Application::StartStillJob(const std::string& path, bool exitWhenDone)
     if (JobActive())
         return;
     BeginJob(RenderJob::Kind::Still, path, exitWhenDone);
-    m_jobStatus = "Rendering " + path;
+    m_jobs.status = "Rendering " + path;
     LOG_INFO("Render job: still -> {} ({} quality, GPU share {:.0f} %)", path,
-             m_mode.fullQuality == FullQuality::Draft ? "draft" : "final", m_dutyCycle * 100.0);
+             m_mode.fullQuality == FullQuality::Draft ? "draft" : "final", m_jobs.dutyCycle * 100.0);
 }
 
 void Application::StartSequenceJob(const std::string& dir, const std::string& name, bool exitWhenDone)
@@ -2593,43 +2593,43 @@ void Application::StartSequenceJob(const std::string& dir, const std::string& na
         return;
     if (m_timeline.Empty())
     {
-        m_jobStatus = "Sequence: the timeline has no keys";
-        LOG_ERROR("Render job: {}", m_jobStatus);
+        m_jobs.status = "Sequence: the timeline has no keys";
+        LOG_ERROR("Render job: {}", m_jobs.status);
         if (exitWhenDone) RequestExit(2);
         return;
     }
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     BeginJob(RenderJob::Kind::Sequence, dir, exitWhenDone);
-    m_job.name         = name.empty() ? std::string("frame") : name;
-    m_job.frameCount   = m_timeline.FrameCount();
-    m_job.skipExisting = m_timelineUi.seqSkipExisting;
-    m_jobStatus = "Rendering sequence into " + dir;
-    LOG_INFO("Render job: sequence of {} frames ({:.3f} s at {} fps) -> {}/{}_NNNNN.exr", m_job.frameCount,
-             m_timeline.Duration(), m_timeline.fps, dir, m_job.name);
+    m_jobs.job.name         = name.empty() ? std::string("frame") : name;
+    m_jobs.job.frameCount   = m_timeline.FrameCount();
+    m_jobs.job.skipExisting = m_timelineUi.seqSkipExisting;
+    m_jobs.status = "Rendering sequence into " + dir;
+    LOG_INFO("Render job: sequence of {} frames ({:.3f} s at {} fps) -> {}/{}_NNNNN.exr", m_jobs.job.frameCount,
+             m_timeline.Duration(), m_timeline.fps, dir, m_jobs.job.name);
 }
 
 std::string Application::SequenceFramePath(int frame) const
 {
     char file[64];
     std::snprintf(file, sizeof(file), "_%05d.exr", frame);
-    return (std::filesystem::path(m_job.path) / (m_job.name + file)).string();
+    return (std::filesystem::path(m_jobs.job.path) / (m_jobs.job.name + file)).string();
 }
 
 std::string Application::JobMetadata(double timelineTime) const
 {
     nlohmann::json j = MetadataJson();
     j["job"] = {
-        {"kind",         m_job.kind == RenderJob::Kind::Sequence ? "sequence" : "still"},
+        {"kind",         m_jobs.job.kind == RenderJob::Kind::Sequence ? "sequence" : "still"},
         {"quality",      EffectiveQuality() == FullQuality::Draft ? "draft" : "final"},
         {"tracedSsaa",   CurrentTraceSsaa()},
         {"traceSeconds", m_tile.GetTraceSeconds()},
         {"gpu",          m_tile.GetGpuName()},
     };
-    if (m_job.kind == RenderJob::Kind::Sequence)
+    if (m_jobs.job.kind == RenderJob::Kind::Sequence)
     {
-        j["job"]["frame"]      = m_job.frame;
-        j["job"]["frameCount"] = m_job.frameCount;
+        j["job"]["frame"]      = m_jobs.job.frame;
+        j["job"]["frameCount"] = m_jobs.job.frameCount;
         j["job"]["time"]       = timelineTime;
         j["job"]["fps"]        = m_timeline.fps;
     }
@@ -2639,20 +2639,20 @@ std::string Application::JobMetadata(double timelineTime) const
 void Application::FinishJob(bool ok, const std::string& message)
 {
     SaveCalibration();
-    const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_job.start).count();
-    m_jobStatus = message + (ok ? "" : " (FAILED)");
+    const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_jobs.job.start).count();
+    m_jobs.status = message + (ok ? "" : " (FAILED)");
     LOG_INFO("Render job: measured trace GPU time {:.0f} ms over {:.1f} s wall (GPU share target {:.0f} %)",
-             m_tile.GetGpuMsTotal() - m_job.gpuMsBase, secs, m_dutyCycle * 100.0);
+             m_tile.GetGpuMsTotal() - m_jobs.job.gpuMsBase, secs, m_jobs.dutyCycle * 100.0);
     if (ok) LOG_INFO("Render job done in {:.1f} s: {}", secs, message);
     else    LOG_ERROR("Render job failed after {:.1f} s: {}", secs, message);
 
-    const bool exitWhenDone = m_job.exitWhenDone;
+    const bool exitWhenDone = m_jobs.job.exitWhenDone;
     EndJobRenderSize();
-    if (!m_job.headless)
+    if (!m_jobs.job.headless)
     {
-        m_mode.renderMode  = m_job.restoreMode;
+        m_mode.renderMode  = m_jobs.job.restoreMode;
     }
-    m_job = RenderJob{};
+    m_jobs.job = RenderJob{};
     if (exitWhenDone)
         RequestExit(ok ? 0 : 2);
 }
@@ -2661,58 +2661,58 @@ void Application::JobPreFrame()
 {
     if (!JobActive())
         return;
-    if (m_job.kind == RenderJob::Kind::Still)
+    if (m_jobs.job.kind == RenderJob::Kind::Still)
     {
-        m_job.armed = true;
+        m_jobs.job.armed = true;
         return;
     }
-    if (m_job.armed)
+    if (m_jobs.job.armed)
         return;
 
     // Sequence: pose the next frame that still needs rendering.
-    while (m_job.frame < m_job.frameCount && m_job.skipExisting
-           && std::filesystem::exists(SequenceFramePath(m_job.frame)))
+    while (m_jobs.job.frame < m_jobs.job.frameCount && m_jobs.job.skipExisting
+           && std::filesystem::exists(SequenceFramePath(m_jobs.job.frame)))
     {
-        ++m_job.frame;
-        ++m_job.framesSkipped;
+        ++m_jobs.job.frame;
+        ++m_jobs.job.framesSkipped;
     }
-    if (m_job.frame >= m_job.frameCount)
+    if (m_jobs.job.frame >= m_jobs.job.frameCount)
     {
         char msg[256];
         std::snprintf(msg, sizeof(msg), "Sequence done: %d frames written, %d existing skipped -> %s",
-                      m_job.framesWritten, m_job.framesSkipped, m_job.path.c_str());
+                      m_jobs.job.framesWritten, m_jobs.job.framesSkipped, m_jobs.job.path.c_str());
         FinishJob(true, msg);
         return;
     }
-    ApplyTimelineSample(static_cast<double>(m_job.frame) / std::max(1e-6, m_timeline.fps));
+    ApplyTimelineSample(static_cast<double>(m_jobs.job.frame) / std::max(1e-6, m_timeline.fps));
     m_tile.Restart();
-    m_job.armed     = true;
-    m_job.rateClock = {};
+    m_jobs.job.armed     = true;
+    m_jobs.job.rateClock = {};
 }
 
 void Application::JobPostFrame()
 {
-    if (!JobActive() || !m_job.armed)
+    if (!JobActive() || !m_jobs.job.armed)
         return;
 
     // Wall-clock trace rate (pixels/s including the duty-cycle idle) for the ETA.
     {
         const auto     now = std::chrono::steady_clock::now();
         const uint64_t px  = m_tile.GetTracedPixels();
-        if (m_job.rateClock == std::chrono::steady_clock::time_point{} || px < m_job.ratePixels)
+        if (m_jobs.job.rateClock == std::chrono::steady_clock::time_point{} || px < m_jobs.job.ratePixels)
         {
-            m_job.rateClock  = now;
-            m_job.ratePixels = px;
+            m_jobs.job.rateClock  = now;
+            m_jobs.job.ratePixels = px;
         }
         else
         {
-            const double dt = std::chrono::duration<double>(now - m_job.rateClock).count();
+            const double dt = std::chrono::duration<double>(now - m_jobs.job.rateClock).count();
             if (dt >= 0.5)
             {
-                const double inst = static_cast<double>(px - m_job.ratePixels) / dt;
-                m_job.rateEma    = (m_job.rateEma <= 0.0) ? inst : 0.7 * m_job.rateEma + 0.3 * inst;
-                m_job.rateClock  = now;
-                m_job.ratePixels = px;
+                const double inst = static_cast<double>(px - m_jobs.job.ratePixels) / dt;
+                m_jobs.job.rateEma    = (m_jobs.job.rateEma <= 0.0) ? inst : 0.7 * m_jobs.job.rateEma + 0.3 * inst;
+                m_jobs.job.rateClock  = now;
+                m_jobs.job.ratePixels = px;
             }
         }
     }
@@ -2720,33 +2720,33 @@ void Application::JobPostFrame()
     if (m_mode.lastEffectiveMode != RenderMode::Full || !m_tile.IsComplete())
         return;
 
-    if (m_job.kind == RenderJob::Kind::Still)
+    if (m_jobs.job.kind == RenderJob::Kind::Still)
     {
         std::error_code ec;
-        const auto parent = std::filesystem::path(m_job.path).parent_path();
+        const auto parent = std::filesystem::path(m_jobs.job.path).parent_path();
         if (!parent.empty())
             std::filesystem::create_directories(parent, ec);
-        const bool ok = WriteCaptureExr(m_job.path, JobMetadata(0.0));
+        const bool ok = WriteCaptureExr(m_jobs.job.path, JobMetadata(0.0));
         char msg[512];
-        std::snprintf(msg, sizeof(msg), "Wrote %s (traced in %.1f s)", m_job.path.c_str(), m_tile.GetTraceSeconds());
-        FinishJob(ok, ok ? std::string(msg) : "Could not write " + m_job.path);
+        std::snprintf(msg, sizeof(msg), "Wrote %s (traced in %.1f s)", m_jobs.job.path.c_str(), m_tile.GetTraceSeconds());
+        FinishJob(ok, ok ? std::string(msg) : "Could not write " + m_jobs.job.path);
         return;
     }
 
     // Sequence frame finished.
-    const std::string path = SequenceFramePath(m_job.frame);
-    const double t = static_cast<double>(m_job.frame) / std::max(1e-6, m_timeline.fps);
+    const std::string path = SequenceFramePath(m_jobs.job.frame);
+    const double t = static_cast<double>(m_jobs.job.frame) / std::max(1e-6, m_timeline.fps);
     if (!WriteCaptureExr(path, JobMetadata(t)))
     {
         FinishJob(false, "Could not write " + path);
         return;
     }
-    m_job.frameSecondsSum += m_tile.GetTraceSeconds();
-    ++m_job.framesWritten;
-    LOG_INFO("Sequence frame {}/{} -> {} ({:.1f} s; readback {:.0f} ms, save {:.0f} ms)", m_job.frame + 1,
-             m_job.frameCount, path, m_tile.GetTraceSeconds(), m_lastReadbackMs, m_lastSaveMs);
-    ++m_job.frame;
-    m_job.armed = false;
+    m_jobs.job.frameSecondsSum += m_tile.GetTraceSeconds();
+    ++m_jobs.job.framesWritten;
+    LOG_INFO("Sequence frame {}/{} -> {} ({:.1f} s; readback {:.0f} ms, save {:.0f} ms)", m_jobs.job.frame + 1,
+             m_jobs.job.frameCount, path, m_tile.GetTraceSeconds(), m_jobs.lastReadbackMs, m_jobs.lastSaveMs);
+    ++m_jobs.job.frame;
+    m_jobs.job.armed = false;
 }
 
 void Application::ThrottleGpu()
@@ -2755,7 +2755,7 @@ void Application::ThrottleGpu()
     // for part of every frame: the loop period is stretched to gpuMs / duty.
     if (!JobActive())
         return;
-    const double d = std::clamp(m_dutyCycle, 0.05, 1.0);
+    const double d = std::clamp(m_jobs.dutyCycle, 0.05, 1.0);
     if (d >= 0.999)
         return;
     // Token bucket on MEASURED GPU time: the job may not have kept the GPU busy
@@ -2767,8 +2767,8 @@ void Application::ThrottleGpu()
     const double measured = m_tile.GetTraceMsPerFrame();
     const double inFlight = measured > 0.0 ? std::min(measured, std::max(m_tile.GetPredictedMsLastFrame(), 0.0))
                                            : m_tile.GetPredictedMsLastFrame();
-    const double busyMs    = (m_tile.GetGpuMsTotal() - m_job.gpuMsBase) + std::max(inFlight, 0.0);
-    const double elapsedMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_job.start).count();
+    const double busyMs    = (m_tile.GetGpuMsTotal() - m_jobs.job.gpuMsBase) + std::max(inFlight, 0.0);
+    const double elapsedMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_jobs.job.start).count();
     const double sleepMs   = std::min(busyMs / d - elapsedMs, 2000.0);
     if (sleepMs > 0.5)
         std::this_thread::sleep_for(std::chrono::microseconds(static_cast<int64_t>(sleepMs * 1000.0)));
@@ -2805,7 +2805,7 @@ bool Application::PrepareTrace(RenderMode effective)
     m_tile.SetSsaaOverride(draft ? 1 : 0);
 
     // Per-submission trace budget and composite suppression.
-    m_tile.SetFrameBudgetMs(JobActive() ? (m_job.headless ? m_headlessBudgetMs : m_jobBudgetMs) : m_liveBudgetMs);
+    m_tile.SetFrameBudgetMs(JobActive() ? (m_jobs.job.headless ? m_jobs.headlessBudgetMs : m_jobs.jobBudgetMs) : m_jobs.liveBudgetMs);
     m_tile.SetSuppressCompositeWhileTracing(JobActive());
 
     // Every BH-capable mode uploads the (possibly edited) parameters. The draft override
@@ -2883,22 +2883,22 @@ void Application::DrawJobOverlay()
 {
     if (!JobActive())
     {
-        if (m_headless.kind != HeadlessRequest::Kind::None)
+        if (m_jobs.headless.kind != HeadlessRequest::Kind::None)
         {
             ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y * 0.5f),
                                     ImGuiCond_Always, ImVec2(0.5f, 0.5f));
             ImGui::Begin("##headless", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDecoration);
-            ImGui::TextUnformatted(m_jobStatus.empty() ? "Starting..." : m_jobStatus.c_str());
+            ImGui::TextUnformatted(m_jobs.status.empty() ? "Starting..." : m_jobs.status.c_str());
             ImGui::End();
         }
         return;
     }
 
     const double frac    = m_tile.GetProgress();
-    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_job.start).count();
+    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_jobs.job.start).count();
     const double total   = static_cast<double>(m_tile.GetTotalPixels());
     const double left    = (total - static_cast<double>(m_tile.GetTracedPixels()));
-    double frameEta = (m_job.rateEma > 0.0) ? left / m_job.rateEma : -1.0;
+    double frameEta = (m_jobs.job.rateEma > 0.0) ? left / m_jobs.job.rateEma : -1.0;
 
     ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y * 0.5f),
                             ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -2907,18 +2907,18 @@ void Application::DrawJobOverlay()
                  ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings);
 
     char overlay[64];
-    if (m_job.kind == RenderJob::Kind::Sequence)
+    if (m_jobs.job.kind == RenderJob::Kind::Sequence)
     {
-        const int done   = m_job.framesWritten;
-        const int remain = std::max(0, m_job.frameCount - m_job.frame);
-        const double perFrame = done > 0 ? m_job.frameSecondsSum / done
-                              : (m_job.rateEma > 0.0 ? total / m_job.rateEma : -1.0);
+        const int done   = m_jobs.job.framesWritten;
+        const int remain = std::max(0, m_jobs.job.frameCount - m_jobs.job.frame);
+        const double perFrame = done > 0 ? m_jobs.job.frameSecondsSum / done
+                              : (m_jobs.job.rateEma > 0.0 ? total / m_jobs.job.rateEma : -1.0);
         const double eta = (frameEta >= 0.0 && perFrame >= 0.0)
                          ? frameEta + perFrame * std::max(0, remain - 1) : -1.0;
-        ui::Readout("Sequence %s: frame %d / %d  (%d written, %d skipped)", m_job.name.c_str(),
-                    std::min(m_job.frame + 1, m_job.frameCount), m_job.frameCount, done, m_job.framesSkipped);
-        const double seqFrac = m_job.frameCount > 0
-            ? (static_cast<double>(m_job.frame) + frac) / static_cast<double>(m_job.frameCount) : 0.0;
+        ui::Readout("Sequence %s: frame %d / %d  (%d written, %d skipped)", m_jobs.job.name.c_str(),
+                    std::min(m_jobs.job.frame + 1, m_jobs.job.frameCount), m_jobs.job.frameCount, done, m_jobs.job.framesSkipped);
+        const double seqFrac = m_jobs.job.frameCount > 0
+            ? (static_cast<double>(m_jobs.job.frame) + frac) / static_cast<double>(m_jobs.job.frameCount) : 0.0;
         std::snprintf(overlay, sizeof(overlay), "%.1f %%", seqFrac * 100.0);
         ImGui::ProgressBar(static_cast<float>(seqFrac), ImVec2(420.0f, 0.0f), overlay);
         std::snprintf(overlay, sizeof(overlay), "frame %.1f %%", frac * 100.0);
@@ -2927,15 +2927,15 @@ void Application::DrawJobOverlay()
     }
     else
     {
-        ui::Readout("%s", m_job.path.c_str());
+        ui::Readout("%s", m_jobs.job.path.c_str());
         std::snprintf(overlay, sizeof(overlay), "%.1f %%", frac * 100.0);
         ImGui::ProgressBar(static_cast<float>(frac), ImVec2(420.0f, 0.0f), overlay);
         ui::Readout("Elapsed %s   ETA %s", FormatDuration(elapsed).c_str(), FormatDuration(frameEta).c_str());
     }
     ui::Readout("%s quality, %.2f Mpx/s, %u units/submit, GPU %.0f ms/submit, share %.0f %%",
-                EffectiveQuality() == FullQuality::Draft ? "Draft" : "Final", m_job.rateEma * 1e-6,
-                m_tile.GetUnitsLastFrame(), m_tile.GetTraceMsPerFrame(), m_dutyCycle * 100.0);
-    if (!m_job.headless)
+                EffectiveQuality() == FullQuality::Draft ? "Draft" : "Final", m_jobs.job.rateEma * 1e-6,
+                m_tile.GetUnitsLastFrame(), m_tile.GetTraceMsPerFrame(), m_jobs.dutyCycle * 100.0);
+    if (!m_jobs.job.headless)
         GpuShareSlider("GPU share##job");
     if (ImGui::Button("Cancel"))
         FinishJob(false, "Cancelled");
@@ -2944,19 +2944,19 @@ void Application::DrawJobOverlay()
 
 void Application::StartHeadlessJob()
 {
-    const HeadlessRequest r = m_headless;
+    const HeadlessRequest r = m_jobs.headless;
     m_mode.fullQuality = r.draft ? FullQuality::Draft : FullQuality::Final;
-    m_dutyCycle   = std::clamp(r.duty, 0.05, 1.0);
+    m_jobs.dutyCycle   = std::clamp(r.duty, 0.05, 1.0);
     if (r.budgetMs > 0.0)
-        m_headlessBudgetMs = r.budgetMs;
+        m_jobs.headlessBudgetMs = r.budgetMs;
 
     if (!r.timeline.empty())
     {
         std::string err;
         if (!m_timeline.Load(r.timeline, m_blackHole.Params(), err))
         {
-            m_jobStatus = "Could not load timeline " + r.timeline + ": " + err;
-            LOG_ERROR("Headless: {}", m_jobStatus);
+            m_jobs.status = "Could not load timeline " + r.timeline + ": " + err;
+            LOG_ERROR("Headless: {}", m_jobs.status);
             RequestExit(2);
             return;
         }
@@ -2972,7 +2972,7 @@ void Application::StartHeadlessJob()
         m_timelineUi.seqSkipExisting = true;
         StartSequenceJob(r.out.empty() ? std::string("frames") : r.out, r.name, true);
     }
-    m_job.headless = JobActive();
+    m_jobs.job.headless = JobActive();
 }
 
 // ==========================================================================

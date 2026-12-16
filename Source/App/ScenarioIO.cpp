@@ -313,7 +313,7 @@ void Application::InitScenarios()
     }
     // The main-menu background (a still rendered ahead of time). Only needed when
     // the menu can show.
-    if (m_headless.kind == HeadlessRequest::Kind::None)
+    if (m_jobs.headless.kind == HeadlessRequest::Kind::None)
         m_menuBg = m_imgui.LoadTexture(kMenuImage);
 }
 
