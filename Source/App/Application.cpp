@@ -1,7 +1,7 @@
 #include "Application.h"
 #include "App/AppParts.h"
 #include "App/Ui/Panels.h"
-#include "BlackHole/BlackHoleRenderer.h"
+#include "Trace/TracedBodyGpu.h"
 #include "FlatSpace/SkyRenderer.h"
 #include "UI/ImGuiBackend.h"
 #include "VR/VRSystem.h"

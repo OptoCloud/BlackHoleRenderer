@@ -73,6 +73,7 @@ target_link_libraries(BlackHoleRenderer PRIVATE
     FlatSpace
     Progressive
     BlackHole
+    Trace
     Utils
     VR                 # SteamVR (OpenVR) headset support
     PostProcessBackend # the CPU post-process (export reference)

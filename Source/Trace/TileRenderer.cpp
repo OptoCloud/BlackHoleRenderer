@@ -1,9 +1,9 @@
 #include "TileRenderer.h"
-#include "UnitCosts.h"
+#include "BlackHole/UnitCosts.h"
 #include "Renderer/BloomCommon.h"
 #include "Renderer/VkHelpers.h"
 
-#include "BlackHole/BlackHoleRenderer.h"
+#include "Trace/TracedBodyGpu.h"
 #include "FlatSpace/SkyRenderer.h"
 #include "Renderer/DescriptorAllocator.h"
 #include "Renderer/PipelineCache.h"

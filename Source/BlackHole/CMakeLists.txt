@@ -1,10 +1,5 @@
-add_library(BlackHole STATIC
-    BlackHoleRenderer.cpp
-    TileRenderer.cpp
-)
-target_include_directories(BlackHole PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
-
-# TileRenderer needs SkyRenderer (cubemap binding). FlatSpace is static so
-# the forward dep doesn't create a cycle.
-target_link_libraries(BlackHole PUBLIC Utils Renderer Scene FlatSpace Assets)
-
+# Header-only: the black hole's parameters (BlackHoleParams.h, its GPU layout
+# GpuBlackHole) and the trace-unit cost model (UnitCosts.h). Pure CPU.
+add_library(BlackHole INTERFACE)
+target_include_directories(BlackHole INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(BlackHole INTERFACE Utils)

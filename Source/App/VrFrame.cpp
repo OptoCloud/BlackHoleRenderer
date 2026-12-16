@@ -6,7 +6,7 @@
 #include "App/AppParts.h"
 #include "Frame/FramePrepare.h"
 #include "Frame/FramePresent.h"
-#include "BlackHole/BlackHoleRenderer.h"
+#include "Trace/TracedBodyGpu.h"
 #include "UI/ImGuiBackend.h"
 #include "VR/VRSystem.h"
 #include "Utils/Env.h"

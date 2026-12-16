@@ -10,7 +10,7 @@
 #include "App/State/LiveView.h"
 #include "App/Ui/Gui.h"
 #include "App/VrState.h"
-#include "BlackHole/TileRenderer.h"
+#include "Trace/TileRenderer.h"
 #include "PostProcessGpu/GpuPostChain.h"
 #include "Renderer/BootProgress.h"
 #include "Renderer/Renderer.h"

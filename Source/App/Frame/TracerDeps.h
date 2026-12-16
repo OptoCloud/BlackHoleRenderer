@@ -5,7 +5,7 @@
 // preview tracer, the far-tier probe, the full renderer and the VR eyes take their init info
 // from here.
 
-#include "BlackHole/TileRenderer.h"
+#include "Trace/TileRenderer.h"
 #include "Progressive/SparseRenderer.h"
 
 namespace bhr {

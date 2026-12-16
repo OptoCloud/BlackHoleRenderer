@@ -7,7 +7,7 @@
 #include "Application.h"
 #include "State/Ship.h"
 #include "App/AppParts.h"
-#include "BlackHole/BlackHoleRenderer.h"
+#include "Trace/TracedBodyGpu.h"
 #include "FlatSpace/SkyRenderer.h"
 #include "Frame/TracerDeps.h"
 #include "UI/ImGuiBackend.h"

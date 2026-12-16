@@ -1,6 +1,6 @@
 #pragma once
 
-#include "BlackHoleParams.h"
+#include "BlackHole/BlackHoleParams.h"
 #include "Assets/MeshBvh.h"
 #include "Renderer/Buffer.h"
 

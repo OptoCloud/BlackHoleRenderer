@@ -1,4 +1,4 @@
-#include "BlackHoleRenderer.h"
+#include "TracedBodyGpu.h"
 #include "Renderer/VkHelpers.h"
 
 #include <cstring>

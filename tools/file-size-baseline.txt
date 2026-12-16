@@ -3,12 +3,12 @@
 # tools/check-file-size.sh --update. Do not add or raise entries.
 Source/App/Application.cpp	1169
 Source/App/Timeline.cpp	808
-Source/BlackHole/TileRenderer.cpp	865
 Source/FlatSpace/SkyRenderer.cpp	758
 Source/ParticleBackend/CudaParticleBackend.cu	949
 Source/PostProcessBackend/CpuPostProcessBackend.cpp	658
 Source/PostProcessCore/LensFlareModel.cpp	654
 Source/PostProcessor/main.cpp	988
 Source/Renderer/Renderer.cpp	862
+Source/Trace/TileRenderer.cpp	865
 Tests/TestGpuShaders.cpp	2183
 Tests/TestPostProcess.cpp	1238

@@ -9,7 +9,7 @@
 #include "Renderer/Renderer.h"
 #include "App/Timeline.h"
 #include "BlackHole/BlackHoleParams.h"
-#include "BlackHole/TileRenderer.h"
+#include "Trace/TileRenderer.h"
 #include "Scene/Camera.h"
 
 #include <nlohmann/json.hpp>

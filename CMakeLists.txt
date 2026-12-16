@@ -108,6 +108,7 @@ add_subdirectory(Source/PostProcessGpu)
 # mirroring the post-process backend. Used by ParticleLab.
 add_subdirectory(Source/ParticleBackend)
 add_subdirectory(Source/BlackHole)
+add_subdirectory(Source/Trace)
 add_subdirectory(Source/Progressive)
 add_subdirectory(Source/UI)
 # VR: SteamVR (OpenVR) headset support + a simulated headset for testing.

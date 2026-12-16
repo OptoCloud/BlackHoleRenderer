@@ -3,7 +3,7 @@
 #include "App/Frame/FramePacing.h"
 #include "App/State/JobRunner.h"
 #include "App/State/WindowPacing.h"
-#include "BlackHole/TileRenderer.h"
+#include "Trace/TileRenderer.h"
 #include "Platform/Window.h"
 
 #include <chrono>

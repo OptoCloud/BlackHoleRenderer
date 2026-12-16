@@ -1,7 +1,7 @@
 #include "SparseRenderer.h"
 #include "Renderer/VkHelpers.h"
 
-#include "BlackHole/BlackHoleRenderer.h"
+#include "Trace/TracedBodyGpu.h"
 #include "FlatSpace/SkyRenderer.h"
 #include "Renderer/DescriptorAllocator.h"
 #include "Renderer/PipelineCache.h"

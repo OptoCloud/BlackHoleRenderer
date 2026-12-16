@@ -1,7 +1,7 @@
 // Init info of the black-hole tracers (App/Frame/TracerDeps.h).
 
 #include "App/Frame/TracerDeps.h"
-#include "BlackHole/BlackHoleRenderer.h"
+#include "Trace/TracedBodyGpu.h"
 #include "FlatSpace/SkyRenderer.h"
 #include "Renderer/Renderer.h"
 

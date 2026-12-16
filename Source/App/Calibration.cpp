@@ -3,7 +3,7 @@
 
 #include "Calibration.h"
 #include "BlackHole/BlackHoleParams.h"
-#include "BlackHole/TileRenderer.h"
+#include "Trace/TileRenderer.h"
 #include "BlackHole/UnitCosts.h"
 #include "Utils/Log.h"
 

@@ -4,7 +4,7 @@
 #include "App/Frame/TracerDeps.h"
 #include "App/FarTier.h"
 #include "App/State/LiveView.h"
-#include "BlackHole/BlackHoleRenderer.h"
+#include "Trace/TracedBodyGpu.h"
 #include "Renderer/Renderer.h"
 #include "Scene/Camera.h"
 #include "Utils/Env.h"

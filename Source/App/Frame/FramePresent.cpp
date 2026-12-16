@@ -6,7 +6,7 @@
 #include "App/Frame/FramePresent.h"
 #include "App/State/LiveView.h"
 #include "App/State/PreviewSettings.h"
-#include "BlackHole/TileRenderer.h"
+#include "Trace/TileRenderer.h"
 #include "App/FrameView.h"
 #include "App/State/PostState.h"
 #include "Renderer/Renderer.h"
