@@ -4,8 +4,8 @@
 #include "Utils/ThreadPool.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
-#include <cstring>
 
 namespace bhr::post {
 
@@ -25,7 +25,7 @@ uint64_t LensKernelHash(const PostProcessSettings& s, size_t nx, size_t ny, int 
 {
     uint64_t h = LensFlareModelHash(s);
     auto mix = [&](double v) {
-        uint64_t b; std::memcpy(&b, &v, sizeof(b));
+        const auto b = std::bit_cast<uint64_t>(v);
         h = (h ^ b) * 1099511628211ull;
     };
     mix(s.diffractionEnable ? 1.0 : 0.0); mix(s.diffractionScale); mix(s.diffractionStrength);

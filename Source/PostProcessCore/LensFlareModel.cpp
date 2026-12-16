@@ -3,6 +3,7 @@
 #include "PostProcessCore/Fft.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 
 namespace bhr::post {
@@ -209,8 +210,7 @@ Mat2 GhostMatrix(int i, int j)
 
 uint64_t HashFloat(uint64_t h, float v)
 {
-    uint32_t bits;
-    std::memcpy(&bits, &v, sizeof(bits));
+    const auto bits = std::bit_cast<uint32_t>(v);
     return (h ^ bits) * 1099511628211ull;
 }
 

@@ -2,8 +2,8 @@
 #include "PostProcessCore/PostKernels.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
-#include <cstring>
 
 #include "Utils/ThreadPool.h"
 
@@ -214,7 +214,7 @@ uint64_t LensCrackKey(const PostProcessSettings& s, int w, int h)
     if (cracks == 0) return 0;
     uint64_t hsh = 1469598103934665603ull;
     auto mix = [&](uint32_t v) { hsh = (hsh ^ v) * 1099511628211ull; };
-    auto mixF = [&](float v) { uint32_t b; std::memcpy(&b, &v, 4); mix(b); };
+    auto mixF = [&](float v) { mix(std::bit_cast<uint32_t>(v)); };
     mix(static_cast<uint32_t>(cracks)); mix(s.stressSeed); mix(static_cast<uint32_t>(w)); mix(static_cast<uint32_t>(h));
     mix(static_cast<uint32_t>(s.crackSite));
     mixF(s.crackShear);
