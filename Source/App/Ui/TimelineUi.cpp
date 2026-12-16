@@ -19,23 +19,15 @@
 namespace bhr {
 
 // Timeline transport, shared by the Timeline group and the dock.
-void Application::TogglePlayback()
-{
-    if (!m_player.playing && m_player.playhead >= m_timeline.Duration()) m_player.playhead = 0.0;
-    m_player.playing = !m_player.playing;
-}
-
 void Application::StopPlayback()
 {
-    m_player.playing  = false;
-    m_player.playhead = 0.0;
+    StopAt0(m_player);
     ApplyTimelineSample(0.0);
 }
 
 void Application::SeekTimeline(double t)
 {
-    m_player.playhead = t;
-    m_player.playing  = false;
+    Seek(m_player, t);
     ApplyTimelineSample(t);
 }
 
@@ -135,7 +127,7 @@ void Application::DrawTimelineDock()
 
     ImGui::BeginDisabled(empty || m_player.recording || locked);
     if (ImGui::Button(m_player.playing ? "Pause" : "Play", ImVec2(64.0f * sc, 0)))
-        TogglePlayback();
+        TogglePlay(m_player, m_timeline.Duration());
     ImGui::SameLine();
     if (ImGui::Button("Stop"))
         StopPlayback();

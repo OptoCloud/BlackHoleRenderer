@@ -6,6 +6,7 @@ add_library(AppCore STATIC
     UiShell.cpp
     State/CameraMotion.cpp
     State/ModeState.cpp
+    State/TimelinePlayer.cpp
     PlaybackStrip.cpp
 )
 target_include_directories(AppCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)

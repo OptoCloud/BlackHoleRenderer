@@ -3021,25 +3021,13 @@ void Application::ApplyTimelineSample(double t)
 {
     if (m_timeline.Empty())
         return;
-    const TimelineSample s = m_timeline.Evaluate(t, m_blackHole.Params());
-    m_camera.SetLook(s.pos, s.yaw, s.pitch, s.roll);
-    m_camera.SetFovY(s.fovY);
-    if (m_timeline.animateParams)
-        m_blackHole.Params() = s.params;
-    m_player.sampleHasTelemetry = s.hasTelemetry;
-    m_player.sampleTelemetry    = s.telemetry;
-    m_player.samplePos          = m_camera.GetWorldPosition();
-    m_player.sampleTime         = t;
+    ApplySample(m_player, m_timeline, t, m_camera, m_blackHole.Params());
     SyncCameraVelocity();
 }
 
 const TimelineTelemetry* Application::CurrentTelemetry() const
 {
-    if (!m_player.sampleHasTelemetry || m_timeline.Empty())
-        return nullptr;
-    const DVec3  pos = m_camera.GetWorldPosition();
-    const double tol = 1e-9 * std::max(1.0, glm::length(m_player.samplePos));
-    return glm::length(pos - m_player.samplePos) <= tol ? &m_player.sampleTelemetry : nullptr;
+    return SampleTelemetryAt(m_player, m_timeline, m_camera.GetWorldPosition());
 }
 
 void Application::SyncCameraVelocity()
@@ -3070,27 +3058,12 @@ void Application::UpdateTimelinePlayback()
 {
     if (JobActive())
         return;
-    if (m_player.recording)
-    {
-        const double t = m_player.recordOffset + (static_cast<double>(m_timer.ElapsedTime()) - m_player.recordStart);
-        if (t - m_player.recordLastKey >= m_player.recordInterval)
-        {
-            m_timeline.AddKey(CaptureKey(t));
-            m_player.recordLastKey = t;
-        }
-        m_player.playhead = t;
-        return;
-    }
-    if (!m_player.playing || m_timeline.Empty())
-        return;
-    m_player.playhead += static_cast<double>(m_timer.DeltaTime());
-    const double dur = m_timeline.Duration();
-    if (m_player.playhead > dur)
-    {
-        if (m_player.loop && dur > 0.0) m_player.playhead = std::fmod(m_player.playhead, dur);
-        else { m_player.playhead = dur; m_player.playing = false; }
-    }
-    ApplyTimelineSample(m_player.playhead);
+    const PlayerStep step = Advance(m_player, m_timeline, static_cast<double>(m_timer.DeltaTime()),
+                                    static_cast<double>(m_timer.ElapsedTime()));
+    if (step.addKey)
+        m_timeline.AddKey(CaptureKey(step.t));
+    if (step.apply)
+        ApplyTimelineSample(step.t);
 }
 
 void Application::DrawTimelinePanel()
@@ -3157,7 +3130,7 @@ void Application::DrawTimelinePanel()
     if (ImGui::SliderFloat("Playhead (s)", &ph, 0.0f, static_cast<float>(std::max(m_timeline.Duration(), 1e-3)), "%.2f"))
         SeekTimeline(ph);
     if (ImGui::Button(m_player.playing ? "Pause" : "Play"))
-        TogglePlayback();
+        TogglePlay(m_player, m_timeline.Duration());
     ImGui::SameLine();
     if (ImGui::Button("Stop"))
         StopPlayback();
