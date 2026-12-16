@@ -30,17 +30,17 @@ void Application::DrawPauseMenu()
         else                         ShowToast("Save failed: " + err, 3.5);
     };
 
-    if (m_pauseSub != 0)
+    if (m_shell.pauseSub != 0)
     {
         const char* titles[] = {"", "Scenario files", "Presets", "Key bindings", "Overlays"};
         if (ImGui::Button("< Back"))
-            m_pauseSub = 0;
+            m_shell.pauseSub = 0;
         ImGui::SameLine();
-        ui::Caption(titles[std::clamp(m_pauseSub, 0, 4)]);
+        ui::Caption(titles[std::clamp(m_shell.pauseSub, 0, 4)]);
         ImGui::Spacing();
         ImGui::BeginChild("##pausesub", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_None);
-        if (m_pauseSub == 3) DrawKeybindsEditor();
-        else                 DrawScenarioPanel(m_pauseSub == 1 ? 1 : m_pauseSub == 2 ? 2 : 3);
+        if (m_shell.pauseSub == 3) DrawKeybindsEditor();
+        else                 DrawScenarioPanel(m_shell.pauseSub == 1 ? 1 : m_shell.pauseSub == 2 ? 2 : 3);
         ImGui::EndChild();
         return;
     }
@@ -73,10 +73,10 @@ void Application::DrawPauseMenu()
             }
             break;
         }
-        case ui::PauseAction::ScenarioFiles: m_pauseSub = 1; break;
-        case ui::PauseAction::Presets:       m_pauseSub = 2; break;
-        case ui::PauseAction::KeyBindings:   m_pauseSub = 3; break;
-        case ui::PauseAction::Overlays:      m_pauseSub = 4; break;
+        case ui::PauseAction::ScenarioFiles: m_shell.pauseSub = 1; break;
+        case ui::PauseAction::Presets:       m_shell.pauseSub = 2; break;
+        case ui::PauseAction::KeyBindings:   m_shell.pauseSub = 3; break;
+        case ui::PauseAction::Overlays:      m_shell.pauseSub = 4; break;
         case ui::PauseAction::ExitVR:
             m_relaunch = true;
             m_relaunchVR = VRRequest::Off;

@@ -201,7 +201,7 @@ void Application::UpdateVRControls()
 
     const bool menuBtn = R.connected && (R.menu || R.a);
     if (menuBtn && !m_vrs.prevMenuBtn)
-        SetUiState(m_uiState == UiState::Menu ? UiState::Fly : UiState::Menu);
+        SetUiState(m_shell.ui == UiState::Menu ? UiState::Fly : UiState::Menu);
     m_vrs.prevMenuBtn = menuBtn;
 
     const bool recenterBtn = L.connected && (L.menu || L.a);
@@ -211,7 +211,7 @@ void Application::UpdateVRControls()
 
     // ---- Menu: the right controller is the mouse ---------------------------------
     m_vrs.laserOnPanel = false;
-    if (m_uiState == UiState::Menu && m_vrs.panelEnabled && R.poseValid && m_vrs.panelExtent.width != 0)
+    if (m_shell.ui == UiState::Menu && m_vrs.panelEnabled && R.poseValid && m_vrs.panelExtent.width != 0)
     {
         // Ray in the panel's own space: the panel is the z = 0 plane, x right, y up.
         const DMat4 panelFromTracking = glm::inverse(m_vrs.menuPose);
@@ -248,7 +248,7 @@ void Application::UpdateVRControls()
     // left stick adds thrust along where the head looks (forward and sideways), the right stick
     // pushes up and down and adds turn rate; letting go keeps the speed and the spin (stabilised
     // RCS damps the spin, as on the desktop). Right trigger = sprint thrust, left trigger = brake.
-    if (m_uiState != UiState::Fly || RenderLocked())
+    if (m_shell.ui != UiState::Fly || RenderLocked())
         return;
     auto dead = [](float v) {
         const float a = std::abs(v);
@@ -291,7 +291,7 @@ void Application::RenderVRPanel(VkCommandBuffer cmd, VkExtent2D window)
     // BHR_VR_PANEL_TEST=1 draws the panel image on the simulated headset too (it is
     // never shown there): exercises this path under the validation layers.
     static const bool testOnSim = EnvFlag("BHR_VR_PANEL_TEST");
-    const bool wanted = m_vrs.panelEnabled && (m_uiState == UiState::Menu || m_vrs.hudInHeadset);
+    const bool wanted = m_vrs.panelEnabled && (m_shell.ui == UiState::Menu || m_vrs.hudInHeadset);
     const bool usable = m_vr.EnsureOverlay() || testOnSim;
     if (!wanted || !usable || window.width == 0 || window.height == 0)
         return;
@@ -343,7 +343,7 @@ void Application::SubmitVRPanel()
         m_vrs.panelWasMenu = false;
         return;
     }
-    const bool menu = m_uiState == UiState::Menu;
+    const bool menu = m_shell.ui == UiState::Menu;
     if (menu)
     {
         // Opened: put the panel in front of where the head faces now, upright, and

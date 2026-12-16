@@ -342,7 +342,7 @@ void Application::SaveSession()
 {
     // Only interactive desktop sessions that actually entered the render: a headless
     // job, a VR run or quitting from the main menu must not overwrite it.
-    if (m_uiState == UiState::Startup || Scripted() || m_vr.IsActive())
+    if (m_shell.ui == UiState::Startup || Scripted() || m_vr.IsActive())
         return;
     std::string err;
     if (!SaveScenario(kLastSession, err))

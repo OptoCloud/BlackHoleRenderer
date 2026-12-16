@@ -269,13 +269,12 @@ private:
     // Esc opens the pause menu (session actions and their submenus) in the side bar;
     // Tab opens the adjustment pages there instead.
     using MenuKind = shell::MenuKind;
-    MenuKind m_menuKind = MenuKind::Adjust;
     // Esc pauses: nothing is traced once the picture has settled, the ship and the timeline
     // stand still. Tab (adjustments) does not: the view stays live and the ship keeps flying.
     bool Paused() const { return shell::Paused(ShellState()); }
-    shell::State ShellState() const { return {m_uiState, m_menuKind, m_pauseSub}; }
+    shell::State ShellState() const { return m_shell; }
+    shell::State m_shell;           // Startup / Fly / Menu (pause or adjust) / Render (App/UiShell.h)
     void ApplyShell(const shell::State& next);   // a key's transition, with its side effects
-    int      m_pauseSub = 0;        // 0 main list, 1 scenario files, 2 presets, 3 key bindings, 4 overlays
     void DrawPauseMenu();           // contents of the side bar while paused
     KeyBindings m_binds;
 
@@ -317,7 +316,6 @@ private:
     // m_startup.status set) when the selected scenario could not be loaded.
     bool EnterRender();
 
-    UiState    m_uiState     = UiState::Startup;
     StudioStep m_studioStep  = StudioStep::Setup;
     std::string m_studioStatus;
     MenuPage   m_menuPage    = MenuPage::Home;

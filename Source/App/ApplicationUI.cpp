@@ -21,9 +21,9 @@ namespace bhr {
 // ============================================================================
 void Application::SetUiState(UiState s)
 {
-    if (s == m_uiState)
+    if (s == m_shell.ui)
         return;
-    m_uiState = s;
+    m_shell.ui = s;
     SaveSettings();
     m_input.firstMouse = true;     // no camera jump from the cursor mode change
     if (s == UiState::Fly)
@@ -39,8 +39,8 @@ void Application::ApplyShell(const shell::State& next)
         return;
     if (cur.ui == UiState::Render && next.ui != UiState::Render)
         ExitRenderStudio();                 // restores the preview, then leaves to Fly
-    m_menuKind = next.kind;
-    m_pauseSub = next.pauseSub;
+    m_shell.kind = next.kind;
+    m_shell.pauseSub = next.pauseSub;
     SetUiState(next.ui);
 }
 

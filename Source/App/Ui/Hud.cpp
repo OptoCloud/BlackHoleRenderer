@@ -80,15 +80,15 @@ void Application::DrawHud()
         tdl->AddText(tf.body, fs, p, ui::DisplayU32(0.92f, 0.94f, 0.97f), m_hud.toast.c_str());
     }
 
-    if (m_uiState == UiState::Render)
+    if (m_shell.ui == UiState::Render)
     {
         if (!realtime) DrawRenderProgressHud();
         if (m_hud.showStats) DrawStatsOverlay();
         return;
     }
 
-    const bool menu = m_uiState == UiState::Menu || m_panel.anim > 0.0f;
-    const bool flying = m_uiState == UiState::Fly && !JobActive();
+    const bool menu = m_shell.ui == UiState::Menu || m_panel.anim > 0.0f;
+    const bool flying = m_shell.ui == UiState::Fly && !JobActive();
     if (menu || JobActive())
         DrawStatusBar();
     else if (m_hud.showCorner)

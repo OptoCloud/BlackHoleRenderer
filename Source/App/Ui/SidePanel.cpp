@@ -19,7 +19,7 @@ namespace bhr {
 // ============================================================================
 bool Application::BeginSidePanel()
 {
-    const bool open = m_uiState == UiState::Menu;
+    const bool open = m_shell.ui == UiState::Menu;
     const float dt = std::min(m_timer.DeltaTime(), 0.05f);
     m_panel.anim = std::clamp(m_panel.anim + (open ? dt : -dt) * 7.0f, 0.0f, 1.0f);
     m_panel.widthPx = 0.0f;
@@ -36,7 +36,7 @@ bool Application::BeginSidePanel()
     ui::BeginDocked("##sidepanel", ImVec2(left ? vp->Pos.x - w + w * e : vp->Pos.x + vp->Size.x - w * e, vp->Pos.y),
                     ImVec2(w, vp->Size.y - StatusBarHeight()));
 
-    if (m_menuKind == MenuKind::Pause)
+    if (m_shell.kind == MenuKind::Pause)
     {
         DrawPauseMenu();
         ImGui::End();

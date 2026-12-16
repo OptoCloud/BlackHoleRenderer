@@ -24,7 +24,7 @@ namespace bhr {
 // ============================================================================
 void Application::EnterRenderStudio()
 {
-    if (m_uiState == UiState::Render || JobActive() || m_vr.IsActive())
+    if (m_shell.ui == UiState::Render || JobActive() || m_vr.IsActive())
         return;
     m_player.playing = false;
     m_player.recording = false;
@@ -55,7 +55,7 @@ void Application::StopStudioRender()
 
 void Application::ExitRenderStudio()
 {
-    if (m_uiState != UiState::Render)
+    if (m_shell.ui != UiState::Render)
         return;
     StopStudioRender();
     SetUiState(UiState::Fly);

@@ -233,7 +233,7 @@ void Application::Init()
     // The start-up screen shows unless something asked for an immediate render:
     // headless jobs, VR, the BHR_SHOT auto-capture, or BHR_NOSTARTUP=1 / --no-startup.
     if (Scripted() || m_vr.IsActive() || m_skipStartup || EnvFlag("BHR_NOSTARTUP"))
-        m_uiState = UiState::Fly;
+        m_shell.ui = UiState::Fly;
     InitScenarios();
     m_binds.Load();
     LoadSettings();
@@ -251,9 +251,9 @@ void Application::Init()
     // Look-dev / test hook: BHR_UI=startup|fly|menu forces the GUI state at launch.
     if (const char* ui = EnvString("BHR_UI"))
     {
-        if (std::strcmp(ui, "menu") == 0)         { m_uiState = UiState::Menu; m_panel.anim = 1.0f; }
-        else if (std::strcmp(ui, "fly") == 0)     m_uiState = UiState::Fly;
-        else if (std::strcmp(ui, "startup") == 0) m_uiState = UiState::Startup;
+        if (std::strcmp(ui, "menu") == 0)         { m_shell.ui = UiState::Menu; m_panel.anim = 1.0f; }
+        else if (std::strcmp(ui, "fly") == 0)     m_shell.ui = UiState::Fly;
+        else if (std::strcmp(ui, "startup") == 0) m_shell.ui = UiState::Startup;
     }
 
     LOG_INFO("Application initialized");
@@ -869,7 +869,7 @@ RenderMode Application::EffectiveMode() const
         return m_mode.renderMode;
     // The realtime preview, unless a quick render of the resting view was asked
     // for (key) or is due (opt-in idle refine). Not in VR.
-    if (m_vr.IsActive() || m_uiState == UiState::Render)
+    if (m_vr.IsActive() || m_shell.ui == UiState::Render)
         return RenderMode::Progressive;
     // Too far for the hole to change the picture: the sky-only pass (it computes the physical
     // starfield per ray itself, and reads the baked cubemap otherwise).
@@ -1119,7 +1119,7 @@ void Application::MainLoop()
 
         // Start-up screen: nothing is traced or composited. The swapchain image is
         // only made drawable and the GUI covers all of it.
-        if (m_uiState == UiState::Startup)
+        if (m_shell.ui == UiState::Startup)
         {
             m_renderer.BlitImagesToSwapchain({});
             m_imgui.NewFrame();
@@ -1420,18 +1420,18 @@ void Application::ProcessInput()
         ToggleFullscreen();
     // R: render mode (set up, trace and grade a full-quality render).
     if (tapped(Key(Action::RenderMode)) && !guiKeys && !JobActive() && !m_vr.IsActive()
-        && (m_uiState == UiState::Fly || m_uiState == UiState::Menu))
+        && (m_shell.ui == UiState::Fly || m_shell.ui == UiState::Menu))
         EnterRenderStudio();
-    if (m_uiState != UiState::Startup && !guiKeys)
+    if (m_shell.ui != UiState::Startup && !guiKeys)
     {
         if (tapped(Key(Action::Graphs))) m_hud.showStats = !m_hud.showStats;
-        if (tapped(Key(Action::QuickRender)) && m_uiState != UiState::Render) StartQuickRender();
+        if (tapped(Key(Action::QuickRender)) && m_shell.ui != UiState::Render) StartQuickRender();
         if (tapped(Key(Action::Screenshot)) && !JobActive() && !m_vr.IsActive())
             m_quickShotPending = true;
         if (tapped(Key(Action::Cockpit))) m_hud.showCockpit = !m_hud.showCockpit;
-        if (tapped(Key(Action::Flight)) && m_uiState == UiState::Fly && !RenderLocked())
+        if (tapped(Key(Action::Flight)) && m_shell.ui == UiState::Fly && !RenderLocked())
             SetFlightMode(!m_flight.on);
-        if (tapped(Key(Action::Level)) && m_uiState == UiState::Fly && !RenderLocked()
+        if (tapped(Key(Action::Level)) && m_shell.ui == UiState::Fly && !RenderLocked()
             && m_camera.GetMode() == CameraMode::FreeFly)
             LevelShip();
         if (tapped(Key(Action::Stabilize)) && m_flight.on)
@@ -1445,7 +1445,7 @@ void Application::ProcessInput()
             ShowToast(m_flight.hudFrame ? "HUD reference: the hole (down is toward it)" : "HUD reference: disk plane", 3.0);
         }
     }
-    if (m_uiState == UiState::Startup)
+    if (m_shell.ui == UiState::Startup)
     {
         if (m_input.cursorMode != GLFW_CURSOR_NORMAL)
         {
@@ -1482,7 +1482,7 @@ void Application::ProcessInput()
     }
 
     const bool freefly = (m_camera.GetMode() == CameraMode::FreeFly);
-    const bool menu    = (m_uiState == UiState::Menu);
+    const bool menu    = (m_shell.ui == UiState::Menu);
     const shell::CameraInput allow = shell::CameraInputFor(ShellState(), freefly, RenderLocked());
 
     // Cursor capture: disabled (relative, unbounded) while flying in free-fly so
@@ -1771,13 +1771,13 @@ void Application::UpdateFlight(double dt, const bool* keys, double mouseDx, doub
 
 void Application::DrawUI()
 {
-    if (m_uiState == UiState::Startup)
+    if (m_shell.ui == UiState::Startup)
     {
         DrawMainMenu();
         return;
     }
     DrawHud();
-    if (m_uiState == UiState::Render)
+    if (m_shell.ui == UiState::Render)
     {
         DrawRenderStudio();
         DrawJobOverlay();
@@ -2359,7 +2359,7 @@ void Application::DrawUI()
 
 void Application::StartQuickRender()
 {
-    if (m_vr.IsActive() || JobActive() || m_uiState == UiState::Render || m_uiState == UiState::Startup)
+    if (m_vr.IsActive() || JobActive() || m_shell.ui == UiState::Render || m_shell.ui == UiState::Startup)
         return;
     if (m_mode.quickFull)                    // pressed again: back to the preview
     {
@@ -2443,13 +2443,13 @@ bool Application::Scripted() const
 
 bool Application::RenderLocked() const
 {
-    return m_mode.renderLock || JobActive() || m_uiState == UiState::Render;
+    return m_mode.renderLock || JobActive() || m_shell.ui == UiState::Render;
 }
 
 const char* Application::LockReason() const
 {
     if (JobActive())       return m_jobs.job.kind == RenderJob::Kind::Sequence ? "sequence render" : "background render";
-    if (m_uiState == UiState::Render) return "render mode";
+    if (m_shell.ui == UiState::Render) return "render mode";
     if (m_mode.renderLock)      return "user lock (L)";
     return "";
 }
