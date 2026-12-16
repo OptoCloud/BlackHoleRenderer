@@ -18,8 +18,17 @@ namespace bhr {
 
 class PipelineCache;
 
+// Move-only (a moved-from pass is empty). The owner releases it with Destroy (or reset)
+// while the device lives; the destructor only logs a pass that was never released.
 struct ComputePass
 {
+    ComputePass() = default;
+    ~ComputePass();
+    ComputePass(const ComputePass&)            = delete;
+    ComputePass& operator=(const ComputePass&) = delete;
+    ComputePass(ComputePass&& other) noexcept;
+    ComputePass& operator=(ComputePass&& other) noexcept;
+
     VkPipeline                         pipeline = VK_NULL_HANDLE;
     VkPipelineLayout                   layout   = VK_NULL_HANDLE;
     std::vector<VkDescriptorSetLayout> setLayouts;   // the first `keepSets` sets; owned
@@ -38,7 +47,10 @@ struct ComputePass
     void CreateSharingLayout(VkDevice device, PipelineCache* cache, const char* spvPath,
                              const ComputePass& layoutOf);
 
+    // Release every owned handle (no-op when empty). Same as reset(); the device is the one
+    // the pass was created on.
     void Destroy(VkDevice device);
+    void reset() noexcept;
 
     [[nodiscard]] VkDescriptorSetLayout SetLayout(uint32_t set) const
     {
@@ -62,6 +74,7 @@ struct ComputePass
 
 private:
     void WarnPushSize(uint32_t bytes) const;
+    VkDevice     m_device     = VK_NULL_HANDLE;
     mutable bool m_warnedPush = false;
 };
 

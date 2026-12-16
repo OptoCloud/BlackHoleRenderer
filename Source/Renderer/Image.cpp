@@ -1,13 +1,53 @@
 #include "Image.h"
 
+#include "Utils/Log.h"
+
 #include <stdexcept>
+#include <utility>
 
 namespace bhr {
+
+Image::~Image()
+{
+    if (m_image != VK_NULL_HANDLE || m_view != VK_NULL_HANDLE)
+        LOG_WARN("Image: {}x{} never released (leaked at destruction)", m_width, m_height);
+}
+
+Image::Image(Image&& other) noexcept
+    : m_allocator(std::exchange(other.m_allocator, VK_NULL_HANDLE)),
+      m_device(std::exchange(other.m_device, VK_NULL_HANDLE)),
+      m_image(std::exchange(other.m_image, VK_NULL_HANDLE)),
+      m_view(std::exchange(other.m_view, VK_NULL_HANDLE)),
+      m_allocation(std::exchange(other.m_allocation, VK_NULL_HANDLE)),
+      m_format(std::exchange(other.m_format, VK_FORMAT_UNDEFINED)),
+      m_width(std::exchange(other.m_width, 0u)),
+      m_height(std::exchange(other.m_height, 0u))
+{
+}
+
+Image& Image::operator=(Image&& other) noexcept
+{
+    if (this != &other)
+    {
+        reset();
+        m_allocator  = std::exchange(other.m_allocator, VK_NULL_HANDLE);
+        m_device     = std::exchange(other.m_device, VK_NULL_HANDLE);
+        m_image      = std::exchange(other.m_image, VK_NULL_HANDLE);
+        m_view       = std::exchange(other.m_view, VK_NULL_HANDLE);
+        m_allocation = std::exchange(other.m_allocation, VK_NULL_HANDLE);
+        m_format     = std::exchange(other.m_format, VK_FORMAT_UNDEFINED);
+        m_width      = std::exchange(other.m_width, 0u);
+        m_height     = std::exchange(other.m_height, 0u);
+    }
+    return *this;
+}
 
 void Image::Create(VmaAllocator allocator, VkDevice device,
                    uint32_t width, uint32_t height, VkFormat format,
                    VkImageUsageFlags usage)
 {
+    m_allocator = allocator;
+    m_device = device;
     m_width = width;
     m_height = height;
     m_format = format;
@@ -42,16 +82,21 @@ void Image::Create(VmaAllocator allocator, VkDevice device,
         throw std::runtime_error("Failed to create image view");
 }
 
-void Image::Destroy(VmaAllocator allocator, VkDevice device)
+void Image::Destroy(VmaAllocator /*allocator*/, VkDevice /*device: the ones it was created with*/)
+{
+    reset();
+}
+
+void Image::reset() noexcept
 {
     if (m_view != VK_NULL_HANDLE)
     {
-        vkDestroyImageView(device, m_view, nullptr);
+        vkDestroyImageView(m_device, m_view, nullptr);
         m_view = VK_NULL_HANDLE;
     }
     if (m_image != VK_NULL_HANDLE)
     {
-        vmaDestroyImage(allocator, m_image, m_allocation);
+        vmaDestroyImage(m_allocator, m_image, m_allocation);
         m_image = VK_NULL_HANDLE;
         m_allocation = VK_NULL_HANDLE;
     }

@@ -15,19 +15,12 @@ void ShaderModule::LoadFromFile(VkDevice device, const std::filesystem::path& sp
     info.codeSize = code.size();
     info.pCode = reinterpret_cast<const uint32_t*>(code.data());
 
-    if (vkCreateShaderModule(device, &info, nullptr, &m_module) != VK_SUCCESS)
+    VkShaderModule module = VK_NULL_HANDLE;
+    if (vkCreateShaderModule(device, &info, nullptr, &module) != VK_SUCCESS)
         throw std::runtime_error("Failed to create shader module: " + spirvPath.string());
+    m_module = MakeDeviceUnique<&vkDestroyShaderModule>(device, module);
 
     LOG_DEBUG("Loaded shader: {}", spirvPath.string());
-}
-
-void ShaderModule::Destroy(VkDevice device)
-{
-    if (m_module != VK_NULL_HANDLE)
-    {
-        vkDestroyShaderModule(device, m_module, nullptr);
-        m_module = VK_NULL_HANDLE;
-    }
 }
 
 } // namespace bhr

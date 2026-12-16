@@ -5,15 +5,27 @@
 
 namespace bhr {
 
+// A VMA buffer, owned alone: move-only (a moved-from Buffer is empty), released by
+// Destroy/reset or by a move-assignment over it. The owner releases it explicitly while the
+// allocator lives; the destructor only logs a buffer that was never released (it does not
+// touch the allocator, which may be gone by then).
 class Buffer
 {
 public:
     Buffer() = default;
-    ~Buffer() = default;
+    ~Buffer();
+
+    Buffer(const Buffer&)            = delete;
+    Buffer& operator=(const Buffer&) = delete;
+    Buffer(Buffer&& other) noexcept;
+    Buffer& operator=(Buffer&& other) noexcept;
 
     void Create(VmaAllocator allocator, VkDeviceSize size,
                 VkBufferUsageFlags usage, VmaMemoryUsage memUsage);
+    // Release the buffer (no-op when empty). Same as reset(); the allocator is the one it
+    // was created with.
     void Destroy(VmaAllocator allocator);
+    void reset() noexcept;
 
     void* Map(VmaAllocator allocator) const;
     void  Unmap(VmaAllocator allocator) const;
@@ -23,6 +35,7 @@ public:
     VkDeviceSize GetSize() const { return m_size; }
 
 private:
+    VmaAllocator   m_allocator  = VK_NULL_HANDLE;
     VkBuffer       m_buffer     = VK_NULL_HANDLE;
     VmaAllocation  m_allocation = VK_NULL_HANDLE;
     VkDeviceSize   m_size       = 0;

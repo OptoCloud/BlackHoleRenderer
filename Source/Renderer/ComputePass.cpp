@@ -6,9 +6,11 @@
 #include "Utils/FileIO.h"
 #include "Utils/Log.h"
 #include "Renderer/VkCheck.h"
+#include "Renderer/VkUnique.h"
 
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace bhr {
 
@@ -17,8 +19,8 @@ namespace {
 // The module only has to live until the pipeline is created.
 struct LoadedShader
 {
-    VkShaderModule  module = VK_NULL_HANDLE;
-    ReflectedShader reflected;
+    UniqueShaderModule module;
+    ReflectedShader    reflected;
 };
 
 LoadedShader LoadShader(VkDevice device, const char* spvPath)
@@ -34,8 +36,10 @@ LoadedShader LoadShader(VkDevice device, const char* spvPath)
     info.sType    = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
     info.codeSize = code.size();
     info.pCode    = reinterpret_cast<const uint32_t*>(code.data());
-    if (vkCreateShaderModule(device, &info, nullptr, &out.module) != VK_SUCCESS)
+    VkShaderModule module = VK_NULL_HANDLE;
+    if (vkCreateShaderModule(device, &info, nullptr, &module) != VK_SUCCESS)
         throw std::runtime_error(std::string("Failed to create shader module: ") + spvPath);
+    out.module = MakeDeviceUnique<&vkDestroyShaderModule>(device, module);
     LOG_DEBUG("Loaded shader: {}", spvPath);
     return out;
 }
@@ -68,16 +72,52 @@ uint32_t PushBytes(const ReflectedShader& r)
 
 } // namespace
 
+ComputePass::~ComputePass()
+{
+    if (pipeline != VK_NULL_HANDLE || (layout != VK_NULL_HANDLE && ownsLayout) || !setLayouts.empty())
+        LOG_WARN("ComputePass: pipeline never released (leaked at destruction)");
+}
+
+ComputePass::ComputePass(ComputePass&& other) noexcept
+    : pipeline(std::exchange(other.pipeline, VK_NULL_HANDLE)),
+      layout(std::exchange(other.layout, VK_NULL_HANDLE)),
+      setLayouts(std::move(other.setLayouts)),
+      ownsLayout(std::exchange(other.ownsLayout, true)),
+      pushBytes(std::exchange(other.pushBytes, 0u)),
+      m_device(std::exchange(other.m_device, VK_NULL_HANDLE)),
+      m_warnedPush(other.m_warnedPush)
+{
+    other.setLayouts.clear();
+}
+
+ComputePass& ComputePass::operator=(ComputePass&& other) noexcept
+{
+    if (this != &other)
+    {
+        reset();
+        pipeline     = std::exchange(other.pipeline, VK_NULL_HANDLE);
+        layout       = std::exchange(other.layout, VK_NULL_HANDLE);
+        setLayouts   = std::move(other.setLayouts);
+        other.setLayouts.clear();
+        ownsLayout   = std::exchange(other.ownsLayout, true);
+        pushBytes    = std::exchange(other.pushBytes, 0u);
+        m_device     = std::exchange(other.m_device, VK_NULL_HANDLE);
+        m_warnedPush = other.m_warnedPush;
+    }
+    return *this;
+}
+
 void ComputePass::Create(VkDevice device, PipelineCache* cache, const char* spvPath, uint32_t keepSets)
 {
+    m_device = device;
     LoadedShader shader = LoadShader(device, spvPath);
     std::vector<VkDescriptorSetLayout> layouts = CreateDescriptorSetLayouts(device, shader.reflected);
     layout     = CreatePipelineLayout(device, shader.reflected, layouts);
     ownsLayout = true;
     pushBytes  = PushBytes(shader.reflected);
     boot::Notify(spvPath);
-    pipeline   = MakePipeline(device, cache, shader.module, layout);
-    vkDestroyShaderModule(device, shader.module, nullptr);
+    pipeline   = MakePipeline(device, cache, shader.module.get(), layout);
+    shader.module.reset();
 
     // The pipeline layout no longer needs the set layouts; the pass keeps the ones its
     // owner allocates descriptor sets from.
@@ -95,22 +135,28 @@ void ComputePass::Create(VkDevice device, PipelineCache* cache, const char* spvP
 void ComputePass::CreateSharingLayout(VkDevice device, PipelineCache* cache, const char* spvPath,
                                       const ComputePass& layoutOf)
 {
+    m_device = device;
     LoadedShader shader = LoadShader(device, spvPath);
     layout     = layoutOf.layout;
     ownsLayout = false;
     pushBytes  = layoutOf.pushBytes;   // the shared layout's range is what the pipeline gets
     boot::Notify(spvPath);
-    pipeline   = MakePipeline(device, cache, shader.module, layout);
-    vkDestroyShaderModule(device, shader.module, nullptr);
+    pipeline   = MakePipeline(device, cache, shader.module.get(), layout);
+    shader.module.reset();
     setLayouts.clear();
 }
 
-void ComputePass::Destroy(VkDevice device)
+void ComputePass::Destroy(VkDevice /*device: the one the pass was created on*/)
 {
-    if (pipeline) vkDestroyPipeline(device, pipeline, nullptr);
-    if (layout && ownsLayout) vkDestroyPipelineLayout(device, layout, nullptr);
+    reset();
+}
+
+void ComputePass::reset() noexcept
+{
+    if (pipeline) vkDestroyPipeline(m_device, pipeline, nullptr);
+    if (layout && ownsLayout) vkDestroyPipelineLayout(m_device, layout, nullptr);
     for (VkDescriptorSetLayout l : setLayouts)
-        if (l) vkDestroyDescriptorSetLayout(device, l, nullptr);
+        if (l) vkDestroyDescriptorSetLayout(m_device, l, nullptr);
     pipeline = VK_NULL_HANDLE;
     layout   = VK_NULL_HANDLE;
     setLayouts.clear();
