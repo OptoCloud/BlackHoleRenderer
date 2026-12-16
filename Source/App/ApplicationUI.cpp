@@ -6,7 +6,7 @@
 
 #include "Application.h"
 #include "App/Ui/Panels.h"
-#include "App/Ui/DisplayChoices.h"
+#include "Capture.h"
 #include "App/Ui/UiHelpers.h"
 #include "Physics/KerrSchild.h"
 #include "VR/VRSystem.h"
@@ -136,7 +136,7 @@ bool Application::EnterRender()
             ApplyPreset(m_startup.preset);
             break;
     }
-    ApplyDisplayChoice();
+    ApplyDisplayChoice(m_pacing, m_window, m_startup);
     if (m_flight.on)                       // restored from settings: flight is flown in free-fly
         m_scene.camera.SwitchToFreeFly();
     m_live.sparse.Invalidate();
@@ -144,41 +144,6 @@ bool Application::EnterRender()
     m_camMotion.havePrev = false;
     SetUiState(UiState::Fly);
     return true;
-}
-
-void Application::ApplyDisplayChoice()
-{
-    const DisplayChoice& c = kDisplays[static_cast<size_t>(std::clamp(m_startup.display, 0, static_cast<int>(kDisplays.size()) - 1))];
-    if (c.w == 0)
-        return;
-    GLFWwindow* win = m_window.GetHandle();
-    GLFWmonitor* mon = glfwGetPrimaryMonitor();
-    const GLFWvidmode* mode = mon ? glfwGetVideoMode(mon) : nullptr;
-    int mx = 0, my = 0;
-    if (mon) glfwGetMonitorPos(mon, &mx, &my);
-    if (c.w < 0)
-    {
-        if (!mode) return;
-        if (!m_pacing.fullscreen)
-        {
-            glfwGetWindowPos(win, &m_pacing.windowed.x, &m_pacing.windowed.y);
-            glfwGetWindowSize(win, &m_pacing.windowed.w, &m_pacing.windowed.h);
-        }
-        glfwSetWindowAttrib(win, GLFW_DECORATED, GLFW_FALSE);
-        glfwSetWindowMonitor(win, nullptr, mx, my, mode->width, mode->height, GLFW_DONT_CARE);
-        m_pacing.fullscreen = true;
-    }
-    else
-    {
-        glfwSetWindowAttrib(win, GLFW_DECORATED, GLFW_TRUE);
-        const int x = mode ? mx + std::max(0, (mode->width - c.w) / 2) : 60;
-        const int y = mode ? my + std::max(30, (mode->height - c.h) / 2) : 60;
-        glfwSetWindowMonitor(win, nullptr, x, y, c.w, c.h, GLFW_DONT_CARE);
-        glfwSetWindowSize(win, c.w, c.h);
-        glfwSetWindowPos(win, x, y);
-        m_pacing.fullscreen = false;
-    }
-    m_startup.display = 0;   // applied; "keep" from now on
 }
 
 // The GUI's snapshot of the frame (App/Ui/UiView.h), gathered once before the panels draw.

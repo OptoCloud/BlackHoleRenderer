@@ -131,8 +131,7 @@ private:
     bool WriteCaptureExr(const std::string& path, const std::string& metadata);
     // Build the human-readable metadata block embedded in each screenshot:
     // exposure, bloom, black-hole params, and the camera pose.
-    std::string BuildScreenshotMetadata() const;   // MetadataJson() as text
-    nlohmann::json MetadataJson() const;
+    std::string BuildScreenshotMetadata() const;   // CaptureMetadata (App/Capture.h) as text
 
     // ---- VR (ApplicationVR.cpp) -------------------------------------------
     // In VR the frame is: wait for the compositor's pose -> trace each eye with
@@ -184,16 +183,12 @@ private:
     void ExitRenderStudio();
     void StartStudioRender();
     void StopStudioRender();        // back to the realtime preview, render size restored
-    GpuPostContext PostContext();
-    bool SaveShownView(const std::string& path, const std::string& metadata);   // what the GPU post chains are built with
+    GpuPostContext PostContext();   // what the GPU post chains are built with
     void InitLivePost();            // GPU post FX for the realtime preview
-    // Fast screenshot (F12): what is on screen right now, written at once. No full render.
-    void QuickScreenshot();
 
     // ---- Key bindings (user/keybinds.json) ---------------------------------
     using Action = bhr::Action;     // App/KeyBindings.h
     ImGuiKey Key(Action a) const { return m_binds.Key(a); }
-    void ToggleFullscreen();        // borderless full screen on the window's monitor, and back
 
     // ---- Flight mode (opt-in): thruster-like input; gravity on the ship is a second opt-in ----
     // Keys push the ship instead of moving it, so speed and spin persist. Units: lengths in
@@ -250,7 +245,6 @@ private:
     bool LoadScenario(const std::string& path, std::string& err);
     void SaveSession();
     void AddRecent(const std::string& path);
-    void ApplyDisplayChoice();
     // Applies the main-menu selection and leaves the menu. False (with
     // m_startup.status set) when the selected scenario could not be loaded.
     bool EnterRender();

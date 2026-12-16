@@ -18,6 +18,7 @@
 #include "Frame/FramePacing.h"
 #include "Frame/TracerDeps.h"
 #include "Calibration.h"
+#include "Capture.h"
 
 #include <nlohmann/json.hpp>
 #include <glm/gtc/packing.hpp>
@@ -124,7 +125,7 @@ void Application::Init()
     // Interactive sessions start in borderless full screen, BEFORE the renderer is built, so the
     // start-up screen is already full screen (F11 leaves it; BHR_WINDOWED=1 skips it).
     if (!Scripted() && !m_vr->IsActive() && !EnvFlag("BHR_WINDOWED"))
-        ToggleFullscreen();
+        ToggleFullscreen(m_pacing, m_window);
     // A window started by another program (a terminal, a script) is denied the foreground and
     // opens behind it. Stay on top while starting up, and take focus; cleared when Init is done.
     if (!Scripted() && !m_vr->IsActive())
@@ -418,71 +419,7 @@ ModeInputs Application::ModeIn() const
 // The parameter block embedded in every saved EXR.
 std::string Application::BuildScreenshotMetadata() const
 {
-    return MetadataJson().dump(2);
-}
-
-nlohmann::json Application::MetadataJson() const
-{
-    const auto& p   = TracedBody();
-    const DVec3 pos = m_scene.camera.GetWorldPosition();
-    const DVec3 fwd = m_scene.camera.GetForward();
-    const DQuat q   = m_scene.camera.GetOrientation();
-
-    nlohmann::json j = {
-        {"renderer",   "BlackHole Renderer"},
-        {"exposureEV", m_tile.GetExposureEV()},
-        {"bloom",      m_tile.GetBloomIntensity()},
-        {"blackHole", {
-            {"mass",            p.mass},
-            {"spin",            p.spin},
-            {"spinPerMass",     p.mass != 0.0 ? p.spin / p.mass : 0.0},
-            {"influenceMul",    p.influenceMul},
-            {"influenceRadius", p.InfluenceRadius()},
-            {"stepSize",        p.stepSize},
-            {"maxSteps",        p.maxSteps},
-            {"ssaa",            p.ssaaSamples},
-            {"diskEnabled",     p.diskEnabled},
-            {"diskInner",       p.diskInnerRadius},
-            {"diskOuter",       p.diskOuterRadius},
-            {"photonRingGain",  p.photonRingGain},
-            {"diskThickness",   p.diskThickness},
-            {"diskScattering",  p.diskScattering},
-            {"cameraHover",     p.cameraHover},
-            {"cameraVelocityBlend", p.cameraVelocityBlend},
-            // Blend actually applied (0 when there is no 4-velocity for this pose).
-            {"cameraVelocityApplied", ToGpu(p).diskLook3.z},
-            {"horizon",         p.OuterHorizon()},
-            {"isco",            p.IscoRadius()},
-        }},
-        {"camera", {
-            {"position", {pos.x, pos.y, pos.z}},
-            {"forward",  {fwd.x, fwd.y, fwd.z}},
-            {"orientation", {{"w", q.w}, {"x", q.x}, {"y", q.y}, {"z", q.z}}},
-        }},
-    };
-    {
-        // World-space camera basis (view-matrix rows) + vertical FOV: enough for a post step to
-        // project a world direction d to the screen: x_ndc = (d.right / d.forward) / (tan(fovY/2) * aspect),
-        // y_ndc = (d.up / d.forward) / tan(fovY/2), aspect = width / height of the image.
-        const DMat4 invV = glm::inverse(m_scene.camera.GetViewMatrix());
-        const DVec3 right = DVec3(invV[0]), up = DVec3(invV[1]), viewFwd = -DVec3(invV[2]);
-        auto& c = j["camera"];
-        c["basisForward"] = {viewFwd.x, viewFwd.y, viewFwd.z};
-        c["basisRight"]   = {right.x, right.y, right.z};
-        c["basisUp"]      = {up.x, up.y, up.z};
-        c["fovY"]         = m_scene.camera.GetFovY();   // radians, vertical
-        c["fovYDeg"]      = m_scene.camera.GetFovY() * 180.0 / PI;
-    }
-    if (const TimelineTelemetry* tm = CurrentTelemetry())
-    {
-        // The timeline file's own telemetry block, plus the sample time.
-        nlohmann::json t = TelemetryToJson(*tm);
-        t["time"] = m_player.sampleTime;
-        j["telemetry"] = std::move(t);
-    }
-    if (m_timeline.subject.valid)
-        j["subject"] = SubjectToJson(m_timeline.subject);
-    return j;
+    return CaptureMetadata(m_scene.camera, TracedBody(), m_tile, m_timeline, CurrentTelemetry(), m_player.sampleTime).dump(2);
 }
 
 // A finished trace: read every channel's RAW data straight off the tile buffers and pack
@@ -576,7 +513,13 @@ void Application::ProcessInput()
     if (tapped(Key(Action::Adjust)) && !guiKeys && !popupOpen)
         ApplyShell(shell::OnTab(ShellState()));
     if (tapped(Key(Action::Fullscreen)) && !guiKeys)      // also on the main menu
-        ToggleFullscreen();
+    {
+        if (RenderLocked() || m_vr->IsActive())
+            ShowToast(m_vr->IsActive() ? "Full screen is not available in VR"
+                                       : "Full screen cannot change while the render is locked", 3.0);
+        else
+            ToggleFullscreen(m_pacing, m_window);
+    }
     // R: render mode (set up, trace and grade a full-quality render).
     if (tapped(Key(Action::RenderMode)) && !guiKeys && !JobActive() && !m_vr->IsActive()
         && (m_shell.ui == UiState::Fly || m_shell.ui == UiState::Menu))
@@ -994,7 +937,7 @@ std::string Application::SequenceFramePath(int frame) const
 
 std::string Application::JobMetadata(double timelineTime) const
 {
-    nlohmann::json j = MetadataJson();
+    nlohmann::json j = CaptureMetadata(m_scene.camera, TracedBody(), m_tile, m_timeline, CurrentTelemetry(), m_player.sampleTime);
     j["job"] = {
         {"kind",         m_jobs.job.kind == RenderJob::Kind::Sequence ? "sequence" : "still"},
         {"quality",      EffectiveQuality(m_mode, JobActive()) == FullQuality::Draft ? "draft" : "final"},

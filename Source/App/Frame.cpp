@@ -6,6 +6,7 @@
 
 #include "Application.h"
 #include "FrameView.h"
+#include "Capture.h"
 #include "Frame/FarProbe.h"
 #include "Frame/FramePacing.h"
 #include "Frame/FramePrepare.h"
@@ -76,7 +77,7 @@ bool Application::Frame(bool poll, const ShotRequest& shot, FrameClock& clock)
     const long frameNo = static_cast<long>(clock.frameNo);
     if (shot.frame >= 0 && frameNo >= shot.frame && (shot.preview || m_tile.IsComplete() || frameNo > shot.frame + 20000))
     {
-        SaveShownView("auto_shot.exr", "");
+        (void)SaveShownView(m_renderer, m_live, "auto_shot.exr", "");
         if (EnvFlag("BHR_SHOT_RAW"))
             WriteCaptureExr("auto_shot_raw.exr", BuildScreenshotMetadata());
         return false;
@@ -201,7 +202,7 @@ void Application::EndFrameStep(const FrameView& view, const FrameClock& clock)
     if (m_quickShotPending)             // after submit, like every readback
     {
         m_quickShotPending = false;
-        QuickScreenshot();
+        ShowToast(QuickScreenshot(m_renderer, m_live, BuildScreenshotMetadata()), 3.5);
     }
     // Render job: frame finished -> write it, advance / finish (reads back
     // with the device idle, like the capture).
