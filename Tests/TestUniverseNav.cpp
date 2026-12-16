@@ -6,6 +6,9 @@
 #include "App/UniverseNav.h"
 #include "App/Units.h"
 
+#include <cmath>
+#include <limits>
+
 using namespace bhr;
 using universe::Tier;
 
@@ -147,4 +150,42 @@ TEST(UniverseNav, TheGalaxyPositionIsTheHostPlusTheOffset)
     n.Place(DVec3(3.0e6 * n.UnitsPerPc(), 0.0, 0.0));
     EXPECT_EQ(n.CurrentTier(), Tier::Universe);
     EXPECT_NEAR(n.GalaxyPositionPc().x, before.x + 3.0e6, 100.0);
+}
+
+// A non-finite position (a broken flight state) is ignored by Place and Move: the tracker keeps
+// its last good place.
+TEST(UniverseNav, NonFinitePlacesAndMovesAreIgnored)
+{
+    UniverseNav n = MakeNav();
+    const DVec3 good(50.0, 0.0, 0.0);
+    n.Place(good);
+    const double nan = std::nan(""), inf = std::numeric_limits<double>::infinity();
+    n.Place(DVec3(nan, 0.0, 0.0));
+    EXPECT_EQ(n.HoleRelative(), good);
+    n.Place(DVec3(0.0, inf, 0.0));
+    EXPECT_EQ(n.HoleRelative(), good);
+    n.Move(DVec3(0.0, 0.0, nan));
+    EXPECT_EQ(n.HoleRelative(), good);
+}
+
+// Follow is the app's per-frame rule: it places the tracker where the camera was put, leaves an
+// exact tiered position alone when the camera only rounds it, and ignores a non-finite camera.
+TEST(UniverseNav, FollowRepairsTheTrackerAndIgnoresANonFiniteCamera)
+{
+    UniverseNav n = MakeNav();
+    n.Place(DVec3(std::nan(""), 0.0, 0.0));
+    n.Follow(DVec3(50.0, 0.0, 0.0));
+    EXPECT_LT(glm::length(n.HoleRelative() - DVec3(50.0, 0.0, 0.0)), 1e-12);
+
+    // A move below the camera's rounding stays in the tracker: following the camera does not undo it.
+    n.Move(DVec3(1e-12, 0.0, 0.0));
+    const DVec3 moved = n.HoleRelative();
+    n.Follow(moved - DVec3(1e-12, 0.0, 0.0));
+    EXPECT_EQ(n.HoleRelative(), moved);
+
+    const DVec3 before = n.HoleRelative();
+    n.Follow(DVec3(std::nan(""), 0.0, 0.0));
+    EXPECT_EQ(n.HoleRelative(), before);
+    n.Follow(DVec3(-20.0, 5.0, 1.0));
+    EXPECT_LT(glm::length(n.HoleRelative() - DVec3(-20.0, 5.0, 1.0)), 1e-12);
 }

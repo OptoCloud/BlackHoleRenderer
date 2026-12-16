@@ -1676,10 +1676,7 @@ void Application::SyncNav()
     }
     // The tiered position is the truth while the app moves the camera through it (flight).
     // Anything else (mouse look-around, the timeline, a teleport) just sets the camera: follow it.
-    const DVec3 actual  = m_camera.GetWorldPosition() - bp.center;
-    const DVec3 derived = m_nav.HoleRelative();
-    if (glm::length(actual - derived) > 1e-9 * (1.0 + glm::length(actual)))
-        m_nav.Place(actual);
+    m_nav.Follow(m_camera.GetWorldPosition() - bp.center);
 }
 
 void Application::FlyToStar(const universe::NearStarInfo& star)

@@ -21,6 +21,8 @@
 #include "Universe/Generator.h"
 #include "Universe/TierSwitch.h"
 
+#include <cmath>
+
 namespace bhr {
 
 class UniverseNav
@@ -36,9 +38,14 @@ public:
     void Configure(double metresPerUnit, const universe::GalaxyAnchor& galaxy, const universe::StarAnchor& host);
 
     // The camera at `rel` world units from the hole. Picks the tier from the distance.
+    // Not finite (a broken flight state): ignored, the camera keeps its last place.
     void Place(const DVec3& rel);
-    // The camera moved by `delta` world units, exactly in its current tier.
+    // The camera moved by `delta` world units, exactly in its current tier. Not finite: ignored.
     void Move(const DVec3& delta);
+    // Follow a camera something else placed at `actual` (mouse look-around, the timeline, a
+    // teleport): Place it there when it is not where the tracker says, beyond rounding. A tracker
+    // that is not finite is always repaired; a camera that is not finite is not followed.
+    void Follow(const DVec3& actual);
     // Where the camera is, in world units from the hole.
     DVec3 HoleRelative() const;
 
@@ -62,6 +69,7 @@ public:
     static universe::StarAnchor   DefaultHost();
 
 private:
+    static bool Finite(const DVec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
     universe::TierAnchors Anchors() const { return universe::TierAnchors{&m_galaxy, &m_host, nullptr}; }
 
     universe::Location        m_loc;
@@ -115,6 +123,8 @@ inline void UniverseNav::Configure(double metresPerUnit, const universe::GalaxyA
 
 inline void UniverseNav::Place(const DVec3& rel)
 {
+    if (!Finite(rel))
+        return;
     universe::Location l;
     l.universe = m_galaxy.centre;
     if (glm::length(rel) / UnitsPerAu() < m_host.radiusAu)
@@ -157,8 +167,18 @@ inline DVec3 UniverseNav::HoleRelative() const
     return DVec3(0.0);
 }
 
+inline void UniverseNav::Follow(const DVec3& actual)
+{
+    const DVec3 derived = HoleRelative();
+    if (!Finite(derived) || glm::length(actual - derived) > 1e-9 * (1.0 + glm::length(actual)))
+        Place(actual);
+}
+
 inline void UniverseNav::Move(const DVec3& delta)
 {
+    if (!Finite(delta))
+        return;
+    const universe::Location before = m_loc;
     switch (m_loc.tier)
     {
     case Tier::System:
@@ -173,6 +193,8 @@ inline void UniverseNav::Move(const DVec3& delta)
         break;
     }
     universe::UpdateTier(m_loc, Anchors());
+    if (!Finite(HoleRelative()))
+        m_loc = before;                     // a move past what the tiers hold: keep the last place
 }
 
 inline DVec3 UniverseNav::GalaxyPositionPc() const
