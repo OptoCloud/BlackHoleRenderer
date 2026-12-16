@@ -219,8 +219,7 @@ void Application::DrawRenderProgressHud()
     if (tracing && p > 0.02 && elapsed > 1.0)
     {
         const double eta = elapsed * (1.0 - p) / p;
-        std::snprintf(buf, sizeof(buf), "%u x %u   %d:%02d left", ext.width, ext.height,
-                      static_cast<int>(eta) / 60, static_cast<int>(eta) % 60);
+        std::snprintf(buf, sizeof(buf), "%u x %u   %s left", ext.width, ext.height, FormatMinSec(eta).c_str());
     }
     else
         std::snprintf(buf, sizeof(buf), "%u x %u", ext.width, ext.height);

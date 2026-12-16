@@ -9,7 +9,6 @@
 
 namespace bhr {
 
-// Render size of a job: the window size, or an offscreen size of its own.
 bool Application::GpuShareSlider(const char* label)
 {
     float pct = static_cast<float>(m_dutyCycle * 100.0);
@@ -40,6 +39,7 @@ bool Application::QualityCombo(const char* label, FullQuality& q, const char* dr
     return true;
 }
 
+// Render size of a job: the window size, or an offscreen size of its own.
 void Application::DrawJobSizeControl()
 {
     struct Size { const char* label; int w, h; };

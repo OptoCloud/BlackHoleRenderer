@@ -1,5 +1,6 @@
 // Render mode (R): set up, trace and grade a full-quality render.
 
+#include "App/AppUtil.h"
 #include "App/Application.h"
 #include "App/Ui/UiHelpers.h"
 #include "UI/UiKit.h"
@@ -8,8 +9,6 @@
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
-
-#include "App/AppUtil.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -161,11 +160,10 @@ void Application::DrawRenderStudio()
             if (p > 0.02 && elapsed > 1.0)
             {
                 const double eta = elapsed * (1.0 - p) / p;
-                ui::Readout("Elapsed %d:%02d   about %d:%02d left", static_cast<int>(elapsed) / 60, static_cast<int>(elapsed) % 60,
-                            static_cast<int>(eta) / 60, static_cast<int>(eta) % 60);
+                ui::Readout("Elapsed %s   about %s left", FormatMinSec(elapsed).c_str(), FormatMinSec(eta).c_str());
             }
             else
-                ui::Readout("Elapsed %d:%02d", static_cast<int>(elapsed) / 60, static_cast<int>(elapsed) % 60);
+                ui::Readout("Elapsed %s", FormatMinSec(elapsed).c_str());
             ImGui::Spacing();
             if (ui::DangerButton("Cancel", ImVec2(120.0f * sc, 0)))
                 StopStudioRender();
@@ -195,11 +193,8 @@ void Application::DrawRenderStudio()
             ImGui::InputTextWithHint("File", "renders/<date_time>.exr", m_startup.stillOut, sizeof(m_startup.stillOut));
             if (ui::AccentButton("Save EXR", ImVec2(130.0f * sc, 0)))
             {
-                std::string path = TrimPath(m_startup.stillOut);
-                if (path.empty()) path = "renders/" + Stamp() + ".exr";
-                std::error_code ec;
-                const std::filesystem::path fp(path);
-                if (fp.has_parent_path()) std::filesystem::create_directories(fp.parent_path(), ec);
+                const std::string path = ResolveOutPath(TrimPath(m_startup.stillOut), "renders", ".exr");
+                EnsureParentDir(path);
                 m_studioStatus = WriteCaptureExr(path, BuildScreenshotMetadata()) ? "Saved " + path : "Could not write " + path;
             }
             ImGui::SetItemTooltip("Linear beauty plus the data layers; the grade below is added as a 'post' layer when it is on.\n"

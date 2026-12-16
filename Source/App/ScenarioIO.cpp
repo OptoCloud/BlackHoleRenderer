@@ -206,7 +206,7 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
         }
 
         if (auto it = root.find("timeline"); it != root.end() && it->is_string())
-            std::snprintf(m_timelinePath, sizeof(m_timelinePath), "%s", it->get<std::string>().c_str());
+            CopyTo(m_timelinePath, it->get<std::string>());
 
         // Sky source and mesh: reload only when the file names one that differs from
         // what is loaded (both are slow).
@@ -219,14 +219,14 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
             if (layout == SkyLayout::Equirectangular && !eq.empty()
                 && (m_skyUI.layout != layout || eq != m_skyUI.equirectPath))
             {
-                std::snprintf(m_skyUI.equirectPath, sizeof(m_skyUI.equirectPath), "%s", eq.c_str());
+                CopyTo(m_skyUI.equirectPath, eq);
                 m_skyUI.layout = layout;
                 ReloadSkyEquirect(eq);
             }
             else if (layout == SkyLayout::MergedCube && !mg.empty()
                      && (m_skyUI.layout != layout || mg != m_skyUI.mergedCubePath))
             {
-                std::snprintf(m_skyUI.mergedCubePath, sizeof(m_skyUI.mergedCubePath), "%s", mg.c_str());
+                CopyTo(m_skyUI.mergedCubePath, mg);
                 m_skyUI.layout = layout;
                 ReloadSkyMergedCube(mg);
             }
@@ -244,7 +244,7 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
                 if (complete && differs)
                 {
                     for (size_t i = 0; i < 6; ++i)
-                        std::snprintf(m_skyUI.facePaths[i], sizeof(m_skyUI.facePaths[i]), "%s", faces[i].c_str());
+                        CopyTo(m_skyUI.facePaths[i], faces[i]);
                     m_skyUI.layout = layout;
                     ReloadSkyCubeFaces(faces);
                 }
@@ -260,7 +260,7 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
             const std::string mesh = it->get<std::string>();
             if (!mesh.empty() && mesh != m_meshPath)
             {
-                std::snprintf(m_meshPath, sizeof(m_meshPath), "%s", mesh.c_str());
+                CopyTo(m_meshPath, mesh);
                 LoadSceneMesh(mesh);
             }
         }

@@ -79,9 +79,8 @@ bool Application::SaveShownView(const std::string& path, const std::string& meta
 void Application::QuickScreenshot()
 {
     const auto ext = m_renderer.GetRenderExtent();
-    const std::string path = "screenshots/" + Stamp() + "_view.exr";
-    std::error_code ec;
-    std::filesystem::create_directories("screenshots", ec);
+    const std::string path = ResolveOutPath("", "screenshots", "_view.exr");
+    EnsureParentDir(path);
     const bool ok = SaveShownView(path, BuildScreenshotMetadata());
     ShowToast(ok ? "Saved " + path : "Could not write " + path, 3.5);
     if (ok) LOG_INFO("Screenshot: {}", path);

@@ -1,7 +1,9 @@
 // Main menu: nothing is traced while it shows. New, load, options, render job and VR
 // pages, and starting the chosen scenario.
 
+#include "App/AppUtil.h"
 #include "App/Application.h"
+#include "App/Timeline.h"
 #include "App/Ui/UiHelpers.h"
 #include "UI/UiKit.h"
 
@@ -9,9 +11,6 @@
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
-
-#include "App/AppUtil.h"
-#include "App/Timeline.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -182,7 +181,7 @@ void Application::DrawMainMenu()
                     const std::string path = OpenJsonDialog(false);
                     if (!path.empty())
                     {
-                        std::snprintf(m_startup.loadPath, sizeof(m_startup.loadPath), "%s", path.c_str());
+                        CopyTo(m_startup.loadPath, path);
                         m_startup.kind = 2;
                         m_startup.file = path;
                     }
@@ -253,8 +252,7 @@ void Application::DrawMainMenu()
                 ImGui::InputTextWithHint("Output file", "renders/<date_time>.exr", m_startup.stillOut, sizeof(m_startup.stillOut));
                 if (ImGui::Button("Render still", ImVec2(150.0f * sc, 0)) && EnterRender())
                 {
-                    const std::string out = TrimPath(m_startup.stillOut);
-                    StartStillJob(out.empty() ? "renders/" + Stamp() + ".exr" : out, false);
+                    StartStillJob(ResolveOutPath(TrimPath(m_startup.stillOut), "renders", ".exr"), false);
                 }
 
                 ImGui::SeparatorText("Sequence from a timeline");
@@ -274,7 +272,7 @@ void Application::DrawMainMenu()
                     {
                         // EnterRender may load a scenario, which carries its own timeline path:
                         // the one typed here wins, and a failed reload stops the job.
-                        std::snprintf(m_timelinePath, sizeof(m_timelinePath), "%s", tl.c_str());
+                        CopyTo(m_timelinePath, tl);
                         if (m_timeline.Load(tl, m_blackHole.Params(), err))
                             StartSequenceJob(m_seqDir, m_seqName, false);
                         else

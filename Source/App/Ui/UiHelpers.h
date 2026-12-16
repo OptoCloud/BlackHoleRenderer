@@ -3,6 +3,7 @@
 #pragma once
 
 #include "App/AppUtil.h"
+#include "App/Ui/UiFormat.h"
 #include "UI/PauseMenu.h"
 #include "UI/UiKit.h"
 
@@ -11,8 +12,6 @@
 #include <cfloat>
 #include <cmath>
 #include <cstddef>
-#include <ctime>
-#include <filesystem>
 #include <string>
 
 namespace bhr {
@@ -23,29 +22,9 @@ inline constexpr const char* kRecentFile  = "user/recent.json";
 inline constexpr const char* kMenuImage   = "Assets/Menu/menu_bg.png";
 inline constexpr size_t      kMaxRecent   = 8;
 
-// Local date and time for file names: 20261216_142501.
-inline std::string Stamp()
-{
-    std::time_t tt = std::time(nullptr);
-    std::tm tmv{};
-#if defined(_WIN32)
-    localtime_s(&tmv, &tt);
-#else
-    localtime_r(&tt, &tmv);
-#endif
-    char b[32];
-    std::strftime(b, sizeof(b), "%Y%m%d_%H%M%S", &tmv);
-    return b;
-}
-
 inline std::string OpenJsonDialog(bool save)
 {
     return FileDialog("Scenario", "json", save ? "scenario.json" : nullptr);
-}
-
-inline std::string FileStem(const std::string& path)
-{
-    return std::filesystem::path(path).stem().string();
 }
 
 // Text with extra letter spacing, drawn straight into a draw list (nullptr: measure
@@ -92,14 +71,5 @@ struct HudDraw
         return pos.y + 7.0f * sc;
     }
 };
-
-// A "nice" tick spacing (1, 2 or 5 times a power of ten) near the wanted one.
-inline double NiceStep(double want)
-{
-    if (!(want > 0.0)) return 1.0;
-    const double p = std::pow(10.0, std::floor(std::log10(want)));
-    const double m = want / p;
-    return (m < 1.5 ? 1.0 : m < 3.5 ? 2.0 : m < 7.5 ? 5.0 : 10.0) * p;
-}
 
 } // namespace bhr

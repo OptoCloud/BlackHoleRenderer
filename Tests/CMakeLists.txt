@@ -24,6 +24,8 @@ add_executable(BlackHoleTests
     TestFlightModel.cpp
     TestUnits.cpp
     TestUserSettings.cpp
+    # App GUI helpers that need no window, and the post block of settings and scenarios.
+    TestUiFormat.cpp
     # GUI shell state machine, and the app's ImGui panels laid out offscreen (no window).
     TestUiShell.cpp
     TestGuiLayout.cpp

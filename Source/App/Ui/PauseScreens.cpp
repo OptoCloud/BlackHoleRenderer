@@ -1,16 +1,15 @@
 // Pause menu (Esc) and its submenus: scenario files, presets, overlays.
 
+#include "App/AppUtil.h"
 #include "App/Application.h"
 #include "App/Ui/UiHelpers.h"
+#include "UI/PauseMenu.h"
 #include "UI/UiKit.h"
 
 #include <imgui.h>
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
-
-#include "App/AppUtil.h"
-#include "UI/PauseMenu.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -69,7 +68,7 @@ void Application::DrawPauseMenu()
             const std::string path = OpenJsonDialog(true);
             if (!path.empty())
             {
-                std::snprintf(m_startup.savePath, sizeof(m_startup.savePath), "%s", path.c_str());
+                CopyTo(m_startup.savePath, path);
                 saveTo(path);
             }
             break;
@@ -121,7 +120,7 @@ void Application::DrawScenarioPanel(int part)
         const std::string path = OpenJsonDialog(true);
         if (!path.empty())
         {
-            std::snprintf(m_startup.savePath, sizeof(m_startup.savePath), "%s", path.c_str());
+            CopyTo(m_startup.savePath, path);
             save(path);
         }
     }
@@ -142,7 +141,7 @@ void Application::DrawScenarioPanel(int part)
         const std::string path = OpenJsonDialog(false);
         if (!path.empty())
         {
-            std::snprintf(m_startup.loadPath, sizeof(m_startup.loadPath), "%s", path.c_str());
+            CopyTo(m_startup.loadPath, path);
             load(path);
         }
     }
