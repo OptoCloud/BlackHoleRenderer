@@ -278,7 +278,7 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
 
         m_sparse.Invalidate();
         m_tile.Restart();
-        m_havePrevCam = false;
+        m_camMotion.havePrev = false;
         return true;
     }
     catch (const std::exception& e)

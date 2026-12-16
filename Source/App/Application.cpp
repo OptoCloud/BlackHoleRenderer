@@ -333,7 +333,7 @@ void Application::HandleResize(bool sceneChanged)
     // sky / mesh buffers, so the per-eye VR renderers need the same rewrite.
     if (m_vr.IsActive())
         RefreshVRRenderers();
-    m_havePrevCam = false;
+    m_camMotion.havePrev = false;
 }
 
 namespace {
@@ -1009,20 +1009,20 @@ bool Application::WriteCaptureExr(const std::string& path, const std::string& me
 
 bool Application::CameraChanged(const CameraData& camData)
 {
-    if (!m_havePrevCam)
+    if (!m_camMotion.havePrev)
     {
-        m_havePrevCam = true;
-        m_prevViewProj = camData.viewProj;
+        m_camMotion.havePrev = true;
+        m_camMotion.prevViewProj = camData.viewProj;
         return true;
     }
     // Compare matrices component-wise with a small tolerance.
-    const float* a = glm::value_ptr(m_prevViewProj);
+    const float* a = glm::value_ptr(m_camMotion.prevViewProj);
     const float* b = glm::value_ptr(camData.viewProj);
     float diff = 0.f;
     for (int i = 0; i < 16; ++i)
         diff += std::abs(a[i] - b[i]);
     bool moved = diff > 1e-5f;
-    m_prevViewProj = camData.viewProj;
+    m_camMotion.prevViewProj = camData.viewProj;
     return moved;
 }
 
@@ -2784,11 +2784,11 @@ bool Application::PrepareTrace(RenderMode effective)
     // so the change is not half-applied across the swept frame.
     SyncCameraVelocity();   // drop the timeline 4-velocity once the camera leaves the sample pose
     const GpuBlackHole curBh = SceneChangeKey(ToGpu(m_blackHole.Params()));
-    const bool bhChanged = !m_haveBhSnapshot || std::memcmp(&curBh, &m_prevBhParams, sizeof(GpuBlackHole)) != 0;
+    const bool bhChanged = !m_bhEdits.have || std::memcmp(&curBh, &m_bhEdits.prev, sizeof(GpuBlackHole)) != 0;
     if (bhChanged)
     {
-        m_prevBhParams   = curBh;
-        m_haveBhSnapshot = true;
+        m_bhEdits.prev   = curBh;
+        m_bhEdits.have = true;
         m_sparse.Invalidate();
         m_tile.Restart();
     }

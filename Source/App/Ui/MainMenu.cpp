@@ -353,7 +353,7 @@ bool Application::EnterRender()
         m_camera.SwitchToFreeFly();
     m_sparse.Invalidate();
     m_tile.Restart();
-    m_havePrevCam = false;
+    m_camMotion.havePrev = false;
     SetUiState(UiState::Fly);
     return true;
 }

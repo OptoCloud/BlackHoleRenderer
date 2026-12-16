@@ -28,6 +28,8 @@
 #include "SkyUi.h"
 #include "Ui/UiState.h"
 #include "VrState.h"
+#include "State/CameraMotion.h"
+#include "State/EditWatch.h"
 
 #include <array>
 #include <chrono>
@@ -463,14 +465,10 @@ private:
     RenderMode m_renderMode        = RenderMode::Progressive;
     RenderMode m_lastEffectiveMode = RenderMode::Progressive;
 
-    // Previous camera data for motion detection
-    Mat4       m_prevViewProj{1.0f};
-    bool       m_havePrevCam = false;
-
-    // Snapshot of the black-hole params (packed GPU layout) to detect edits and
-    // restart the progressive tile sweep when any parameter changes.
-    GpuBlackHole m_prevBhParams{};
-    bool         m_haveBhSnapshot = false;
+    CameraMotion            m_camMotion;   // the view the last trace was made from (App/State/CameraMotion.h)
+    // The black hole's parameters (packed GPU layout) the last trace used: an edit restarts
+    // the progressive tile sweep (App/State/EditWatch.h).
+    EditWatch<GpuBlackHole> m_bhEdits;
 
     SkyUIState m_skyUI;                 // the Sky panel (App/SkyUi.h)
 
