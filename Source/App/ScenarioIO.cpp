@@ -56,6 +56,15 @@ int         Application::PresetCount() const { return IM_ARRAYSIZE(kPresets); }
 const char* Application::PresetName(int i) const { return kPresets[i].name; }
 const char* Application::PresetNote(int i) const { return kPresets[i].note; }
 
+// A preset or a scenario puts the camera somewhere new: the ship stops there (flight mode stays
+// as it was) and the tiered position starts over from the camera. Without this a ship state gone
+// bad survived the load and pulled the camera straight back.
+void Application::RestartShipAt(const DVec3& rel)
+{
+    m_flight.Stop();
+    m_nav.Place(rel);
+}
+
 void Application::ApplyPreset(int i)
 {
     const Preset& pr = kPresets[std::clamp(i, 0, PresetCount() - 1)];
@@ -72,6 +81,7 @@ void Application::ApplyPreset(int i)
     m_camera.SetDistance(pr.distance);
     m_camera.SetElevation(pr.elevation);
     m_camera.SetAzimuth(0.0);
+    RestartShipAt(m_camera.GetWorldPosition() - p.center);
     m_sampleHasTelemetry = false;
     m_sparse.Invalidate();
     m_tile.Restart();
@@ -187,6 +197,7 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
             if (c.value("mode", std::string("orbit")) != "freefly")
                 m_camera.SwitchToOrbit();
         }
+        RestartShipAt(m_camera.GetWorldPosition() - p.center);
 
         if (auto it = root.find("livePost"); it != root.end() && it->is_object())
         {

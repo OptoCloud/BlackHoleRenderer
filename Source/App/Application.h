@@ -245,6 +245,7 @@ private:
                       const DVec3* analogDir = nullptr);
     void SetFlightMode(bool on);
     void StopShip();                // zero speed and spin
+    void RestartShipAt(const DVec3& rel);   // a preset or scenario moved the camera: stop the ship, re-place the nav
     double FlightSpeed() const;     // speed seen by the local non-rotating observer, c
     bool FlightActive() const { return m_flight.on && m_camera.GetMode() == CameraMode::FreeFly; }
     bool   m_flightBlendHeld = false;   // cameraVelocityBlend is being held at 1 by flight mode

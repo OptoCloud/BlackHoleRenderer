@@ -23,6 +23,8 @@ the running app. Expect rough edges.
   the HUD stand still) until you switch back with F.
 - The on/off state is saved with the other flight settings, so flight mode is still on
   at the next start if it was on when you quit.
+- Applying a preset or loading a scenario stops the ship at the new camera position
+  (flight mode stays on or off as it was).
 
 ## Controls
 
