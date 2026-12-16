@@ -33,6 +33,7 @@
 #include "State/JobRunner.h"
 #include "State/LiveView.h"
 #include "State/ModeState.h"
+#include "State/SettingRanges.h"
 #include "State/PostState.h"
 #include "State/Scene.h"
 #include "State/TimelinePlayer.h"
@@ -297,20 +298,6 @@ private:
     void StartQuickRender();
     bool        m_quickShotPending = false;
     void ShowToast(std::string text, double seconds = 3.0);
-    void DrawJobSizeControl();
-    // Valid ranges of the job and pacing settings, shared by every slider that shows them
-    // and by LoadSettings.
-    struct Range { double lo, hi; };
-    static constexpr Range kGpuShare     {0.3, 1.0};      // GUI floor; --duty / BHR_BG_DUTY may go to 0.05
-    static constexpr Range kJobBudgetMs  {20.0, 1000.0};  // per submission; the Windows GPU watchdog is 2 s
-    static constexpr Range kLiveBudgetMs {8.0, 250.0};
-    static constexpr Range kPreviewSteps {64.0, 4096.0};
-    // The controls several panels repeat (main menu options, render job page, render mode,
-    // the Renderer group, the job overlay). True when the value changed.
-    bool GpuShareSlider(const char* label);
-    bool BudgetSlider(const char* label, double& ms, Range r);
-    bool QualityCombo(const char* label, FullQuality& q, const char* draftName = "Draft (1 ray per pixel)",
-                      const char* finalName = "Final (supersampled)");
 
     // Scenario = black-hole params + camera pose + render settings + sky source in
     // one JSON file. Presets are built-in scenarios; the last session is saved on exit.
@@ -361,7 +348,6 @@ private:
     void ThrottleGpu();
     void RenderJobFrameMinimized();
     bool PrepareTrace(RenderMode effective);    // shared by the presented and the minimised frame
-    void DrawJobOverlay();
     std::string SequenceFramePath(int frame) const;
     std::string JobMetadata(double timelineTime) const;
     int  CurrentTraceSsaa() const;

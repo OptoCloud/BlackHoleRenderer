@@ -1,4 +1,5 @@
 #include "Application.h"
+#include "App/Ui/Panels.h"
 #include "BlackHole/BlackHoleRenderer.h"
 #include "FlatSpace/SkyRenderer.h"
 #include "UI/ImGuiBackend.h"
@@ -1680,12 +1681,12 @@ void Application::DrawPanels(const UiView& view)
     if (m_shell.ui == UiState::Render)
     {
         DrawRenderStudio();
-        DrawJobOverlay();
+        DrawJobOverlay(view, m_jobs, m_uiCmds);
         return;
     }
     if (!BeginSidePanel())
     {
-        DrawJobOverlay();
+        DrawJobOverlay(view, m_jobs, m_uiCmds);
         return;
     }
 
@@ -1766,7 +1767,7 @@ void Application::DrawPanels(const UiView& view)
                 ImGui::TextDisabled("unlocked");
 
             ImGui::SeparatorText("GPU budget for jobs");
-            GpuShareSlider("GPU share");
+            GpuShareSlider("GPU share", m_jobs);
             BudgetSlider("Job chunk budget", m_jobs.jobBudgetMs, kJobBudgetMs);
             ImGui::SetItemTooltip("GPU time per submission during a background job. Hard cap 1000 ms (the Windows GPU watchdog is 2 s).");
             BudgetSlider("Render chunk budget", m_jobs.liveBudgetMs, kLiveBudgetMs);
@@ -2250,12 +2251,11 @@ void Application::DrawPanels(const UiView& view)
             EndPanelGroup();
         }
 
-
     }
 
     EndSidePanel();
 
-    DrawJobOverlay();
+    DrawJobOverlay(view, m_jobs, m_uiCmds);
 }
 
 void Application::StartQuickRender()

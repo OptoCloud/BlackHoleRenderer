@@ -2,6 +2,7 @@
 
 #include "App/AppUtil.h"
 #include "App/Application.h"
+#include "App/Ui/Panels.h"
 #include "VR/VRSystem.h"
 #include "App/Ui/UiHelpers.h"
 #include "UI/UiKit.h"
@@ -104,7 +105,7 @@ void Application::DrawRenderStudio()
     {
         case StudioStep::Setup:
         {
-            DrawJobSizeControl();
+            DrawJobSizeControl(m_jobs);
             QualityCombo("Quality", m_mode.fullQuality, "Draft (fp64, 1 ray per pixel)", "Final (fp64, supersampled)");
 
             // Settings that decide how carefully the picture is traced, not what it shows:

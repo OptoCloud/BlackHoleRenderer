@@ -2,6 +2,7 @@
 // plays, and the timeline dock along the bottom while the menu is open.
 
 #include "App/Application.h"
+#include "App/Ui/Panels.h"
 #include "App/PlaybackStrip.h"
 #include "App/Ui/UiHelpers.h"
 #include "VR/VRSystem.h"
@@ -382,7 +383,7 @@ void Application::DrawTimelinePanel()
     ui::Readout("%d frames at %s quality -> %s/%s_00000.exr ...", m_timeline.FrameCount(),
                 m_mode.fullQuality == FullQuality::Draft ? "draft" : "final", m_timelineUi.seqDir.data(), m_timelineUi.seqName.data());
     ImGui::BeginDisabled(m_timeline.Empty() || m_player.recording || m_vr->IsActive());
-    DrawJobSizeControl();
+    DrawJobSizeControl(m_jobs);
     if (ImGui::Button("Render sequence (background)"))
         StartSequenceJob(m_timelineUi.seqDir.data(), m_timelineUi.seqName.data(), false);
     ImGui::EndDisabled();

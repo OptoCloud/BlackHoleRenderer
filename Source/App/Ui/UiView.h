@@ -33,6 +33,8 @@ struct UiView
     double   traceSeconds     = 0.0;
     double   traceMsPerFrame  = 0.0;
     uint32_t traceUnits       = 0;      // trace units dispatched last frame
+    uint64_t traceTotalPixels  = 0;
+    uint64_t traceTracedPixels = 0;
     bool     previewSettled   = false;  // the preview stopped tracing (nothing changed)
     uint32_t renderW = 0, renderH = 0;  // the traced image
     bool     renderOffscreen  = false;  // a render size that is not the window's

@@ -3,6 +3,7 @@
 
 #include "App/AppUtil.h"
 #include "App/Application.h"
+#include "App/Ui/Panels.h"
 #include "App/Timeline.h"
 #include "App/Ui/UiHelpers.h"
 #include "UI/UiKit.h"
@@ -221,7 +222,7 @@ void Application::DrawMainMenu()
                 ImGui::SetItemTooltip("Same as BHR_SKY=procedural / texture.");
 
                 ImGui::SeparatorText("GPU budget");
-                GpuShareSlider("GPU share for jobs");
+                GpuShareSlider("GPU share for jobs", m_jobs);
                 ImGui::SetItemTooltip("Same as --duty.");
                 BudgetSlider("Job chunk budget", m_jobs.jobBudgetMs, kJobBudgetMs);
                 ImGui::SetItemTooltip("GPU time per submission during a job. Same as --budget.");
@@ -241,9 +242,9 @@ void Application::DrawMainMenu()
                                                   : m_startup.kind == 2 ? m_startup.file.c_str()
                                                   : PresetName(m_startup.preset));
                 QualityCombo("Quality", m_mode.fullQuality);
-                GpuShareSlider("GPU share");
+                GpuShareSlider("GPU share", m_jobs);
 
-                DrawJobSizeControl();
+                DrawJobSizeControl(m_jobs);
 
                 ImGui::SeparatorText("Still image");
                 ImGui::InputTextWithHint("Output file", "renders/<date_time>.exr", m_startup.stillOut, sizeof(m_startup.stillOut));

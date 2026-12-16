@@ -5,6 +5,7 @@
 // their features in Application.cpp.
 
 #include "Application.h"
+#include "App/Ui/Panels.h"
 #include "VR/VRSystem.h"
 
 #include <imgui.h>
@@ -49,7 +50,7 @@ void Application::DrawUI(bool jobOverlayOnly)
 {
     const UiView view = MakeUiView();
     if (jobOverlayOnly)
-        DrawJobOverlay();
+        DrawJobOverlay(view, m_jobs, m_uiCmds);
     else
         DrawPanels(view);
     ExecUiCommands();
@@ -69,6 +70,8 @@ UiView Application::MakeUiView() const
     v.traceSeconds    = m_tile.GetTraceSeconds();
     v.traceMsPerFrame = m_tile.GetTraceMsPerFrame();
     v.traceUnits      = m_tile.GetUnitsLastFrame();
+    v.traceTotalPixels  = m_tile.GetTotalPixels();
+    v.traceTracedPixels = m_tile.GetTracedPixels();
     v.previewSettled  = m_live.previewSettled;
     const VkExtent2D ext = m_renderer.GetRenderExtent();
     v.renderW = ext.width;
