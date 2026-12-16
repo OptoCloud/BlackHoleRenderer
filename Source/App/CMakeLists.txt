@@ -4,6 +4,7 @@ add_library(AppCore STATIC
     FlightModel.cpp
     UserSettings.cpp
     UiShell.cpp
+    State/CameraMotion.cpp
     State/ModeState.cpp
     PlaybackStrip.cpp
 )

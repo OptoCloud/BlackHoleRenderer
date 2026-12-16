@@ -109,8 +109,6 @@ private:
     void ReloadSkyCubeFaces(const std::array<std::string, 6>& facePaths);
     void ReloadSkyMergedCube(const std::string& path);
 
-    bool CameraChanged(const CameraData& camData);
-
     // ---- Distance tiers: when the hole stops mattering to the picture (App/FarTier.h) ----
     void UpdateFarTier(double fovY, uint32_t heightPx, double aspect);
     double FarFeatureRadius() const;    // disk / star / object reach around the hole

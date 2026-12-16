@@ -1000,25 +1000,6 @@ bool Application::WriteCaptureExr(const std::string& path, const std::string& me
     return ok;
 }
 
-bool Application::CameraChanged(const CameraData& camData)
-{
-    if (!m_camMotion.havePrev)
-    {
-        m_camMotion.havePrev = true;
-        m_camMotion.prevViewProj = camData.viewProj;
-        return true;
-    }
-    // Compare matrices component-wise with a small tolerance.
-    const float* a = glm::value_ptr(m_camMotion.prevViewProj);
-    const float* b = glm::value_ptr(camData.viewProj);
-    float diff = 0.f;
-    for (int i = 0; i < 16; ++i)
-        diff += std::abs(a[i] - b[i]);
-    bool moved = diff > 1e-5f;
-    m_camMotion.prevViewProj = camData.viewProj;
-    return moved;
-}
-
 void Application::MainLoop()
 {
     // Optional headless auto-capture: BHR_SHOT=<frame> captures an EXR at that
@@ -1135,7 +1116,7 @@ void Application::MainLoop()
         m_camera.SetResolution(Vec2(static_cast<float>(extent.width), static_cast<float>(extent.height)));
         CameraData camData = m_camera.GetCameraData(aspect);
 
-        bool cameraMoved = CameraChanged(camData);
+        bool cameraMoved = CameraMoved(m_camMotion, camData.viewProj);
         if (cameraMoved)
         {
             m_mode.quickFull = false;            // the view changed: back to the preview
@@ -2769,12 +2750,9 @@ bool Application::PrepareTrace(RenderMode effective)
     // Detect black-hole parameter edits (from the UI last frame) and restart the render,
     // so the change is not half-applied across the swept frame.
     SyncCameraVelocity();   // drop the timeline 4-velocity once the camera leaves the sample pose
-    const GpuBlackHole curBh = SceneChangeKey(ToGpu(m_blackHole.Params()));
-    const bool bhChanged = !m_bhEdits.have || std::memcmp(&curBh, &m_bhEdits.prev, sizeof(GpuBlackHole)) != 0;
+    const bool bhChanged = Edited(m_bhEdits, SceneChangeKey(ToGpu(m_blackHole.Params())));
     if (bhChanged)
     {
-        m_bhEdits.prev   = curBh;
-        m_bhEdits.have = true;
         m_live.sparse.Invalidate();
         m_tile.Restart();
     }
@@ -2834,7 +2812,7 @@ void Application::RenderJobFrameMinimized()
     m_camera.SetResolution(Vec2(static_cast<float>(ext.width), static_cast<float>(ext.height)));
     const CameraData camData = m_camera.GetCameraData(static_cast<double>(ext.width) / static_cast<double>(ext.height));
 
-    if (CameraChanged(camData))
+    if (CameraMoved(m_camMotion, camData.viewProj))
         m_tile.Restart();
     if (m_mode.lastEffectiveMode != RenderMode::Full)
     {
