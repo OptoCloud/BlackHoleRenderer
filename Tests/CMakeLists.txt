@@ -49,6 +49,8 @@ add_executable(BlackHoleTests
     TestEnv.cpp
     # Output dither: the noise and the dithered PNG conversion (CPU twin of the display pass).
     TestOutputDither.cpp
+    # Display encode for deep and HDR swapchains: PQ, scRGB, BT.2020, the headroom curve (CPU).
+    TestDisplayEncode.cpp
     TestThreadPool.cpp
     # SPIRV-Reflect over the compiled shaders (Renderer/SpirvReflect): CPU only, no device.
     TestShaderReflection.cpp
