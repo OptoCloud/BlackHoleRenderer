@@ -62,6 +62,18 @@ void DrawPauseMenu(const UiView& v, shell::State& shellState, StartupUI& startup
 // A pause submenu's body: 1 scenario files (save, load, recent), 2 presets, 3 overlays.
 void DrawScenarioPanel(const UiView& v, int part, StartupUI& startup, HudState& hud, const KeyBindings& binds, UiCommands& cmds);
 
+// ---- Side panel (App/Ui/SidePanel.cpp) ----
+// The docked side bar (Menu state): the pause menu (drawn whole, then false) or the
+// adjustments' header, search box and page row (true: draw the groups, then EndSidePanel).
+bool BeginSidePanel(const UiView& view, SidePanelState& panel, shell::State& shellState, StartupUI& startup, HudState& hud,
+                    KeyBindings& binds, DesktopInput& input, UiCommands& cmds);
+void EndSidePanel();
+// One collapsible inspector group, filtered by the search box; pages: "A|B|C", shown on any.
+bool BeginPanelGroup(const SidePanelState& panel, const char* name, const char* pages = nullptr);
+void EndPanelGroup();
+// This page is showing (or a search lists everything).
+bool PageIs(const SidePanelState& panel, const char* name);
+
 // ---- Main menu (App/Ui/MainMenu.cpp) ----
 // What the main menu edits: its own fields and the options it shows.
 struct MainMenuRefs

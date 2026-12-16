@@ -181,6 +181,7 @@ UiView Application::MakeUiView() const
 {
     UiView v;
     v.now     = glfwGetTime();
+    v.dt      = m_timer.DeltaTime();
     v.dtMs    = m_timer.DeltaTime() * 1000.0f;
     v.elapsed = static_cast<double>(m_timer.ElapsedTime());
 

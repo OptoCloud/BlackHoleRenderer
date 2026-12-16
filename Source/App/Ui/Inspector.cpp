@@ -33,7 +33,7 @@ void Application::DrawPanels(const UiView& view)
         DrawJobOverlay(view, m_jobs, m_uiCmds);
         return;
     }
-    if (!BeginSidePanel(view))
+    if (!BeginSidePanel(view, m_panel, m_shell, m_startup, m_hud, m_binds, m_input, m_uiCmds))
     {
         DrawJobOverlay(view, m_jobs, m_uiCmds);
         return;
@@ -42,47 +42,47 @@ void Application::DrawPanels(const UiView& view)
     // One scrolling column of collapsible groups (the search box filters them).
     {
         // ── Renderer tab ──────────────────────────────────────────────────
-        if (BeginPanelGroup("Renderer"))
+        if (BeginPanelGroup(m_panel, "Renderer"))
         {
             DrawRendererGroup(view);
             EndPanelGroup();
         }
 
         // ── Black Hole tab (hidden in Sky-only mode) ───────────────────────
-        if (BeginPanelGroup("Black Hole", "Black Hole|Disk|Objects|Sky|Camera"))
+        if (BeginPanelGroup(m_panel, "Black Hole", "Black Hole|Disk|Objects|Sky|Camera"))
         {
             DrawBlackHoleGroup(view);
             EndPanelGroup();
         }
 
         // ── VR tab (only with a headset, real or simulated) ───────────────
-        if (BeginPanelGroup("Flight"))
+        if (BeginPanelGroup(m_panel, "Flight"))
         {
             DrawFlightGroup(view);
             EndPanelGroup();
         }
-        if (m_vr->IsActive() && BeginPanelGroup("VR"))
+        if (m_vr->IsActive() && BeginPanelGroup(m_panel, "VR"))
         {
             DrawVRPanel();
             EndPanelGroup();
         }
 
         // ── Camera tab ────────────────────────────────────────────────────
-        if (BeginPanelGroup("Camera"))
+        if (BeginPanelGroup(m_panel, "Camera"))
         {
             DrawCameraGroup(view);
             EndPanelGroup();
         }
 
         // Timeline tab
-        if (BeginPanelGroup("Timeline"))
+        if (BeginPanelGroup(m_panel, "Timeline"))
         {
             DrawTimelinePanel(view, m_timeline, m_player, m_timelineUi, m_post, m_mode, m_jobs, TracedBody(), m_uiCmds);
             EndPanelGroup();
         }
 
         // ── Sky tab ───────────────────────────────────────────────────────
-        if (BeginPanelGroup("Sky"))
+        if (BeginPanelGroup(m_panel, "Sky"))
         {
             ImGui::BeginDisabled(RenderLocked());
             DrawSkyPanel();
@@ -91,7 +91,7 @@ void Application::DrawPanels(const UiView& view)
         }
 
         // ── Post FX tab ───────────────────────────────────────────────────
-        if (BeginPanelGroup("Post FX"))
+        if (BeginPanelGroup(m_panel, "Post FX"))
         {
             // Realtime GPU post FX. The CPU grade of a finished frame lives in render mode.
             DrawLivePostPanel(view, m_post, m_uiCmds);
@@ -99,7 +99,7 @@ void Application::DrawPanels(const UiView& view)
         }
 
         // ── Stats tab ─────────────────────────────────────────────────────
-        if (BeginPanelGroup("Stats"))
+        if (BeginPanelGroup(m_panel, "Stats"))
         {
             DrawStatsGroup(view);
             EndPanelGroup();
@@ -405,6 +405,33 @@ void Application::DrawStatsGroup(const UiView& view)
     for (auto& [name, ms] : m_renderer.GetTimestamps().GetAllTimesMs())
         ui::Readout("%-20s %.2f ms", name.c_str(), ms);
 
+}
+
+void Application::DrawNearestStars()
+{
+    if (!ImGui::TreeNode("Nearest stars"))
+        return;
+    const auto stars = m_nearStars.Nearest(m_scene.nav.GalaxyModelPositionPc(), m_scene.nav.GalaxyToTierMatrix(), 8);
+    if (stars.empty())
+        ImGui::TextDisabled("No generated stars here (outside the galaxy, or the starfield is off).");
+    for (size_t i = 0; i < stars.size(); ++i)
+    {
+        const universe::NearStarInfo& s = stars[i];
+        char dist[48];
+        if (s.distPc < 0.01)
+            std::snprintf(dist, sizeof(dist), "%.1f AU", s.distPc * universe::kAuPerPc);
+        else
+            std::snprintf(dist, sizeof(dist), "%.2f pc (%.2f ly)", s.distPc, s.distPc * 3.26156);
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::Text("%s  %c  %.3g Lsun  %.0f K", universe::StarDesignation(s.id).c_str(), s.cls, s.lum, s.temp);
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", dist);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Fly to"))
+            FlyToStar(s);
+        ImGui::PopID();
+    }
+    ImGui::TreePop();
 }
 
 } // namespace bhr

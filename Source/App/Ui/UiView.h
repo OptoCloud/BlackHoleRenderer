@@ -24,7 +24,8 @@ struct TimelineTelemetry;
 struct UiView
 {
     double now   = 0.0;             // seconds, glfwGetTime
-    float  dtMs  = 0.0f;            // this frame's duration
+    float  dt    = 0.0f;            // this frame's duration, seconds (the frame timer)
+    float  dtMs  = 0.0f;            // the same in ms
     double elapsed = 0.0;           // seconds since start (the frame timer)
 
     // What draws the view and how far it is.

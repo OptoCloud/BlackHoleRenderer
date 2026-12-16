@@ -199,11 +199,6 @@ private:
     // Timeline transport (the Timeline group and the dock).
     void StopPlayback();            // stop at 0 and show it
     void SeekTimeline(double t);    // pause at t and show it
-    bool BeginPanelGroup(const char* name, const char* pages = nullptr);   // pages: "A|B|C", shown on any of them
-    bool PageIs(const char* name) const;      // this page is showing (or a search lists everything)   // collapsible inspector group, filtered by the search box
-    void EndPanelGroup();
-    bool BeginSidePanel(const UiView& view);          // false while the panel is fully hidden
-    void EndSidePanel();
     void EnterRenderStudio();
     void ExitRenderStudio();
     void StartStudioRender();
