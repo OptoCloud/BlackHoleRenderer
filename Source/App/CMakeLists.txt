@@ -28,6 +28,7 @@ add_executable(BlackHoleRenderer
     Ui/BodyPanel.cpp
     Capture.cpp
     Present.cpp
+    Frame.cpp
     ScenarioIO.cpp
     SettingsIO.cpp
     UiExec.cpp
