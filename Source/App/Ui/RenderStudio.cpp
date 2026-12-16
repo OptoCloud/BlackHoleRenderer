@@ -38,7 +38,7 @@ void Application::StartStudioRender()
     BeginJobRenderSize();               // offscreen at the chosen size (no-op for "window size")
     m_cpuPostEnabled = false;
     m_postDirty = true;
-    m_renderMode = RenderMode::Full;
+    m_mode.renderMode = RenderMode::Full;
     m_tile.Restart();
     m_studioStatus.clear();
     m_studioStep = StudioStep::Rendering;
@@ -46,7 +46,7 @@ void Application::StartStudioRender()
 
 void Application::StopStudioRender()
 {
-    m_renderMode = RenderMode::Progressive;
+    m_mode.renderMode = RenderMode::Progressive;
     m_cpuPostEnabled = false;
     EndJobRenderSize();
     m_sparse.Invalidate();
@@ -68,8 +68,8 @@ void Application::DrawRenderStudio()
     const float w = std::min(440.0f * sc, vp->Size.x * 0.9f);
     ui::BeginDocked("##renderstudio", ImVec2(vp->Pos.x + vp->Size.x - w, vp->Pos.y), ImVec2(w, vp->Size.y));
 
-    if (m_studioStep == StudioStep::Rendering && m_renderMode == RenderMode::Full && m_tile.IsComplete()
-        && m_lastEffectiveMode == RenderMode::Full && glfwGetTime() - m_hud.traceStart > 0.2)
+    if (m_studioStep == StudioStep::Rendering && m_mode.renderMode == RenderMode::Full && m_tile.IsComplete()
+        && m_mode.lastEffectiveMode == RenderMode::Full && glfwGetTime() - m_hud.traceStart > 0.2)
         m_studioStep = StudioStep::Post;
 
     ui::Caption("Render mode");
@@ -104,14 +104,14 @@ void Application::DrawRenderStudio()
         case StudioStep::Setup:
         {
             DrawJobSizeControl();
-            QualityCombo("Quality", m_fullQuality, "Draft (fp64, 1 ray per pixel)", "Final (fp64, supersampled)");
+            QualityCombo("Quality", m_mode.fullQuality, "Draft (fp64, 1 ray per pixel)", "Final (fp64, supersampled)");
 
             // Settings that decide how carefully the picture is traced, not what it shows:
             // they do not call for another look at the preview before rendering.
             ImGui::SeparatorText("Sampling and accuracy");
             {
                 BlackHoleParams& p = m_blackHole.Params();
-                ImGui::BeginDisabled(m_fullQuality == FullQuality::Draft);
+                ImGui::BeginDisabled(m_mode.fullQuality == FullQuality::Draft);
                 int ssaa = p.ssaaSamples;
                 if (ImGui::SliderInt("Sub-pixel samples", &ssaa, 1, 16))
                     p.ssaaSamples = ssaa;
@@ -149,7 +149,7 @@ void Application::DrawRenderStudio()
             const double p = m_tile.GetProgress();
             const double elapsed = glfwGetTime() - m_hud.traceStart;
             const auto ext = m_renderer.GetRenderExtent();
-            ui::Readout("%u x %u, %s", ext.width, ext.height, m_fullQuality == FullQuality::Draft ? "draft" : "final");
+            ui::Readout("%u x %u, %s", ext.width, ext.height, m_mode.fullQuality == FullQuality::Draft ? "draft" : "final");
             char overlay[48];
             std::snprintf(overlay, sizeof(overlay), "%.1f %%", p * 100.0);
             ImGui::ProgressBar(static_cast<float>(p), ImVec2(-FLT_MIN, 0.0f), overlay);
@@ -169,7 +169,7 @@ void Application::DrawRenderStudio()
         {
             const auto ext = m_renderer.GetRenderExtent();
             ui::Readout("%u x %u, %s, traced in %.1f s", ext.width, ext.height,
-                        m_fullQuality == FullQuality::Draft ? "draft" : "final", m_tile.GetTraceSeconds());
+                        m_mode.fullQuality == FullQuality::Draft ? "draft" : "final", m_tile.GetTraceSeconds());
 
             ImGui::SeparatorText("View");
             const char* debugs[] = {"Color", "Hit mask", "Step count", "Closest approach", "SSAA samples", "Escape direction"};

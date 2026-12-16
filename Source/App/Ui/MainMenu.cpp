@@ -240,7 +240,7 @@ void Application::DrawMainMenu()
                 ImGui::TextDisabled("Scenario: %s", m_startup.kind == 1 ? "last session"
                                                   : m_startup.kind == 2 ? m_startup.file.c_str()
                                                   : PresetName(m_startup.preset));
-                QualityCombo("Quality", m_fullQuality);
+                QualityCombo("Quality", m_mode.fullQuality);
                 GpuShareSlider("GPU share");
 
                 DrawJobSizeControl();

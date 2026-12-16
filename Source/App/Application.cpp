@@ -693,7 +693,7 @@ void Application::UpdateFarTier(double fovY, uint32_t heightPx, double aspect)
     in.fovY        = fovY;
     in.heightPx    = heightPx;
     in.aspect      = aspect;
-    in.tolerancePx = m_farPixels;
+    in.tolerancePx = m_mode.farPixels;
     in.featureRadius = std::max(in.featureRadius, FarFeatureRadius());
     m_far = EvalFarTier(in, m_far);
 }
@@ -865,19 +865,19 @@ void Application::UpdateFarPoint(double fovY, uint32_t heightPx)
 
 RenderMode Application::EffectiveMode() const
 {
-    if (m_renderMode != RenderMode::Progressive)
-        return m_renderMode;
+    if (m_mode.renderMode != RenderMode::Progressive)
+        return m_mode.renderMode;
     // The realtime preview, unless a quick render of the resting view was asked
     // for (key) or is due (opt-in idle refine). Not in VR.
     if (m_vr.IsActive() || m_uiState == UiState::Render)
         return RenderMode::Progressive;
     // Too far for the hole to change the picture: the sky-only pass (it computes the physical
     // starfield per ray itself, and reads the baked cubemap otherwise).
-    if (m_farCull && m_far.tier > 0 && !JobActive())
+    if (m_mode.farCull && m_far.tier > 0 && !JobActive())
         return RenderMode::SkyOnly;
-    if (m_quickFull)
+    if (m_mode.quickFull)
         return RenderMode::Full;
-    if (m_idleRefine && glfwGetTime() - m_lastChangeTime >= static_cast<double>(m_idleRefineDelay))
+    if (m_mode.idleRefine && glfwGetTime() - m_mode.lastChangeTime >= static_cast<double>(m_mode.idleRefineDelay))
         return RenderMode::Full;
     return RenderMode::Progressive;
 }
@@ -1035,7 +1035,7 @@ void Application::MainLoop()
     // BHR_SHOT_PREVIEW=1 captures the progressive preview instead (at the camera of
     // --timeline / --time when given), to check the preview path without a person.
     const bool shotPreview = shotFrame >= 0 && EnvFlag("BHR_SHOT_PREVIEW");
-    if (shotFrame >= 0 && !shotPreview) m_renderMode = RenderMode::Full; // capture the converged final path
+    if (shotFrame >= 0 && !shotPreview) m_mode.renderMode = RenderMode::Full; // capture the converged final path
     if (shotPreview && m_headless.kind == HeadlessRequest::Kind::None && !m_headless.timeline.empty())
     {
         std::string err;
@@ -1145,8 +1145,8 @@ void Application::MainLoop()
         bool cameraMoved = CameraChanged(camData);
         if (cameraMoved)
         {
-            m_quickFull = false;            // the view changed: back to the preview
-            m_lastChangeTime = glfwGetTime();
+            m_mode.quickFull = false;            // the view changed: back to the preview
+            m_mode.lastChangeTime = glfwGetTime();
         }
 
         UpdateUniverseNav();
@@ -1156,7 +1156,7 @@ void Application::MainLoop()
         // When auto-mode flips from Progressive -> Full (or vice versa),
         // invalidate the sparse accumulator so the next progressive pass
         // doesn't show stale temporal history from a different path.
-        if (effective != m_lastEffectiveMode)
+        if (effective != m_mode.lastEffectiveMode)
         {
             m_previewFullFrames = 0;
             m_skyOnlyDrawn = false;
@@ -1166,11 +1166,11 @@ void Application::MainLoop()
                 m_tile.Restart();   // begin the trace under the picture that was on screen
                 const VkExtent2D pe = m_sparse.GetActiveExtent();
                 const VkExtent2D se = m_renderer.GetRenderExtent();
-                if (m_lastEffectiveMode == RenderMode::Progressive && !cameraMoved)
+                if (m_mode.lastEffectiveMode == RenderMode::Progressive && !cameraMoved)
                     m_tile.SeedFromImage(m_renderer.GetStorageImage(), pe.width == se.width ? se.width : 0u,
                                          pe.height == se.height ? se.height : 0u);
             }
-            m_lastEffectiveMode = effective;
+            m_mode.lastEffectiveMode = effective;
         }
         // Any camera movement restarts the full render.
         if (effective == RenderMode::Full && cameraMoved)
@@ -1178,7 +1178,7 @@ void Application::MainLoop()
 
         // Unloaded tier: the hole cannot change a pixel, so the preview tracer's
         // per-pixel targets are freed until the camera comes back.
-        SetTracerUnloaded(effective == RenderMode::SkyOnly && m_renderMode == RenderMode::Progressive &&
+        SetTracerUnloaded(effective == RenderMode::SkyOnly && m_mode.renderMode == RenderMode::Progressive &&
                           m_far.tier >= 2);
 
         // Detect black-hole parameter edits (from the UI last frame) and restart
@@ -1186,8 +1186,8 @@ void Application::MainLoop()
         const bool bhChanged = PrepareTrace(effective);
         if (bhChanged)
         {
-            m_quickFull = false;            // a parameter changed: back to the preview
-            m_lastChangeTime = glfwGetTime();
+            m_mode.quickFull = false;            // a parameter changed: back to the preview
+            m_mode.lastChangeTime = glfwGetTime();
         }
 
         // CPU post-process: mark the grade stale on any change.
@@ -1217,7 +1217,7 @@ void Application::MainLoop()
                 // The explicit "sky only" render mode stays a plain flat-space sky.
                 const BlackHoleParams& bp = m_blackHole.Params();
                 const DVec3 rel = bp.center - m_camera.GetWorldPosition();
-                const bool  lens = m_renderMode == RenderMode::Progressive;
+                const bool  lens = m_mode.renderMode == RenderMode::Progressive;
                 m_renderer.SetSkyLens(static_cast<float>(rel.x), static_cast<float>(rel.y), static_cast<float>(rel.z),
                                       lens ? static_cast<float>(bp.mass) : 0.0f);
                 if (lens)
@@ -1460,8 +1460,8 @@ void Application::ProcessInput()
     // can always unlock). Ignored while typing into a text field.
     if (!guiKeys && tapped(Key(Action::Lock)))
     {
-        m_renderLock = !m_renderLock;
-        LOG_INFO("Render lock {}", m_renderLock ? "ON" : "OFF");
+        m_mode.renderLock = !m_mode.renderLock;
+        LOG_INFO("Render lock {}", m_mode.renderLock ? "ON" : "OFF");
     }
 
     // Freeze all camera input while the render is locked (user lock, render
@@ -1813,10 +1813,10 @@ void Application::DrawUI()
                     StartQuickRender();
                 ImGui::SetItemTooltip("Traces the view as it is now, in place. Nothing is locked: move the camera or\n"
                                       "change a setting and the realtime preview is back.");
-                QualityCombo("Quick quality", m_quickQuality);
-                ImGui::Checkbox("Quick render by itself when the view rests", &m_idleRefine);
-                ImGui::BeginDisabled(!m_idleRefine);
-                ImGui::SliderFloat("Rest time", &m_idleRefineDelay, 0.5f, 30.0f, "%.1f s", ImGuiSliderFlags_Logarithmic);
+                QualityCombo("Quick quality", m_mode.quickQuality);
+                ImGui::Checkbox("Quick render by itself when the view rests", &m_mode.idleRefine);
+                ImGui::BeginDisabled(!m_mode.idleRefine);
+                ImGui::SliderFloat("Rest time", &m_mode.idleRefineDelay, 0.5f, 30.0f, "%.1f s", ImGuiSliderFlags_Logarithmic);
                 ImGui::EndDisabled();
                 ImGui::EndDisabled();
             }
@@ -1844,10 +1844,10 @@ void Application::DrawUI()
             if (m_previewSettled) { ImGui::SameLine(); ImGui::TextDisabled("idle"); }
 
             ImGui::SeparatorText("Distance");
-            ImGui::Checkbox("Drop the hole when it no longer changes the picture", &m_farCull);
+            ImGui::Checkbox("Drop the hole when it no longer changes the picture", &m_mode.farCull);
             ImGui::SetItemTooltip("Far enough away the hole and everything around it is smaller than a pixel: the sky is drawn\n"
                                   "alone. Further still, or with the hole out of view, not even a star would move: unloaded.");
-            ImGui::SliderFloat("Tolerance", &m_farPixels, 0.25f, 8.0f, "%.2f px", ImGuiSliderFlags_Logarithmic);
+            ImGui::SliderFloat("Tolerance", &m_mode.farPixels, 0.25f, 8.0f, "%.2f px", ImGuiSliderFlags_Logarithmic);
             {
                 const char* names[] = {"traced", "sky only (point lens ignored)", "unloaded"};
                 ui::Readout("Distance      : %.4g M   [%s%s]", m_far.dist, names[std::clamp(m_far.tier, 0, 2)],
@@ -1857,7 +1857,7 @@ void Application::DrawUI()
             }
 
             ImGui::SeparatorText("Controls");
-            ImGui::Checkbox(m_binds.Label("Lock camera and scene", Action::Lock).c_str(), &m_renderLock);
+            ImGui::Checkbox(m_binds.Label("Lock camera and scene", Action::Lock).c_str(), &m_mode.renderLock);
             ImGui::SameLine();
             if (RenderLocked())
                 ImGui::TextColored(ui::Warn(), "LOCKED: %s", LockReason());
@@ -2361,13 +2361,13 @@ void Application::StartQuickRender()
 {
     if (m_vr.IsActive() || JobActive() || m_uiState == UiState::Render || m_uiState == UiState::Startup)
         return;
-    if (m_quickFull)                    // pressed again: back to the preview
+    if (m_mode.quickFull)                    // pressed again: back to the preview
     {
-        m_quickFull = false;
-        m_lastChangeTime = glfwGetTime();
+        m_mode.quickFull = false;
+        m_mode.lastChangeTime = glfwGetTime();
         return;
     }
-    m_quickFull = true;
+    m_mode.quickFull = true;
 }
 
 GpuPostContext Application::PostContext()
@@ -2443,14 +2443,14 @@ bool Application::Scripted() const
 
 bool Application::RenderLocked() const
 {
-    return m_renderLock || JobActive() || m_uiState == UiState::Render;
+    return m_mode.renderLock || JobActive() || m_uiState == UiState::Render;
 }
 
 const char* Application::LockReason() const
 {
     if (JobActive())       return m_job.kind == RenderJob::Kind::Sequence ? "sequence render" : "background render";
     if (m_uiState == UiState::Render) return "render mode";
-    if (m_renderLock)      return "user lock (L)";
+    if (m_mode.renderLock)      return "user lock (L)";
     return "";
 }
 
@@ -2459,9 +2459,9 @@ const char* Application::LockReason() const
 // ==========================================================================
 FullQuality Application::EffectiveQuality() const
 {
-    if (!JobActive() && m_renderMode == RenderMode::Progressive)
-        return m_quickQuality;          // quick render / idle refine
-    return m_fullQuality;
+    if (!JobActive() && m_mode.renderMode == RenderMode::Progressive)
+        return m_mode.quickQuality;          // quick render / idle refine
+    return m_mode.fullQuality;
 }
 
 int Application::CurrentTraceSsaa() const
@@ -2562,12 +2562,12 @@ void Application::BeginJob(RenderJob::Kind kind, const std::string& path, bool e
     m_job.kind         = kind;
     m_job.path         = path;
     m_job.exitWhenDone = exitWhenDone;
-    m_job.restoreMode  = m_renderMode;
+    m_job.restoreMode  = m_mode.renderMode;
     m_job.start        = std::chrono::steady_clock::now();
     m_job.gpuMsBase    = m_tile.GetGpuMsTotal();
     m_playing   = false;
     m_recording = false;
-    m_renderMode = RenderMode::Full;
+    m_mode.renderMode = RenderMode::Full;
     SeedCalibration();
 }
 
@@ -2584,7 +2584,7 @@ void Application::StartStillJob(const std::string& path, bool exitWhenDone)
     BeginJob(RenderJob::Kind::Still, path, exitWhenDone);
     m_jobStatus = "Rendering " + path;
     LOG_INFO("Render job: still -> {} ({} quality, GPU share {:.0f} %)", path,
-             m_fullQuality == FullQuality::Draft ? "draft" : "final", m_dutyCycle * 100.0);
+             m_mode.fullQuality == FullQuality::Draft ? "draft" : "final", m_dutyCycle * 100.0);
 }
 
 void Application::StartSequenceJob(const std::string& dir, const std::string& name, bool exitWhenDone)
@@ -2650,7 +2650,7 @@ void Application::FinishJob(bool ok, const std::string& message)
     EndJobRenderSize();
     if (!m_job.headless)
     {
-        m_renderMode  = m_job.restoreMode;
+        m_mode.renderMode  = m_job.restoreMode;
     }
     m_job = RenderJob{};
     if (exitWhenDone)
@@ -2717,7 +2717,7 @@ void Application::JobPostFrame()
         }
     }
 
-    if (m_lastEffectiveMode != RenderMode::Full || !m_tile.IsComplete())
+    if (m_mode.lastEffectiveMode != RenderMode::Full || !m_tile.IsComplete())
         return;
 
     if (m_job.kind == RenderJob::Kind::Still)
@@ -2795,9 +2795,9 @@ bool Application::PrepareTrace(RenderMode effective)
 
     // A quality change restarts the full render.
     const FullQuality quality = EffectiveQuality();
-    if (quality != m_lastQuality)
+    if (quality != m_mode.lastQuality)
     {
-        m_lastQuality = quality;
+        m_mode.lastQuality = quality;
         if (effective == RenderMode::Full)
             m_tile.Restart();
     }
@@ -2850,11 +2850,11 @@ void Application::RenderJobFrameMinimized()
 
     if (CameraChanged(camData))
         m_tile.Restart();
-    if (m_lastEffectiveMode != RenderMode::Full)
+    if (m_mode.lastEffectiveMode != RenderMode::Full)
     {
         m_sparse.Invalidate();
         m_tile.Restart();
-        m_lastEffectiveMode = RenderMode::Full;
+        m_mode.lastEffectiveMode = RenderMode::Full;
     }
     UpdateUniverseNav();                // the starfield inputs, as in MainLoop
     PrepareTrace(RenderMode::Full);     // a minimised frame only exists while a job runs
@@ -2945,7 +2945,7 @@ void Application::DrawJobOverlay()
 void Application::StartHeadlessJob()
 {
     const HeadlessRequest r = m_headless;
-    m_fullQuality = r.draft ? FullQuality::Draft : FullQuality::Final;
+    m_mode.fullQuality = r.draft ? FullQuality::Draft : FullQuality::Final;
     m_dutyCycle   = std::clamp(r.duty, 0.05, 1.0);
     if (r.budgetMs > 0.0)
         m_headlessBudgetMs = r.budgetMs;
@@ -3321,7 +3321,7 @@ void Application::DrawTimelinePanel()
     ImGui::InputText("File prefix", m_seqName, sizeof(m_seqName));
     ImGui::Checkbox("Skip frames that already exist (resume)", &m_seqSkipExisting);
     ui::Readout("%d frames at %s quality -> %s/%s_00000.exr ...", m_timeline.FrameCount(),
-                m_fullQuality == FullQuality::Draft ? "draft" : "final", m_seqDir, m_seqName);
+                m_mode.fullQuality == FullQuality::Draft ? "draft" : "final", m_seqDir, m_seqName);
     ImGui::BeginDisabled(m_timeline.Empty() || m_recording || m_vr.IsActive());
     DrawJobSizeControl();
     if (ImGui::Button("Render sequence (background)"))

@@ -30,6 +30,7 @@
 #include "VrState.h"
 #include "State/CameraMotion.h"
 #include "State/EditWatch.h"
+#include "State/ModeState.h"
 
 #include <array>
 #include <chrono>
@@ -125,8 +126,6 @@ private:
     GpuBlackHole m_farFluxBh{};         // the parameters it was measured with
     double m_farFluxTime    = -1e9;
     FarTierState m_far;
-    bool   m_farCull       = true;      // use the tiers (off = always trace)
-    float  m_farPixels     = 1.0f;      // tolerance N, pixels
     int    m_previewSteps  = 384;       // step budget of the realtime preview
     // Effective mode after resolving Auto. Picks Tiled when the camera has
     // been still for a while, Progressive otherwise.
@@ -290,11 +289,6 @@ private:
     // render mode nothing is locked: moving the camera or changing a setting drops
     // back to the realtime preview.
     void StartQuickRender();
-    bool        m_quickFull        = false;
-    bool        m_idleRefine       = false;   // opt-in: quick render after m_idleRefineDelay s at rest
-    float       m_idleRefineDelay  = 2.0f;
-    FullQuality m_quickQuality     = FullQuality::Draft;
-    double      m_lastChangeTime   = 0.0;     // last camera / scene change
     bool        m_quickShotPending = false;
     void ShowToast(std::string text, double seconds = 3.0);
     void DrawJobSizeControl();
@@ -362,13 +356,10 @@ private:
     // resize. Exposure, bloom, debug view and post FX stay live.
     bool        RenderLocked() const;
     const char* LockReason() const;
-    bool m_renderLock   = false;   // user toggle (L)
     bool m_lockApplied  = false;   // window-resizable state currently applied
 
     // ---- Full-render quality (App/RenderJob.h) --------------------------------
     FullQuality EffectiveQuality() const;
-    FullQuality m_fullQuality    = FullQuality::Final;
-    FullQuality m_lastQuality    = FullQuality::Final;
 
     // ---- Render jobs: background still / sequence ----------------------------
     bool JobActive() const { return m_job.kind != RenderJob::Kind::None; }
@@ -460,10 +451,7 @@ private:
     double m_scrollDelta  = 0.0;    // accumulated scroll-wheel ticks
     void (*m_prevScrollCb)(GLFWwindow*, double, double) = nullptr;
 
-    // Render state
-    // Progressive (the realtime preview) except while render mode traces a full render.
-    RenderMode m_renderMode        = RenderMode::Progressive;
-    RenderMode m_lastEffectiveMode = RenderMode::Progressive;
+    ModeState               m_mode;        // render mode, quick render, quality, lock (App/State/ModeState.h)
 
     CameraMotion            m_camMotion;   // the view the last trace was made from (App/State/CameraMotion.h)
     // The black hole's parameters (packed GPU layout) the last trace used: an edit restarts

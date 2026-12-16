@@ -117,7 +117,7 @@ bool Application::SaveScenario(const std::string& path, std::string& err) const
         json r = json::object();
         // A running job forces Full; store the mode it will restore.
         r["mode"]               = static_cast<int>(RenderMode::Progressive);   // kept for old readers; not used on load
-        r["fullQuality"]        = static_cast<int>(m_fullQuality);
+        r["fullQuality"]        = static_cast<int>(m_mode.fullQuality);
         r["progressiveQuality"] = static_cast<int>(m_sparse.GetQuality());
         r["exposureEV"]         = m_tile.GetExposureEV();
         r["bloom"]              = m_tile.GetBloomIntensity();
@@ -208,7 +208,7 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
         if (auto it = root.find("render"); it != root.end() && it->is_object())
         {
             const json& r = *it;
-            m_fullQuality    = static_cast<FullQuality>(std::clamp(r.value("fullQuality", static_cast<int>(m_fullQuality)), 0, 1));
+            m_mode.fullQuality    = static_cast<FullQuality>(std::clamp(r.value("fullQuality", static_cast<int>(m_mode.fullQuality)), 0, 1));
             m_sparse.SetQuality(static_cast<SparseRenderer::QualityPreset>(
                 std::clamp(r.value("progressiveQuality", static_cast<int>(m_sparse.GetQuality())), 0, 3)));
             m_tile.SetExposureEV(r.value("exposureEV", m_tile.GetExposureEV()));
