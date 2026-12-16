@@ -1,0 +1,238 @@
+// TestGpuIntegrator.cpp - GPU tests of the shipped IntegrateKS (Shaders/BlackHole/GeodesicKS.hlsl)
+// beyond what TestGpuShaders.cpp covers: how its thin-disk crossing converges as the step caps
+// shrink, and the keep-the-smallest-step path when every retry of a step is rejected.
+//
+// Same harness as TestGpuShaders.cpp (Tests/GpuHarness.h). Every dispatch is a few thousand
+// RK4 steps per thread at most, far below the Windows TDR limit.
+
+#include "GpuHarness.h"
+
+#include <chrono>
+#include <cstdio>
+
+using namespace GpuHarness;
+
+namespace {
+
+// Camera rays from `rho` at elevation `elev` (rad above the plane), aimed at the hole and
+// offset by (da, db) rad across the line of sight (da horizontal, db vertical).
+In AimedCamera(double rho, double elev, double da, double db, double M, double a)
+{
+    const double ce = std::cos(elev), se = std::sin(elev);
+    const double px = rho * ce, pz = rho * se;                   // camera at (px, 0, pz)
+    const double ax = -ce, az = -se;                              // toward the hole
+    const double hx = 0.0, hy = 1.0, hz = 0.0;                    // horizontal across
+    const double vx = -se, vz = ce;                               // vertical across (perp. to a, h)
+    double dx = ax + da * hx + db * vx, dy = da * hy, dz = az + da * hz + db * vz;
+    const double l = std::sqrt(dx * dx + dy * dy + dz * dz);
+    return CamIn(px, 0.0, pz, M, dx / l, dy / l, dz / l, a);
+}
+
+} // namespace
+
+// The disk crossing radius and redshift converge at RK4's order. Every step cap of IntegrateKS
+// (the radius, speed and force caps, the near-plane cap) is scaled by s = 1, 1/2, 1/4, 1/8 through
+// KS_STEP_SCALE (1 in the renderer), with the drift test disabled so the steps are exactly the
+// scaled caps, the same rays are traced with the thin opaque disk on, and the crossing radius r_c
+// and the redshift g(r_c, lambda, E) are compared across scales.
+//
+// Reference: the global error of RK4 is C h^4 + O(h^5), and the cubic Hermite curve the crossing
+// is located on has the same order, so q(h) = q0 + C h^4 + O(h^5) and
+//   (q(2h) - q(h)) / (q(h) - q(h/2)) = 16 (1 + O(h)).
+// The quotient is formed from the root-mean-square of the differences over all rays (one ray
+// alone has phase noise: where in its last step the crossing falls changes the Hermite term).
+// lambda = L_z / E and E are conserved, so only r_c carries integrator error into g.
+//
+// That needs the root on the curve itself (40 bisections). The renderer takes 10
+// (KS_CROSS_BISECTIONS), which leaves the crossing 2^-11 of a step from the root: a first-order
+// term, checked here against that bound with the near-plane step of at most 0.15 M.
+TEST(GpuShaders, DiskCrossingConvergesAtTheIntegratorsOrder)
+{
+    REQUIRE_GPU();
+    const double M = 1.0, a = 0.9, inner = 2.5, outer = 40.0;
+    const double scales[] = {1.0, 0.5, 0.25, 0.125};
+
+    std::vector<In> cam;
+    for (int ia = -8; ia <= 8; ++ia)
+        for (int ib = -6; ib <= 6; ++ib)
+            cam.push_back(AimedCamera(60.0, 0.35, 0.012 * ia, 0.012 * ib + 0.04, M, a));
+    const auto rays = GpuContext::Get().Run(TEST_CAMRAY, cam);
+
+    auto trace = [&](double s, double bisections) {
+        std::vector<In> in;
+        for (size_t i = 0; i < cam.size(); ++i)
+        {
+            In c;
+            c.v[0] = cam[i].v[0];
+            c.v[1] = rays[i].v[0];
+            c.v[2] = {a, Horizon(M, a), 120.0, 0.5};
+            c.v[3] = {bisections, s, inner, outer};
+            in.push_back(c);
+        }
+        return GpuContext::Get().Run(TEST_DISKCROSS, in);
+    };
+    std::vector<std::vector<Out>> out;
+    auto t0 = std::chrono::steady_clock::now();
+    for (double s : scales)
+    {
+        out.push_back(trace(s, 40.0));
+        const auto t1 = std::chrono::steady_clock::now();
+        std::printf("[ DISKCONV ] scale %.2f dispatch %.0f ms\n", s, std::chrono::duration<double, std::milli>(t1 - t0).count());
+        t0 = t1;
+    }
+
+    // Rays that hit the disk by the first (direct) image at every scale, inside the disk
+    // away from its edges (the crossing must not wander across the rim as the step changes).
+    std::vector<size_t> use;
+    for (size_t i = 0; i < cam.size(); ++i)
+    {
+        bool ok = true;
+        for (size_t k = 0; k < out.size(); ++k)
+        {
+            const D4& o = out[k][i].v[0];
+            ok = ok && static_cast<int>(o[0]) == KS_DISK && o[2] > inner + 1.0 && o[2] < outer - 4.0 && o[3] < 3.0;
+        }
+        if (ok) use.push_back(i);
+    }
+    {
+        int hist[8] = {};
+        for (size_t i = 0; i < cam.size(); ++i) ++hist[std::min(7, static_cast<int>(out[1][i].v[0][0]))];
+        std::printf("[ DISKCONV ] outcomes at scale 1: absorbed %d escaped %d maxed %d disk %d star/obj %d; %zu usable\n",
+                    hist[KS_ABSORBED], hist[KS_ESCAPED], hist[KS_MAXED], hist[KS_DISK], hist[5] + hist[6], use.size());
+    }
+    ASSERT_GE(use.size(), 40u) << "too few rays hit the disk to measure convergence";
+
+    double sumR[3] = {0, 0, 0}, sumG[3] = {0, 0, 0};
+    double steps[4] = {0, 0, 0, 0};
+    for (size_t i : use)
+    {
+        for (int d = 0; d < 3; ++d)
+        {
+            const double dr = out[d][i].v[0][2] - out[d + 1][i].v[0][2];
+            const double dg = out[d][i].v[1][0] - out[d + 1][i].v[1][0];
+            sumR[d] += dr * dr;
+            sumG[d] += dg * dg;
+        }
+        for (int k = 0; k < 4; ++k) steps[k] += out[k][i].v[0][1];
+    }
+    const double n = static_cast<double>(use.size());
+    double rmsR[3], rmsG[3];
+    for (int d = 0; d < 3; ++d) { rmsR[d] = std::sqrt(sumR[d] / n); rmsG[d] = std::sqrt(sumG[d] / n); }
+    std::printf("[ DISKCONV ] %zu rays, mean steps %.0f %.0f %.0f %.0f at scales 1 1/2 1/4 1/8\n", use.size(),
+                steps[0] / n, steps[1] / n, steps[2] / n, steps[3] / n);
+    std::printf("[ DISKCONV ] rms r_c differences %.3e %.3e %.3e, ratios %.2f %.2f\n", rmsR[0], rmsR[1], rmsR[2],
+                rmsR[0] / rmsR[1], rmsR[1] / rmsR[2]);
+    std::printf("[ DISKCONV ] rms g   differences %.3e %.3e %.3e, ratios %.2f %.2f\n", rmsG[0], rmsG[1], rmsG[2],
+                rmsG[0] / rmsG[1], rmsG[1] / rmsG[2]);
+
+    // The renderer's 10 bisections, at its own step caps, against the root itself.
+    const auto shipped = trace(1.0, 10.0);
+    double worst = 0.0;
+    for (size_t i : use) worst = std::max(worst, std::abs(shipped[i].v[0][2] - out[0][i].v[0][2]));
+    std::printf("[ DISKCONV ] 10 bisections against the root: worst |dr_c| %.2e M\n", worst);
+    EXPECT_LE(worst, 0.15 * M / 2048.0);
+
+    // The finest difference must stand well above fp64 round-off for the ratio to mean anything.
+    EXPECT_GT(rmsR[2], 1e-11);
+    // Band: the O(h) correction to the ratio of 16. The measured ratios are printed above.
+    for (int d = 0; d < 2; ++d)
+    {
+        EXPECT_NEAR(rmsR[d] / rmsR[d + 1], 16.0, 4.0) << "crossing radius, scale pair " << d;
+        EXPECT_NEAR(rmsG[d] / rmsG[d + 1], 16.0, 4.0) << "redshift, scale pair " << d;
+    }
+}
+
+// When every retry of a step is rejected, IntegrateKS keeps the smallest-step result and goes on
+// (fp32 round-off near the photon ring used to kill such a ray: a blinking black pixel). The drift
+// tolerance is replaced by 1e-300, below any attainable drift, so every step takes nine attempts
+// (h, h/2, ..., h/256) and the last stands. Then the ray must still end as the radial potential says
+// (escape or capture) and its step count must show the exhaustion path ran (caps 8x larger and
+// steps 256x smaller: 32x as many steps; without the path it would be 1/8 as many, or the ray
+// would have been dropped). Its accepted steps are 8x the caps halved eight times, exactly 1/32
+// of the caps, so it must take the steps of a normally controlled run with the caps scaled by
+// 1/32: the same number of them, and the same escape direction to the float the result carries.
+// Keeping any other attempt (a larger step) changes both.
+TEST(GpuShaders, IntegratorKeepsTheSmallestStepWhenEveryRetryIsRejected)
+{
+    REQUIRE_GPU();
+    const double M = 1.0, a = 0.7, rEscape = 25.0;
+    std::vector<In> cam;
+    for (int i = 0; i < 24; ++i)
+        cam.push_back(AimedCamera(10.0, 0.0, 0.0, 0.0, M, a));
+    // Rays from 10 M aimed at impact parameters 3 .. 14 M (some captured, most escape), in the
+    // plane and tilted: offset the aim angle across the line of sight.
+    for (size_t i = 0; i < cam.size(); ++i)
+    {
+        const double ang = 0.3 + 1.0 * static_cast<double>(i % 12) / 11.0 * 0.9;   // aim angle off the hole
+        cam[i] = AimedCamera(10.0, 0.0, std::sin(ang) / std::cos(ang), 0.0, M, a);
+        if (i >= 12) cam[i] = AimedCamera(10.0, 0.6, std::sin(ang) / std::cos(ang), 0.2, M, a);
+    }
+    const auto rays = GpuContext::Get().Run(TEST_CAMRAY, cam);
+
+    auto run = [&](double tol, double scale, double maxSteps) {
+        std::vector<In> in;
+        for (size_t i = 0; i < cam.size(); ++i)
+        {
+            In c;
+            c.v[0] = cam[i].v[0];
+            c.v[1] = rays[i].v[0];
+            c.v[2] = {a, Horizon(M, a), rEscape, 0.5};
+            c.v[3] = {maxSteps, tol, scale, 0.0};
+            in.push_back(c);
+        }
+        return GpuContext::Get().Run(TEST_REJECT, in);
+    };
+    // The forced run takes caps 8x larger so that its 256x smaller final steps cost only 32x the
+    // normal step count (the retries still run nine attempts a step); each step ends at h / 32.
+    // The step budget bounds the dispatch time (a ray that ran away would otherwise reach the
+    // watchdog): the forced run gets 40x the longest normal ray, and never more than 8000 steps.
+    const auto normal = run(1e-8, 1.0, 4000.0);   // KS_H_TOL of the fp64 build
+    double longest = 0.0;
+    for (const Out& o : normal) longest = std::max(longest, o.v[0][1]);
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto forced = run(1e-300, 8.0, std::min(40.0 * longest, 8000.0));
+    std::printf("[ REJECT   ] longest normal ray %.0f steps, forced dispatch %.0f ms\n", longest,
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+
+    const auto fine = run(1e-8, 1.0 / 32.0, std::min(40.0 * longest, 8000.0));
+    const double bound = 4.0 * std::ldexp(1.0, -24);   // a few float ulps of the unit direction
+
+    int escaped = 0, captured = 0;
+    double worstAng = 0.0;
+    for (size_t i = 0; i < cam.size(); ++i)
+    {
+        const auto& p = cam[i].v[0];
+        const Conserved c = ConservedOf(p[0], p[1], p[2], rays[i].v[0], M, a);
+        const int want = AnalyticFate(EvalRef(p[0], p[1], p[2], M, a).r, c.L / c.E, c.Q / (c.E * c.E), M, a);
+        const int outN = static_cast<int>(normal[i].v[0][0]), outF = static_cast<int>(forced[i].v[0][0]);
+        if (want < 0) continue;                              // too near the separatrix to call
+        const int wantOutcome = want == 1 ? KS_ESCAPED : KS_ABSORBED;
+        EXPECT_EQ(outN, wantOutcome) << "ray " << i << " normal tolerance";
+        EXPECT_EQ(outF, wantOutcome) << "ray " << i << " every retry rejected (steps " << forced[i].v[0][1] << ")";
+        const double stepsN = normal[i].v[0][1], stepsF = forced[i].v[0][1];
+        // (A ray the capture shortcut ends before its first step takes none either way.)
+        if (stepsN > 0.0)
+        {
+            EXPECT_EQ(stepsF, fine[i].v[0][1]) << "ray " << i << ": not the 1/32 step sequence";
+            EXPECT_GT(stepsF, 8.0 * stepsN) << "ray " << i << ": the reject-exhaustion path did not run";
+        }
+        if (want == 1 && outN == KS_ESCAPED && outF == KS_ESCAPED)
+        {
+            ++escaped;
+            const D4& dn = fine[i].v[1];
+            const D4& df = forced[i].v[1];
+            const double dot = std::min(1.0, dn[0] * df[0] + dn[1] * df[1] + dn[2] * df[2]);
+            const double cx = dn[1] * df[2] - dn[2] * df[1], cy = dn[2] * df[0] - dn[0] * df[2],
+                         cz = dn[0] * df[1] - dn[1] * df[0];
+            const double ang = std::atan2(std::sqrt(cx * cx + cy * cy + cz * cz), dot);
+            worstAng = std::max(worstAng, ang);
+            EXPECT_EQ(static_cast<int>(fine[i].v[0][0]), KS_ESCAPED) << "ray " << i;
+            EXPECT_LE(ang, bound) << "ray " << i << " escape directions differ by " << ang << " rad";
+        }
+        else if (want == 0) ++captured;
+    }
+    std::printf("[ REJECT   ] %d escaping and %d captured rays checked, worst direction difference %.2e rad (bound %.2e)\n",
+                escaped, captured, worstAng, bound);
+    EXPECT_GT(escaped, 8);
+    EXPECT_GT(captured, 0);
+}

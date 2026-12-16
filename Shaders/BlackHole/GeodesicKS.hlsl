@@ -14,10 +14,26 @@
 // halved. Single precision cannot resolve 1e-8 (H is a sum of O(1) terms, so its
 // own rounding noise is ~1e-6): with the double tolerance every float step would
 // be rejected nine times and the ray abandoned.
+// (The GPU tests define KS_H_TOL themselves to force the reject-exhaustion path, and
+// KS_STEP_SCALE to scale every step cap for the convergence test: Shaders/Tests/ShaderTests.hlsl.)
+#ifndef KS_H_TOL
 #ifdef KS_FP32
 #define KS_H_TOL 3e-5
 #else
 #define KS_H_TOL 1e-8
+#endif
+#endif
+
+// Factor on every step cap. 1 in the renderer; the GPU tests scale it to check that the
+// result converges at RK4's order as the steps shrink.
+#ifndef KS_STEP_SCALE
+#define KS_STEP_SCALE 1.0
+#endif
+
+// Bisections that locate the thin-disk crossing on the step's Hermite curve: the crossing is
+// resolved to 2^-11 of a step. (The tests raise it to see the integrator's own order.)
+#ifndef KS_CROSS_BISECTIONS
+#define KS_CROSS_BISECTIONS 10
 #endif
 
 #include "KerrSchildKS.hlsl"
@@ -324,6 +340,7 @@ KSResult IntegrateKS(double3 startPos, double4 P0, double M, double a,
         // has its own cap (the sheet is not used with it).
         if (diskOn && !volOn && abs(X[3]) < M) h = min(h, 0.15 * M / speed);
         if (volOn) h = min(h, VolumeStepCap(X.yzw, r, speed, v[3], diskInner, diskOuter, diskLook2.w));
+        h *= KS_STEP_SCALE;
         h = max(h, 1e-8 * M);
 
         double zPrev = X[3];
@@ -457,7 +474,7 @@ KSResult IntegrateKS(double3 startPos, double4 P0, double M, double a,
             double lo = 0.0, hi = 1.0;
             RhsKS(X.yzw,P,M,a,endV,endForce);
             endValid = true;
-            [loop] for (int root = 0; root < 10; ++root)
+            [loop] for (int root = 0; root < KS_CROSS_BISECTIONS; ++root)
             {
                 double mid = 0.5 * (lo + hi);
                 double3 test = HermitePositionKS(posPrev,X.yzw,v.yzw,endV.yzw,h,mid);

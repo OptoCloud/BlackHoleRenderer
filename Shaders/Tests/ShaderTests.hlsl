@@ -8,6 +8,21 @@
 //
 // The kernel is selected by pushConsts.test (TEST_* in TestCodes.hlsli, shared with the C++).
 
+// Per-thread knobs of the integrator, read through macros GeodesicKS.hlsl leaves open:
+// the step-cap factor (TEST_DISKCROSS) and the Hamiltonian drift tolerance (TEST_REJECT).
+// The renderer's values are the defaults here too, so every other kernel is unchanged.
+#ifdef KS_FP32
+#define TEST_DEFAULT_H_TOL 3e-5
+#else
+#define TEST_DEFAULT_H_TOL 1e-8
+#endif
+static double g_stepScale = 1.0;
+static double g_hTol      = TEST_DEFAULT_H_TOL;
+#define KS_STEP_SCALE g_stepScale
+#define KS_H_TOL      g_hTol
+static int    g_bisections = 10;
+#define KS_CROSS_BISECTIONS g_bisections
+
 #include "../BlackHole/GeodesicKS.hlsl"
 #include "../BlackHole/TetradKS.hlsl"
 #include "../BlackHole/WeakField.hlsl"
@@ -153,6 +168,43 @@ void main(uint3 id : SV_DispatchThreadID)
         float  alpha = WeakFieldDeflectionCore((float) in0.w, (float) in2.x, (float3) in0.xyz, dir, 0.0, bent);
         o0 = double4((double3) bent, (double) alpha);
         o1 = double4((double3) dir, 0.0);
+    }
+    else if (pushConsts.test == TEST_DISKCROSS)
+    {
+        // in0 = (pos, M), in1 = P (covariant), in2 = (a, rHorizon, rEscape, hInit),
+        // in3 = (crossing bisections, step cap scale, disk inner, disk outer). The thin disk is
+        // fully opaque (opacity scale 10 saturates it), prograde. The drift test never rejects, so
+        // the steps are exactly the scaled caps. o0 = (outcome, steps, crossing
+        // radius, sweep); o1 = (DiskRedshift at that radius, lambda = L_z / E, E, 0). The
+        // ray's L_z and E are conserved, so lambda and E come from the start (the camera ray is
+        // past-directed, the signs of ShadeSurfaceOutcomeKS).
+        KSScene sc = (KSScene) 0;
+        sc.diskOn    = true;
+        sc.diskDir   = 1.0;
+        sc.diskInner = in3.z;
+        sc.diskOuter = in3.w;
+        sc.diskLook  = float4(0.0, 0.0, 0.0, 10.0);
+        g_stepScale  = in3.y;
+        g_hTol       = 1e30;
+        g_bisections = (int) in3.x;
+        KSResult r = IntegrateKS(in0.xyz, in1, in0.w, in2.x, in2.y, in2.z, in2.w, 20000, sc);
+        double E      = in1[0];
+        double lambda = -(in0.x * in1[2] - in0.y * in1[1]) / E;
+        double g      = r.outcome == KS_DISK ? DiskRedshift(in0.w, in2.x, lambda, E, r.diskR, 1.0) : 0.0;
+        o0 = double4((double) r.outcome, (double) r.steps, r.diskR, (double) r.sweep);
+        o1 = double4(g, lambda, E, 0.0);
+    }
+    else if (pushConsts.test == TEST_REJECT)
+    {
+        // in0 = (pos, M), in1 = P, in2 = (a, rHorizon, rEscape, hInit), in3 = (maxSteps, drift
+        // tolerance, step cap scale, 0). The hole alone, as TEST_INTEGRATE, with the drift
+        // tolerance replaced (and the caps scaled, so a forced rejection stays cheap).
+        KSScene nothing = (KSScene) 0;
+        g_hTol = in3.y;
+        g_stepScale = in3.z;
+        KSResult r = IntegrateKS(in0.xyz, in1, in0.w, in2.x, in2.y, in2.z, in2.w, (int) in3.x, nothing);
+        o0 = double4((double) r.outcome, (double) r.steps, r.closestR, (double) r.sweep);
+        o1 = double4((double3) r.escapeDir, 0.0);
     }
     else if (pushConsts.test == TEST_CAPTURE)
     {

@@ -21,5 +21,7 @@
 #define TEST_STARBANDS  14u  // the starfield's per-band tables (kSfJ, kSfA) recomputed from its functions
 #define TEST_STARPATCH  15u  // StarfieldSky summed over a 16 x 16 grid of directions (energy checks)
 #define TEST_LATTICEW   16u  // SfLatticeWeight: its mean over the hashed u and its change with accept
+#define TEST_DISKCROSS  17u  // IntegrateKS with the thin disk on, every step cap scaled (convergence of the crossing)
+#define TEST_REJECT     18u  // IntegrateKS with the Hamiltonian drift tolerance replaced (reject-exhaustion path)
 
 #endif // TESTS_TEST_CODES_HLSLI
