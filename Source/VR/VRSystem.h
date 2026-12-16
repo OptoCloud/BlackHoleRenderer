@@ -24,6 +24,17 @@ namespace bhr {
 // OpenVR's, which are also the renderer's view-space conventions: right-handed,
 // +X right, +Y up, -Z forward, distances in metres.
 // --------------------------------------------------------------------------
+// The part of a submitted image the compositor uses, in texture coordinates of the
+// whole image (u right, v down from the top-left texel corner). The default is all of it.
+// At namespace scope: a nested struct with default member initialisers is incomplete
+// for those initialisers until its class ends, so GCC rejects it as a `= {}` default
+// argument of a member function of that class.
+struct VRTextureBounds
+{
+    float uMin = 0.0f, vMin = 0.0f;
+    float uMax = 1.0f, vMax = 1.0f;
+};
+
 class VRSystem
 {
 public:
@@ -120,13 +131,7 @@ public:
     // commands already submitted to `vk.queue`.
     void SubmitOverlay(const VulkanHandles& vk, VkImage image, uint32_t width, uint32_t height, VkFormat format);
 
-    // The part of a submitted image the compositor uses, in texture coordinates of the
-    // whole image (u right, v down from the top-left texel corner). The default is all of it.
-    struct TextureBounds
-    {
-        float uMin = 0.0f, vMin = 0.0f;
-        float uMax = 1.0f, vMax = 1.0f;
-    };
+    using TextureBounds = VRTextureBounds;
 
     // Hand one eye's finished image to the compositor. The image must be in
     // VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL and the commands that fill it must
