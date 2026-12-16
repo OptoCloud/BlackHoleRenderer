@@ -253,25 +253,25 @@ void Application::DrawMainMenu()
                 }
 
                 ImGui::SeparatorText("Sequence from a timeline");
-                ImGui::InputText("Timeline file", m_timelinePath, sizeof(m_timelinePath));
-                ImGui::InputText("Output folder", m_seqDir, sizeof(m_seqDir));
-                ImGui::InputText("File prefix", m_seqName, sizeof(m_seqName));
-                ImGui::Checkbox("Skip frames that already exist (resume)", &m_seqSkipExisting);
+                ImGui::InputText("Timeline file", m_timelineUi.path, sizeof(m_timelineUi.path));
+                ImGui::InputText("Output folder", m_timelineUi.seqDir, sizeof(m_timelineUi.seqDir));
+                ImGui::InputText("File prefix", m_timelineUi.seqName, sizeof(m_timelineUi.seqName));
+                ImGui::Checkbox("Skip frames that already exist (resume)", &m_timelineUi.seqSkipExisting);
                 if (ImGui::Button("Render sequence", ImVec2(150.0f * sc, 0)))
                 {
                     // Load the timeline before leaving the menu, so a bad path is reported here.
                     Timeline probe;
                     std::string err;
-                    const std::string tl = TrimPath(m_timelinePath);
+                    const std::string tl = TrimPath(m_timelineUi.path);
                     if (!probe.Load(tl, m_blackHole.Params(), err))
                         m_startup.status = "Could not load timeline " + tl + ": " + err;
                     else if (EnterRender())
                     {
                         // EnterRender may load a scenario, which carries its own timeline path:
                         // the one typed here wins, and a failed reload stops the job.
-                        CopyTo(m_timelinePath, tl);
+                        CopyTo(m_timelineUi.path, tl);
                         if (m_timeline.Load(tl, m_blackHole.Params(), err))
-                            StartSequenceJob(m_seqDir, m_seqName, false);
+                            StartSequenceJob(m_timelineUi.seqDir, m_timelineUi.seqName, false);
                         else
                             ShowToast("Could not load timeline " + tl + ": " + err, 5.0);
                     }

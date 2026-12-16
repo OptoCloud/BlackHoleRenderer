@@ -2603,7 +2603,7 @@ void Application::StartSequenceJob(const std::string& dir, const std::string& na
     BeginJob(RenderJob::Kind::Sequence, dir, exitWhenDone);
     m_job.name         = name.empty() ? std::string("frame") : name;
     m_job.frameCount   = m_timeline.FrameCount();
-    m_job.skipExisting = m_seqSkipExisting;
+    m_job.skipExisting = m_timelineUi.seqSkipExisting;
     m_jobStatus = "Rendering sequence into " + dir;
     LOG_INFO("Render job: sequence of {} frames ({:.3f} s at {} fps) -> {}/{}_NNNNN.exr", m_job.frameCount,
              m_timeline.Duration(), m_timeline.fps, dir, m_job.name);
@@ -2969,7 +2969,7 @@ void Application::StartHeadlessJob()
     }
     else
     {
-        m_seqSkipExisting = true;
+        m_timelineUi.seqSkipExisting = true;
         StartSequenceJob(r.out.empty() ? std::string("frames") : r.out, r.name, true);
     }
     m_job.headless = JobActive();
@@ -3285,47 +3285,47 @@ void Application::DrawTimelinePanel()
 
     // ---- File --------------------------------------------------------------
     ImGui::SeparatorText("File");
-    ImGui::InputText("Timeline file", m_timelinePath, sizeof(m_timelinePath));
+    ImGui::InputText("Timeline file", m_timelineUi.path, sizeof(m_timelineUi.path));
     if (ImGui::Button("Save"))
     {
         std::string err;
         m_timeline.postJson = post::PostSettingsToJson(m_postSettings).dump();   // the grade goes with it
-        m_timelineStatus = m_timeline.Save(m_timelinePath, err) ? std::string("Saved ") + m_timelinePath
+        m_timelineUi.status = m_timeline.Save(m_timelineUi.path, err) ? std::string("Saved ") + m_timelineUi.path
                                                                 : "Save failed: " + err;
     }
     ImGui::SameLine();
     if (ImGui::Button("Load"))
     {
         std::string err;
-        if (m_timeline.Load(m_timelinePath, m_blackHole.Params(), err))
+        if (m_timeline.Load(m_timelineUi.path, m_blackHole.Params(), err))
         {
-            m_timelineStatus = std::string("Loaded ") + m_timelinePath;
+            m_timelineUi.status = std::string("Loaded ") + m_timelineUi.path;
             if (!m_timeline.postJson.empty())
             {   // the timeline carries its grade (effects, responses, events)
                 post::PostSettingsFromJson(nlohmann::json::parse(m_timeline.postJson, nullptr, false), m_postSettings);
                 m_postDirty = true;
-                m_timelineStatus += " (with its post grade)";
+                m_timelineUi.status += " (with its post grade)";
             }
             m_player.playhead = 0.0;
             m_player.playing  = false;
         }
         else
-            m_timelineStatus = "Load failed: " + err;
+            m_timelineUi.status = "Load failed: " + err;
     }
-    if (!m_timelineStatus.empty())
-        ImGui::TextWrapped("%s", m_timelineStatus.c_str());
+    if (!m_timelineUi.status.empty())
+        ImGui::TextWrapped("%s", m_timelineUi.status.c_str());
 
     // ---- Sequence render -----------------------------------------------------
     ImGui::SeparatorText("Render sequence");
-    ImGui::InputText("Output folder", m_seqDir, sizeof(m_seqDir));
-    ImGui::InputText("File prefix", m_seqName, sizeof(m_seqName));
-    ImGui::Checkbox("Skip frames that already exist (resume)", &m_seqSkipExisting);
+    ImGui::InputText("Output folder", m_timelineUi.seqDir, sizeof(m_timelineUi.seqDir));
+    ImGui::InputText("File prefix", m_timelineUi.seqName, sizeof(m_timelineUi.seqName));
+    ImGui::Checkbox("Skip frames that already exist (resume)", &m_timelineUi.seqSkipExisting);
     ui::Readout("%d frames at %s quality -> %s/%s_00000.exr ...", m_timeline.FrameCount(),
-                m_mode.fullQuality == FullQuality::Draft ? "draft" : "final", m_seqDir, m_seqName);
+                m_mode.fullQuality == FullQuality::Draft ? "draft" : "final", m_timelineUi.seqDir, m_timelineUi.seqName);
     ImGui::BeginDisabled(m_timeline.Empty() || m_player.recording || m_vr.IsActive());
     DrawJobSizeControl();
     if (ImGui::Button("Render sequence (background)"))
-        StartSequenceJob(m_seqDir, m_seqName, false);
+        StartSequenceJob(m_timelineUi.seqDir, m_timelineUi.seqName, false);
     ImGui::EndDisabled();
 
     ImGui::EndDisabled();

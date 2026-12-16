@@ -59,4 +59,14 @@ struct SidePanelState
     std::string page = "Renderer";      // the page shown when nothing is searched
 };
 
+// The Timeline group's file fields (App/Ui/TimelineUi.cpp and the main menu's render-job page).
+struct TimelineUiState
+{
+    char        path[512]       = "timeline.json";
+    char        seqDir[512]     = "frames";      // sequence output directory
+    char        seqName[128]    = "shot";        // sequence file prefix
+    bool        seqSkipExisting = true;
+    std::string status;
+};
+
 } // namespace bhr

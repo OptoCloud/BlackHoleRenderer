@@ -136,7 +136,7 @@ bool Application::SaveScenario(const std::string& path, std::string& err) const
         sky["faces"] = faces;
         root["sky"] = sky;
 
-        root["timeline"] = m_timelinePath;
+        root["timeline"] = m_timelineUi.path;
         root["mesh"]     = m_meshPath;
 
         const std::filesystem::path fp(path);
@@ -217,7 +217,7 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
         }
 
         if (auto it = root.find("timeline"); it != root.end() && it->is_string())
-            CopyTo(m_timelinePath, it->get<std::string>());
+            CopyTo(m_timelineUi.path, it->get<std::string>());
 
         // Sky source and mesh: reload only when the file names one that differs from
         // what is loaded (both are slow).

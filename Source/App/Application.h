@@ -410,11 +410,7 @@ private:
     void        SyncCameraVelocity();
     Timeline       m_timeline;
     TimelinePlayer m_player;        // playhead, play / loop, recording (App/State/TimelinePlayer.h)
-    char        m_timelinePath[512] = "timeline.json";
-    char        m_seqDir[512]       = "frames";
-    char        m_seqName[128]      = "shot";
-    bool        m_seqSkipExisting   = true;
-    std::string m_timelineStatus;
+    TimelineUiState m_timelineUi;   // file fields of the Timeline group (App/Ui/UiState.h)
 
     // GLFW scroll callback (chains to ImGui's). Accumulates wheel ticks into
     // m_scrollDelta, consumed by ProcessInput.
