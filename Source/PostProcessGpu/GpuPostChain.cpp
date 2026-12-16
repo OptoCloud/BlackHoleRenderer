@@ -35,6 +35,12 @@ static_assert(offsetof(PostFrameGpu, cf) == 292 && offsetof(PostFrameGpu, lf) ==
 static_assert(sizeof(FlareEmitter) == 28 && sizeof(FlareGhost) == 36, "flare struct strides");
 static_assert(kCrackBinsGpu == kCrackBins, "crack bins (Post/PostGpu.hlsli vs LensCrack.h)");
 
+// What the live chain runs (PlanFrame approximates the rest, LastApproximations): no HDR
+// scan for auto sources, no whole-image ghosts, no crack-face scatter; grain and the
+// Classic failure inside the composite pass; FFT lines up to kPostFftMaxN.
+constexpr PostCaps kGpuCaps{.autoSources = false, .imageGhosts = false, .crackScatter = false,
+                            .fuseComposite = true, .maxFftN = static_cast<uint32_t>(kPostFftMaxN)};
+
 // Must match PostPush in Post/PostGpu.hlsli.
 struct Push
 {
@@ -323,89 +329,58 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
     const int w = static_cast<int>(std::min(active.width, m_max.width));
     const int h = static_cast<int>(std::min(active.height, m_max.height));
     if (w <= 0 || h <= 0) return;
-    const int mw = static_cast<int>(BloomMipDim(static_cast<uint32_t>(w), 0));
-    const int mh = static_cast<int>(BloomMipDim(static_cast<uint32_t>(h), 0));
     const VkBufferUsageFlags bu = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-    m_approx = 0;
+
+    // ---- host-side models and decisions (everything that may reallocate or submit
+    //      happens before the first command is recorded) ----
+    // The crack field is permanent once formed: rebuilt and uploaded only when a crack
+    // opens (or the size, seed or shear changes). The key is 0 outside the camera style.
+    const uint64_t ck = LensCrackKey(s, w, h);
+    if (ck != m_crackKey)
+    {
+        m_crackField = {};
+        if (ck != 0)
+            BuildLensCrackField(BuildLensCrackNet(s, w, h), s, w, h, m_crackField);
+        if (m_crackField.Active())
+        {
+            Grow(m_crackW, m_crackField.weight.size() * sizeof(float), bu);
+            Grow(m_crackS, m_crackField.scatter.size() * sizeof(float), bu);
+            Grow(m_crackShift, sizeof(m_crackField.shift), bu);
+            UploadOneShot(m_crackW.buf.GetBuffer(), m_crackField.weight.data(), m_crackField.weight.size() * sizeof(float));
+            UploadOneShot(m_crackS.buf.GetBuffer(), m_crackField.scatter.data(), m_crackField.scatter.size() * sizeof(float));
+            UploadOneShot(m_crackShift.buf.GetBuffer(), m_crackField.shift.data(), sizeof(m_crackField.shift));
+        }
+        m_crackKey = ck;
+    }
+    const FramePlan plan = PlanFrame(s, w, h, kGpuCaps, PlanModels{&m_crackField});
+    m_approx = plan.approx;
+    const int mw = plan.mipW, mh = plan.mipH;
 
     PostFrameGpu F{};
-    F.p = MakePostParams(s);
+    F.p  = plan.params;
+    F.up = plan.upset;
+    F.o  = plan.optics;
+    F.cf = plan.cam;
+    F.lf = plan.link;
     F.w = w; F.h = h; F.mipW = mw; F.mipH = mh;
     F.psfDim = kFlarePsfDim;
     F.invE = 1.0f / std::exp2(s.exposureEV);
-
-    // ---- host-side decisions and models (everything that may reallocate or submit
-    //      happens before the first command is recorded) ----
-    const bool camera = CameraStressActive(s);
-    bool opticsPass = false, smear = false;
-    if (camera)
+    if (plan.cracked)
     {
-        F.o = BuildCamOptics(s, w, h);
-        // The crack field is permanent once formed: rebuilt and uploaded only when a
-        // crack opens (or the size, seed or shear changes).
-        const uint64_t ck = LensCrackKey(s, w, h);
-        if (ck != m_crackKey)
-        {
-            m_crackField = {};
-            if (ck != 0)
-                BuildLensCrackField(BuildLensCrackNet(s, w, h), s, w, h, m_crackField);
-            if (m_crackField.Active())
-            {
-                Grow(m_crackW, m_crackField.weight.size() * sizeof(float), bu);
-                Grow(m_crackS, m_crackField.scatter.size() * sizeof(float), bu);
-                Grow(m_crackShift, sizeof(m_crackField.shift), bu);
-                UploadOneShot(m_crackW.buf.GetBuffer(), m_crackField.weight.data(), m_crackField.weight.size() * sizeof(float));
-                UploadOneShot(m_crackS.buf.GetBuffer(), m_crackField.scatter.data(), m_crackField.scatter.size() * sizeof(float));
-                UploadOneShot(m_crackShift.buf.GetBuffer(), m_crackField.shift.data(), sizeof(m_crackField.shift));
-            }
-            m_crackKey = ck;
-        }
-        const bool cracked = m_crackField.Active();
-        if (cracked)
-        {
-            F.crackQw = m_crackField.qw; F.crackQh = m_crackField.qh;
-            F.crackStep = m_crackField.step; F.crackFrags = m_crackField.nFrag;
-            for (float t : m_crackField.binTotal)
-                if (t > 0.0f) { m_approx |= kApproxCrackScatter; break; }
-        }
-        opticsPass = F.o.active != 0u || cracked;
-
-        F.cf = BuildCamFrame(s, w, h);
-        smear = F.cf.sat < 1e3f && F.cf.reset == 0u;
-        F.cf.hasSmear = smear ? 1u : 0u;
-        if (smear)
-        {
-            F.smearA = std::exp(-1.0f / std::max(F.cf.bloomLen, 0.5f));
-            F.smearK = 0.5f * (1.0f - F.smearA) / F.smearA;
-            Grow(m_scratch, static_cast<VkDeviceSize>(w) * h * 16, bu);
-        }
-        F.cameraComposite = 1u;
+        F.crackQw = m_crackField.qw; F.crackQh = m_crackField.qh;
+        F.crackStep = m_crackField.step; F.crackFrags = m_crackField.nFrag;
     }
-    else
-        F.up = SensorUpsetAt(s);
+    F.smearA = plan.smearA;
+    F.smearK = plan.smearK;
+    F.cameraComposite = plan.camera ? 1u : 0u;
+    F.classicFailure  = plan.classicFailure ? 1u : 0u;   // fused into the composite (kGpuCaps)
+    if (plan.Runs(PostStage::Smear))
+        Grow(m_scratch, static_cast<VkDeviceSize>(w) * h * 16, bu);
 
-    if (s.glitchStyle == PostProcessSettings::GlitchStyle::Classic)
-        F.classicFailure = s.stressThermal > 0.0f ? 1u : 0u;
-    else
-        F.lf = BuildLinkFrame(s, w, h);
-    const bool link = F.lf.active != 0u;
-    const bool hits = s.stressRadiation > 0.0f && s.bloomEnable;
-
-    // Lens-PSF bloom: grid, kernel spectrum.
-    bool lens = s.bloomEnable && s.bloomMode == PostProcessSettings::BloomMode::Lens;
-    LensBloomGrid grid{};
-    if (lens)
+    // Lens-PSF bloom: kernel spectrum on the plan's grid.
+    if (plan.lensBloom)
     {
-        grid = LensBloomGridSize(s, mw, mh);
-        if (grid.nx > static_cast<size_t>(kPostFftMaxN) || grid.ny > static_cast<size_t>(kPostFftMaxN))
-        {
-            lens = false;
-            m_approx |= kApproxLensGridLimit;
-            F.p.bloomMode = kBloomPyramid;
-        }
-    }
-    if (lens)
-    {
+        const LensBloomGrid& grid = plan.lensGrid;
         const size_t cells = grid.nx * grid.ny;
         Grow(m_fft, cells * 3 * sizeof(Cplx), bu);
         const bool fresh = Grow(m_kernel, cells * 3 * sizeof(Cplx), bu);
@@ -424,9 +399,9 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
         F.lensInvN = 1.0f / static_cast<float>(cells);
     }
 
-    // Flare: the lens model, the explicit lights, the ghost table.
+    // Flare: the lens model, the explicit lights (the plan never scans the HDR here), the ghosts.
     int numGhosts = 0;
-    if (s.flareEnable)
+    if (plan.Runs(PostStage::Flare))
     {
         if (!m_flareModel.valid || m_flareModel.hash != LensFlareModelHash(s))
             BuildLensFlareModel(s, m_flareModel);
@@ -435,35 +410,28 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
         F.hasPsf = m_flareModel.psf.empty() ? 0u : 1u;
         F.psfDim = m_flareModel.psfDim;
 
-        PostProcessSettings explicitOnly = s;
-        explicitOnly.autoSourcesEnable = false;   // the HDR scan needs the image on the host
-        if (s.autoSourcesEnable) m_approx |= kApproxAutoSources;
-        F.numEmitters = ExtractFlareEmitters(nullptr, w, h, explicitOnly, m_emitterScratch.data(), kMaxFlareEmitters);
-
+        PostProcessSettings es = s;
+        es.autoSourcesEnable = plan.autoSources;
+        F.numEmitters = ExtractFlareEmitters(nullptr, w, h, es, m_emitterScratch.data(), kMaxFlareEmitters);
         numGhosts = std::min(static_cast<int>(m_flareModel.ghosts.size()), kMaxFlareGhosts);
         F.numGhosts = numGhosts;
-        if (s.ghostsEnable && s.ghostSource == PostProcessSettings::GhostSource::Image)
-        {
-            m_approx |= kApproxImageGhosts;
-            F.p.ghostSource = kGhostPoints;      // live: the point ghosts of the explicit lights
-        }
     }
 
-    // VHS: the frame block and the work buffer (planes + per-row arrays, zeroed every frame
-    // like the CPU's, so both start from the same state).
-    const bool vhs = s.vhsEnable && s.vhsWear > 0.0f;
-    VhsFrame vf{};
+    // VHS: the work buffer (planes + per-row arrays, zeroed every frame like the CPU's, so
+    // both start from the same state).
+    const bool vhs = plan.Runs(PostStage::Vhs);
+    const VhsFrame& vf = plan.vhs;
     VkDeviceSize vhsBytes = 0;
     if (vhs)
     {
-        vf = BuildVhsFrame(s, w, h);
         vhsBytes = static_cast<VkDeviceSize>(VhsWorkFloats(vf)) * sizeof(float);
         Grow(m_vhsWork, vhsBytes, bu);
     }
+    const bool link = plan.Runs(PostStage::Link);
 
     // ---- record ----
-    const VkImageView stress   = opticsPass ? m_optics.GetView() : m_input;
-    const VkImageView bloomSrc = hits ? m_hits.GetView() : stress;
+    const VkImageView stress   = plan.Runs(PostStage::Optics) ? m_optics.GetView() : m_input;
+    const VkImageView bloomSrc = plan.Runs(PostStage::Hits) ? m_hits.GetView() : stress;
     const uint32_t gw = Groups(static_cast<uint32_t>(w), 8), gh = Groups(static_cast<uint32_t>(h), 8);
 
     CmdUpload(cmd, m_frame.GetBuffer(), &F, sizeof(F));
@@ -479,25 +447,25 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
                         VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);
     CmdComputeBarrier(cmd);    // the input's writes
 
-    if (opticsPass)
+    if (plan.Runs(PostStage::Optics))
     {
         Dispatch(cmd, Pass::kOptics, VK_NULL_HANDLE, m_optics.GetView(), nullptr, gw, gh, 1);
         CmdComputeBarrier(cmd);
     }
-    if (smear)
+    if (plan.Runs(PostStage::Smear))
     {
         Dispatch(cmd, Pass::kSmear, stress, VK_NULL_HANDLE, nullptr, Groups(static_cast<uint32_t>(w), 64), 1, 1);
         CmdComputeBarrier(cmd);
     }
-    if (hits)
+    if (plan.Runs(PostStage::Hits))
     {
         Dispatch(cmd, Pass::kHits, stress, m_hits.GetView(), nullptr, gw, gh, 1);
         CmdComputeBarrier(cmd);
     }
 
-    if (s.bloomEnable && lens)
+    if (plan.lensBloom)
     {
-        const uint32_t nx = static_cast<uint32_t>(grid.nx), ny = static_cast<uint32_t>(grid.ny);
+        const uint32_t nx = static_cast<uint32_t>(plan.lensGrid.nx), ny = static_cast<uint32_t>(plan.lensGrid.ny);
         Push p{};
         p.srcW = w; p.srcH = h; p.dstW = mw; p.dstH = mh;
         Dispatch(cmd, Pass::kLensLoad, bloomSrc, VK_NULL_HANDLE, &p, Groups(nx, 16), Groups(ny, 16), 3);
@@ -516,7 +484,7 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
                  Groups(static_cast<uint32_t>(mw), 8), Groups(static_cast<uint32_t>(mh), 8), 1);
         CmdComputeBarrier(cmd);
     }
-    else if (s.bloomEnable)
+    else if (plan.Runs(PostStage::Bloom))
     {
         int lw[kBloomLevels], lh[kBloomLevels];
         for (int i = 0; i < kBloomLevels; ++i)
@@ -545,7 +513,7 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
         }
     }
 
-    if (s.flareEnable)
+    if (plan.Runs(PostStage::Flare))
     {
         Dispatch(cmd, Pass::kFlare, VK_NULL_HANDLE, VK_NULL_HANDLE, nullptr,
                  Groups(static_cast<uint32_t>(mw), 8), Groups(static_cast<uint32_t>(mh), 8), 1);

@@ -8,6 +8,7 @@
 // reads the display-referred result from OutputBuffer().
 
 #include "PostProcessCore/Fft.h"
+#include "PostProcessCore/PostFramePlan.h"
 #include "PostProcessCore/PostSettings.h"
 #include "PostProcessCore/LensCrack.h"
 #include "PostProcessCore/LensFlareModel.h"
@@ -36,31 +37,24 @@ public:
     uint32_t Width()  const { return m_width; }
     uint32_t Height() const { return m_height; }
 
-    // The whole chain on InputBuffer() -> OutputBuffer(): optics, hits, bloom, flare,
-    // composite, grain, failure, VHS. Stages whose effects are off do nothing, so with
-    // every stress strength 0 and VHS off it is the plain grade. InputBuffer() is never
-    // modified.
-    void Grade(const PostProcessSettings& settings)
-    {
-        StageOptics(settings);
-        StageSensorHits(settings);
-        StageBloom(settings);
-        StageFlare(settings);
-        StageComposite(settings);
-        StageGrain(settings);
-        StageSensorFailure(settings);
-        StageVhs(settings);
-    }
+    // The whole chain on InputBuffer() -> OutputBuffer(): the stages PlanFrame picks
+    // (PostFramePlan.h), in kPostStages order, with the CPU's full capabilities (no
+    // approximations). Stages whose effects are off do not run, so with every stress
+    // strength 0 and VHS off it is the plain grade. InputBuffer() is never modified.
+    void Grade(const PostProcessSettings& settings);
 
 private:
-    void StageBloom(const PostProcessSettings& settings);
-    void StageFlare(const PostProcessSettings& settings);
-    void StageComposite(const PostProcessSettings& settings);
-    void StageGrain(const PostProcessSettings& settings);
-    void StageOptics(const PostProcessSettings& settings);
-    void StageSensorHits(const PostProcessSettings& settings);
-    void StageSensorFailure(const PostProcessSettings& settings);
-    void StageVhs(const PostProcessSettings& settings);
+    // One per PostStage. `src` is the image the stage reads: the input, or the optics image.
+    void StageOptics(const FramePlan& plan);
+    void StageSmear(const FramePlan& plan, const Half4* src);
+    void StageSensorHits(const FramePlan& plan, const Half4* src);
+    void StageBloom(const PostProcessSettings& s, const FramePlan& plan, const Half4* src);
+    void StageFlare(const PostProcessSettings& s, const FramePlan& plan);
+    void StageComposite(const FramePlan& plan, const Half4* src);
+    void StageGrain(const FramePlan& plan);
+    void StageClassicFailure(const FramePlan& plan);
+    void StageLink(const FramePlan& plan);
+    void StageVhs(const FramePlan& plan);
 
     uint32_t m_width = 0, m_height = 0;
 
@@ -68,7 +62,7 @@ private:
     std::vector<Half4> m_output;  // graded out
 
     // Bloom bright pyramid (kBloomLevels half-res levels). mip0 holds the final
-    // accumulated bloom after StageBloom; StageComposite samples it.
+    // accumulated bloom after StageBloom (either variant); StageComposite samples it.
     std::array<std::vector<Half4>, kBloomLevels> m_bloom;
     std::array<uint32_t, kBloomLevels>           m_bloomW{};
     std::array<uint32_t, kBloomLevels>           m_bloomH{};
@@ -83,9 +77,10 @@ private:
 
     // Lens-PSF bloom (BloomMode::Lens): the half-res exposed image is convolved
     // with the lens PSF by FFT on a zero-padded power-of-two grid (padding >= the
-    // kernel radius, so nothing wraps around). The kernel's spectrum depends only
-    // on the settings and the frame size and is rebuilt when either changes.
-    void StageLensBloom(const PostProcessSettings& s, const Half4* src);
+    // kernel radius, so nothing wraps around; the grid is FramePlan::lensGrid). The
+    // kernel's spectrum depends only on the settings and the frame size and is rebuilt
+    // when either changes.
+    void StageLensBloom(const PostProcessSettings& s, const LensBloomGrid& grid, const Half4* src);
     std::array<std::vector<Cplx>, 3> m_lensKernel;   // per channel, spectrum
     std::vector<Cplx>                m_lensGrid;     // scratch, one channel
     size_t                           m_lensNx = 0, m_lensNy = 0;
@@ -96,26 +91,21 @@ private:
     // (FFT) with that ghost's iris, accumulated in frequency space.
     void StageImageGhosts(const PostProcessSettings& s);
 
-        // Camera stress: private bloom source = input + radiation hits (the caller's
-    // input buffer is never modified). Valid only between StageSensorHits and
-    // the StageBloom that consumes it.
+    // Camera stress: private bloom source = input + radiation hits (the caller's
+    // input buffer is never modified), read by the bloom when Hits runs.
     std::vector<Half4> m_hitSource;
-    bool               m_hitSourceValid = false;
     std::vector<Half4> m_failSource;   // display image the link-failure gather reads
 
     // Camera style: the image the failing optics form (pre-exposure, like the input)
-    // and the sensor's blooming spill (exposed units). Valid from StageOptics until
-    // the StageComposite that consumes them.
+    // and the sensor's blooming spill (exposed units), read when Optics / Smear ran.
     std::vector<Half4> m_optics;
     std::vector<Half4> m_smear;
-    bool               m_opticsValid = false;
-    bool               m_smearValid  = false;
-    const Half4* StressSource() const { return m_opticsValid ? m_optics.data() : m_input.data(); }
 
     // Cracked front element (LensCrack.h): per-texel fragment shares and crack-face
-    // light, and the light those faces diffract and scatter (quarter-res FFT, one
-    // kernel spectrum per orientation bin and channel, cached per grid size).
-    void StageCrackScatter(const PostProcessSettings& s);
+    // light (rebuilt every frame, a PlanFrame model), and the light those faces diffract
+    // and scatter (quarter-res FFT, one kernel spectrum per orientation bin and channel,
+    // cached per grid size).
+    void StageCrackScatter();
     LensCrackField                 m_crackField;
     std::vector<std::vector<Cplx>> m_crackKernel;    // kCrackBins * 3
     std::vector<Cplx>              m_crackGrid, m_crackAcc;

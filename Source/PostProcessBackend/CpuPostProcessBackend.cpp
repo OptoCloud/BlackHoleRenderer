@@ -42,8 +42,6 @@ void CpuPostProcessBackend::Resize(uint32_t frameWidth, uint32_t frameHeight)
     m_flare.assign(static_cast<size_t>(m_flareW) * m_flareH, Half4{});
     m_emitters.assign(kMaxFlareEmitters, FlareEmitter{});
     m_hitSource.clear();
-    m_hitSourceValid = false;
-    m_opticsValid = m_smearValid = false;
 }
 
 void CpuPostProcessBackend::Shutdown()
@@ -56,30 +54,47 @@ void CpuPostProcessBackend::Shutdown()
     m_flareW = m_flareH = 0;
     m_emitters.clear();
     m_hitSource.clear();
-    m_hitSourceValid = false;
-    m_opticsValid = m_smearValid = false;
 }
 
-void CpuPostProcessBackend::StageBloom(const PostProcessSettings& s)
+void CpuPostProcessBackend::Grade(const PostProcessSettings& s)
 {
-    if (!s.bloomEnable)
-        return; // pyramid is only consumed by the bloom add now (flare extracts
-                // its emitters straight from the HDR input, not the pyramid)
+    const int w = static_cast<int>(m_width), h = static_cast<int>(m_height);
+    if (w == 0 || h == 0) return;
+    BuildLensCrackField(BuildLensCrackNet(s, w, h), s, w, h, m_crackField);   // empty unless cracked
+    const FramePlan plan = PlanFrame(s, w, h, PostCaps{}, PlanModels{&m_crackField});
 
+    const Half4* src = m_input.data();   // what the stages after the optics see
+    for (const PostStageInfo& st : kPostStages)
+    {
+        if (!plan.Runs(st.id)) continue;
+        switch (st.id)
+        {
+            case PostStage::Optics:         StageOptics(plan); src = m_optics.data(); break;
+            case PostStage::Smear:          StageSmear(plan, src); break;
+            case PostStage::Hits:           StageSensorHits(plan, src); break;
+            case PostStage::Bloom:          StageBloom(s, plan, plan.Runs(PostStage::Hits) ? m_hitSource.data() : src); break;
+            case PostStage::Flare:          StageFlare(s, plan); break;
+            case PostStage::Composite:      StageComposite(plan, src); break;
+            case PostStage::Grain:          StageGrain(plan); break;
+            case PostStage::ClassicFailure: StageClassicFailure(plan); break;
+            case PostStage::Link:           StageLink(plan); break;
+            case PostStage::Vhs:            StageVhs(plan); break;
+            case PostStage::Dither:         // the 8-bit sinks dither, not the chain
+            case PostStage::Count:          break;
+        }
+    }
+}
+
+void CpuPostProcessBackend::StageBloom(const PostProcessSettings& s, const FramePlan& plan, const Half4* src)
+{
+    if (plan.lensBloom)
+    {
+        StageLensBloom(s, plan.lensGrid, src);
+        return;
+    }
     const float exposure = std::exp2(s.exposureEV);
     const int   w = static_cast<int>(m_width);
     const int   h = static_cast<int>(m_height);
-
-    // Camera stress: bloom the radiation hits too (private copy, see StageSensorHits).
-    const bool   hits = m_hitSourceValid && s.stressRadiation > 0.0f;
-    const Half4* src  = hits ? m_hitSource.data() : StressSource();
-    m_hitSourceValid  = false;
-
-    if (s.bloomMode == PostProcessSettings::BloomMode::Lens)
-    {
-        StageLensBloom(s, src);
-        return;
-    }
 
     // Level 0: bright-pass + Karis downsample of the (exposed) HDR.
     {
@@ -131,13 +146,11 @@ void CpuPostProcessBackend::StageBloom(const PostProcessSettings& s)
     }
 }
 
-void CpuPostProcessBackend::StageLensBloom(const PostProcessSettings& s, const Half4* src)
+void CpuPostProcessBackend::StageLensBloom(const PostProcessSettings& s, const LensBloomGrid& grid, const Half4* src)
 {
     const int   w = static_cast<int>(m_width), h = static_cast<int>(m_height);
     const int   mw = static_cast<int>(m_bloomW[0]), mh = static_cast<int>(m_bloomH[0]);
     const float expo = std::exp2(s.exposureEV);
-
-    const LensBloomGrid grid = LensBloomGridSize(s, mw, mh);
     const size_t nx = grid.nx, ny = grid.ny;
     if (nx != m_lensNx || ny != m_lensNy)
     {
@@ -342,19 +355,16 @@ void CpuPostProcessBackend::StageImageGhosts(const PostProcessSettings& s)
     });
 }
 
-void CpuPostProcessBackend::StageFlare(const PostProcessSettings& s)
+void CpuPostProcessBackend::StageFlare(const PostProcessSettings& s, const FramePlan& plan)
 {
-    if (!s.flareEnable)
-        return;
-
     // Rebuild the host model only when the aperture/lens settings change.
     if (!m_flareModel.valid || m_flareModel.hash != LensFlareModelHash(s))
         BuildLensFlareModel(s, m_flareModel);
 
-    // Per-frame emitters from the HDR light texture + explicit point lights.
-    const int numEmitters = ExtractFlareEmitters(m_input.data(),
-                                                 static_cast<int>(m_width), static_cast<int>(m_height),
-                                                 s, m_emitters.data(), kMaxFlareEmitters);
+    // Per-frame emitters from the HDR light texture (when the plan scans it) + explicit lights.
+    PostProcessSettings es = s;
+    es.autoSourcesEnable = plan.autoSources;
+    const int numEmitters = ExtractFlareEmitters(m_input.data(), plan.w, plan.h, es, m_emitters.data(), kMaxFlareEmitters);
 
     const int   fw     = static_cast<int>(m_flareW);
     const int   fh     = static_cast<int>(m_flareH);
@@ -365,7 +375,7 @@ void CpuPostProcessBackend::StageFlare(const PostProcessSettings& s)
     const int          numG    = static_cast<int>(m_flareModel.ghosts.size());
     const FlareEmitter* emit   = m_emitters.data();
     Half4*             dst     = m_flare.data();
-    const PostParams   p       = MakePostParams(s);
+    const PostParams&  p       = plan.params;
 
     ParallelFor(static_cast<size_t>(fw) * fh, [&](size_t i)
     {
@@ -375,42 +385,36 @@ void CpuPostProcessBackend::StageFlare(const PostProcessSettings& s)
         dst[i]  = geo::ToHalf4(v, 1.0f);
     });
 
-    if (s.ghostsEnable && s.ghostSource == PostProcessSettings::GhostSource::Image)
+    if (plan.imageGhosts)
         StageImageGhosts(s);
 }
 
-void CpuPostProcessBackend::StageComposite(const PostProcessSettings& s)
+void CpuPostProcessBackend::StageComposite(const FramePlan& plan, const Half4* in)
 {
-    const int w = static_cast<int>(m_width);
-    const int h = static_cast<int>(m_height);
-
-    const Half4* mip0  = s.bloomEnable ? m_bloom[0].data() : nullptr;
+    const int w = plan.w, h = plan.h;
+    const Half4* mip0  = plan.Runs(PostStage::Bloom) ? m_bloom[0].data() : nullptr;
     const int    mip0W = static_cast<int>(m_bloomW[0]);
     const int    mip0H = static_cast<int>(m_bloomH[0]);
 
-    const Half4* flare  = s.flareEnable ? m_flare.data() : nullptr;
+    const Half4* flare  = plan.Runs(PostStage::Flare) ? m_flare.data() : nullptr;
     const int    flareW = static_cast<int>(m_flareW);
     const int    flareH = static_cast<int>(m_flareH);
 
-    const Half4* in = StressSource();
     Half4* out = m_output.data();
-    const PostParams p = MakePostParams(s);
-    if (CameraStressActive(s))
+    const PostParams& p = plan.params;
+    if (plan.camera)
     {
-        CamFrame frame = BuildCamFrame(s, w, h);
-        frame.hasSmear = m_smearValid ? 1u : 0u;
-        const Half4* smear = m_smearValid ? m_smear.data() : in;
+        const CamFrame& frame = plan.cam;
+        const Half4* smear = plan.Runs(PostStage::Smear) ? m_smear.data() : in;
         ParallelFor(static_cast<size_t>(w) * h, [&](size_t i)
         {
             int x = static_cast<int>(i % w), y = static_cast<int>(i / w);
             Vec3 c = CameraCompositePixel(in, w, h, x, y, mip0, mip0W, mip0H, flare, flareW, flareH, smear, p, frame);
             out[i] = geo::ToHalf4(c, 1.0f);
         });
-        m_opticsValid = m_smearValid = false;
         return;
     }
-    m_opticsValid = m_smearValid = false;
-    const SensorUpset upset = SensorUpsetAt(s);   // the camera's register state this frame
+    const SensorUpset& upset = plan.upset;   // the camera's register state this frame
     ParallelFor(static_cast<size_t>(w) * h, [&](size_t i)
     {
         int x = static_cast<int>(i % w), y = static_cast<int>(i / w);
@@ -419,15 +423,11 @@ void CpuPostProcessBackend::StageComposite(const PostProcessSettings& s)
     });
 }
 
-void CpuPostProcessBackend::StageGrain(const PostProcessSettings& s)
+void CpuPostProcessBackend::StageGrain(const FramePlan& plan)
 {
-    if (!s.grainEnable)
-        return;
-
-    const int w = static_cast<int>(m_width);
-    const int h = static_cast<int>(m_height);
+    const int w = plan.w, h = plan.h;
     Half4* out = m_output.data();
-    const PostParams p = MakePostParams(s);
+    const PostParams& p = plan.params;
     ParallelFor(static_cast<size_t>(w) * h, [&](size_t i)
     {
         int x = static_cast<int>(i % w), y = static_cast<int>(i / w);
@@ -437,48 +437,38 @@ void CpuPostProcessBackend::StageGrain(const PostProcessSettings& s)
     });
 }
 
-void CpuPostProcessBackend::StageOptics(const PostProcessSettings& s)
+void CpuPostProcessBackend::StageOptics(const FramePlan& plan)
 {
-    m_opticsValid = m_smearValid = false;
-    if (!CameraStressActive(s))
-        return;
-    const int w = static_cast<int>(m_width);
-    const int h = static_cast<int>(m_height);
+    const int w = plan.w, h = plan.h;
     const size_t n = static_cast<size_t>(w) * h;
-
-    const CamOptics o = BuildCamOptics(s, w, h);
-    BuildLensCrackField(BuildLensCrackNet(s, w, h), s, w, h, m_crackField);
-    const bool cracked = m_crackField.Active();
-    if (o.active || cracked)
+    const CamOptics& o = plan.optics;
+    const bool cracked = plan.cracked;
+    m_optics.resize(n);
+    const CamCrackSample noCrack{};
+    const Half4* in  = m_input.data();
+    Half4*       dst = m_optics.data();
+    ParallelFor(n, [&](size_t i)
     {
-        m_optics.resize(n);
-        const CamCrackSample noCrack{};
-        const Half4* in  = m_input.data();
-        Half4*       dst = m_optics.data();
-        ParallelFor(n, [&](size_t i)
+        int x = static_cast<int>(i % w), y = static_cast<int>(i / w);
+        if (cracked)
         {
-            int x = static_cast<int>(i % w), y = static_cast<int>(i / w);
-            if (cracked)
-            {
-                const CamCrackSample cs = SampleLensCrack(m_crackField, x, y);
-                dst[i] = geo::ToHalf4(CamOpticsPixel(in, w, h, x, y, o, 1u, cs), 1.0f);
-            }
-            else
-                dst[i] = geo::ToHalf4(CamOpticsPixel(in, w, h, x, y, o, 0u, noCrack), 1.0f);
-        });
-        m_opticsValid = true;
-        if (cracked) StageCrackScatter(s);
-    }
+            const CamCrackSample cs = SampleLensCrack(m_crackField, x, y);
+            dst[i] = geo::ToHalf4(CamOpticsPixel(in, w, h, x, y, o, 1u, cs), 1.0f);
+        }
+        else
+            dst[i] = geo::ToHalf4(CamOpticsPixel(in, w, h, x, y, o, 0u, noCrack), 1.0f);
+    });
+    if (plan.crackScatter) StageCrackScatter();
+}
 
-    // Blooming: charge above the (shrinking) full well spills up and down its column,
-    // falling off exponentially. Two recursive passes per column.
-    const CamFrame f = BuildCamFrame(s, w, h);
-    if (!(f.sat < 1e3f) || f.reset)
-        return;
-    const Half4* src  = StressSource();
-    const float  expo = f.expo, sat = f.sat;
-    const float  a    = std::exp(-1.0f / std::max(f.bloomLen, 0.5f));
-    m_smear.assign(n, Half4{});
+// Blooming: charge above the (shrinking) full well spills up and down its column,
+// falling off exponentially. Two recursive passes per column.
+void CpuPostProcessBackend::StageSmear(const FramePlan& plan, const Half4* src)
+{
+    const int w = plan.w, h = plan.h;
+    const float expo = plan.cam.expo, sat = plan.cam.sat;
+    const float a    = plan.smearA;
+    m_smear.assign(static_cast<size_t>(w) * h, Half4{});
     Half4* sm = m_smear.data();
     ParallelFor(static_cast<size_t>(w), [&](size_t xi)
     {
@@ -491,18 +481,17 @@ void CpuPostProcessBackend::StageOptics(const PostProcessSettings& s)
         run = Vec3(0.0f);
         for (int y = h - 1; y >= 0; --y) { run = run * a + ex[y]; acc[y] += run - ex[y]; }
         // Half the excess each way (geometric weights sum to a / (1 - a) per side).
-        const float k = 0.5f * (1.0f - a) / a;
+        const float k = plan.smearK;
         for (int y = 0; y < h; ++y)
             sm[static_cast<size_t>(y) * w + x] = geo::ToHalf4(glm::min(acc[y] * k, Vec3(60000.0f)), 1.0f);
     });
-    m_smearValid = true;
 }
 
 // The light the crack faces took out of the direct image (LensCrackField::scatter),
 // diffracted into streaks along each crack's normal and scattered into a short haze:
 // per orientation bin, (quarter-res image x that bin's share) (*) the bin's kernel,
 // summed in frequency space, one inverse per channel, added to the optics image.
-void CpuPostProcessBackend::StageCrackScatter(const PostProcessSettings&)
+void CpuPostProcessBackend::StageCrackScatter()
 {
     const LensCrackField& f = m_crackField;
     const int w = static_cast<int>(m_width), h = static_cast<int>(m_height);
@@ -588,20 +577,14 @@ void CpuPostProcessBackend::StageCrackScatter(const PostProcessSettings&)
     });
 }
 
-void CpuPostProcessBackend::StageSensorHits(const PostProcessSettings& s)
+void CpuPostProcessBackend::StageSensorHits(const FramePlan& plan, const Half4* in)
 {
-    m_hitSourceValid = false;
-    if (!(s.stressRadiation > 0.0f) || !s.bloomEnable)
-        return;
-
-    const int   w    = static_cast<int>(m_width);
-    const int   h    = static_cast<int>(m_height);
+    const int   w    = plan.w, h = plan.h;
     // Hits are in post-exposure units; the bloom source is pre-exposure.
-    const float invE = 1.0f / std::exp2(s.exposureEV);
+    const float invE = 1.0f / std::exp2(plan.params.exposureEV);
     m_hitSource.resize(static_cast<size_t>(w) * h);
-    const Half4* in  = StressSource();
     Half4*       dst = m_hitSource.data();
-    const PostParams p = MakePostParams(s);
+    const PostParams& p = plan.params;
     ParallelFor(static_cast<size_t>(w) * h, [&](size_t i)
     {
         int  x = static_cast<int>(i % w), y = static_cast<int>(i / w);
@@ -609,33 +592,27 @@ void CpuPostProcessBackend::StageSensorHits(const PostProcessSettings& s)
         Vec3 v = Vec3(c) + RadiationHitsPixel(x, y, w, h, p) * invE;
         dst[i] = geo::ToHalf4(v, c.w);
     });
-    m_hitSourceValid = true;
 }
 
-void CpuPostProcessBackend::StageSensorFailure(const PostProcessSettings& s)
+void CpuPostProcessBackend::StageClassicFailure(const FramePlan& plan)
 {
-    const int w = static_cast<int>(m_width);
-    const int h = static_cast<int>(m_height);
+    const int w = plan.w, h = plan.h;
     Half4* out = m_output.data();
-
-    if (s.glitchStyle == PostProcessSettings::GlitchStyle::Classic)
+    const PostParams& p = plan.params;
+    ParallelFor(static_cast<size_t>(w) * h, [&](size_t i)
     {
-        if (!(s.stressThermal > 0.0f))
-            return;
-        const PostParams p = MakePostParams(s);
-        ParallelFor(static_cast<size_t>(w) * h, [&](size_t i)
-        {
-            int x = static_cast<int>(i % w), y = static_cast<int>(i / w);
-            Vec3 ldr = Vec3(LoadHalf4(out, x, y, w));
-            out[i] = geo::ToHalf4(ClassicSensorFailurePixel(ldr, x, y, w, h, p), 1.0f);
-        });
-        return;
-    }
+        int x = static_cast<int>(i % w), y = static_cast<int>(i / w);
+        Vec3 ldr = Vec3(LoadHalf4(out, x, y, w));
+        out[i] = geo::ToHalf4(ClassicSensorFailurePixel(ldr, x, y, w, h, p), 1.0f);
+    });
+}
 
-    // Physical: the link moves pixels around, so it gathers from a copy.
-    const LinkFrame frame = BuildLinkFrame(s, w, h);
-    if (!frame.active)
-        return;
+// Physical: the link moves pixels around, so it gathers from a copy.
+void CpuPostProcessBackend::StageLink(const FramePlan& plan)
+{
+    const int w = plan.w, h = plan.h;
+    Half4* out = m_output.data();
+    const LinkFrame& frame = plan.link;
     m_failSource.assign(m_output.begin(), m_output.end());
     const Half4* src = m_failSource.data();
     ParallelFor(static_cast<size_t>(w) * h, [&](size_t i)
@@ -647,12 +624,10 @@ void CpuPostProcessBackend::StageSensorFailure(const PostProcessSettings& s)
 
 // The recording medium: the display image (sRGB-encoded, what a camera's video output
 // carries) goes through the whole VHS record/playback chain, CPU reference of PostVhs.hlsli.
-void CpuPostProcessBackend::StageVhs(const PostProcessSettings& s)
+void CpuPostProcessBackend::StageVhs(const FramePlan& plan)
 {
-    if (!s.vhsEnable || s.vhsWear <= 0.0f || m_width == 0 || m_height == 0) return;
-    const VhsFrame f = BuildVhsFrame(s, static_cast<int>(m_width), static_cast<int>(m_height));
     m_vhsIn = m_output;
-    RunVhsCpu(f, m_vhsIn.data(), m_output.data(), m_vhsWork);
+    RunVhsCpu(plan.vhs, m_vhsIn.data(), m_output.data(), m_vhsWork);
 }
 
 } // namespace bhr::post

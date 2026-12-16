@@ -10,6 +10,7 @@ add_library(PostProcessBackend STATIC
     ../PostProcessCore/PostSettingsJson.cpp
     ../PostProcessCore/PostEffects.cpp
     ../PostProcessCore/PostFrameBuilders.cpp
+    ../PostProcessCore/PostFramePlan.cpp
     ../PostProcessCore/Vhs.cpp
 )
 # The per-pixel effects are one source shared with the GPU chain: Shaders/Post/PostShared.hlsli

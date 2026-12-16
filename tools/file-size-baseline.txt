@@ -5,7 +5,7 @@ Source/App/Application.cpp	1169
 Source/App/Timeline.cpp	808
 Source/FlatSpace/SkyRenderer.cpp	758
 Source/ParticleBackend/CudaParticleBackend.cu	949
-Source/PostProcessBackend/CpuPostProcessBackend.cpp	658
+Source/PostProcessBackend/CpuPostProcessBackend.cpp	633
 Source/PostProcessCore/LensFlareModel.cpp	654
 Source/Renderer/Renderer.cpp	614
 Source/Trace/TileRenderer.cpp	865

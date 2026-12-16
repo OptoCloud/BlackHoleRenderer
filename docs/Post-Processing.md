@@ -27,6 +27,30 @@ flare sources, whole-image ghosts (drawn as point ghosts instead), and light sca
 by the faces of a cracked lens. Images too large for the GPU lens FFT fall back to the
 pyramid bloom there.
 
+### How the chain is organised
+
+The stages run in one fixed order, written once as data: `kPostStages` in
+`Source/PostProcessCore/PostFramePlan.h`, one row per stage with its phase.
+
+| Phase | Stages, in order |
+|---|---|
+| Linear (scene-referred HDR) | optics, smear (blooming spill), hits, bloom, flare |
+| Display (after the tone map) | composite, grain, Classic failure, link, VHS |
+| Output (8-bit sinks only) | dither |
+
+A compile-time check keeps the table honest: no display stage before a linear one, and the
+dither last. The dither is never run by the chain: the window, the VR eyes and PNG files
+dither when they quantise to 8 bits, so EXR outputs stay undithered.
+
+`PlanFrame(settings, w, h, caps, models)` makes every per-frame decision once, for both
+backends: which stages run, pyramid or lens bloom, the per-frame blocks (camera optics and
+frame, sensor registers, link events, VHS frame), and what the backend leaves out. A
+backend describes itself by its `PostCaps` (auto sources, image ghosts, crack scatter, the
+longest FFT, and whether grain and the Classic failure are fused into the composite pass,
+as on the GPU, or run as their own steps, as on the CPU). The plan is pure, so its
+decisions are tested on the CPU (`Tests/TestPostPlan.cpp`); the GPU's approximation notes
+come from it.
+
 ## Grading in the app
 
 The Post FX page and the render-mode Post-process step show the same controls on the

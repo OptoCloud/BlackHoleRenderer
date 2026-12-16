@@ -19,7 +19,8 @@
 //
 // Host-side models (flare PSF and ghost table, lens kernel spectrum, crack field) are
 // built on the CPU by the same code as the CPU backend, cached by settings, uploaded
-// when they change.
+// when they change. Which passes run and the per-frame blocks come from PlanFrame
+// (PostProcessCore/PostFramePlan.h), the same decisions the CPU backend makes.
 
 #include "Renderer/Buffer.h"
 #include "Renderer/ComputePass.h"
@@ -28,6 +29,7 @@
 #include "PostProcessCore/LensCrack.h"
 #include "PostProcessCore/LensFlareModel.h"
 #include "PostProcessCore/PostFrameBuilders.h"
+#include "PostProcessCore/PostFramePlan.h"
 
 #include <vk_mem_alloc.h>
 #include <vulkan/vulkan.h>
@@ -58,13 +60,14 @@ struct GpuPostContext
 class GpuPostChain
 {
 public:
-    // Bits of LastApproximations(): where this frame's grade differs from the CPU export.
+    // Bits of LastApproximations(): where this frame's grade differs from the CPU export
+    // (decided by PlanFrame, PostProcessCore/PostFramePlan.h).
     enum Approx : uint32_t
     {
-        kApproxAutoSources   = 1u << 0,
-        kApproxImageGhosts   = 1u << 1,
-        kApproxCrackScatter  = 1u << 2,
-        kApproxLensGridLimit = 1u << 3,
+        kApproxAutoSources   = post::kPostApproxAutoSources,
+        kApproxImageGhosts   = post::kPostApproxImageGhosts,
+        kApproxCrackScatter  = post::kPostApproxCrackScatter,
+        kApproxLensGridLimit = post::kPostApproxLensGridLimit,
     };
 
     GpuPostChain() = default;
