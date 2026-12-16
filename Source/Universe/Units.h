@@ -1,6 +1,6 @@
 #pragma once
 
-// App/Units.h - display units for distances and speeds (HUD, status bar, readouts).
+// Universe/Units.h - display units for distances and speeds (HUD, status bar, readouts).
 // No GUI and no GPU, so it is unit-tested (Tests/TestUnits.cpp).
 //
 // The scene works in geometric units: lengths in M = G M_bh / c^2 (world units are

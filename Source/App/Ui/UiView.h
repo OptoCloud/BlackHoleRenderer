@@ -7,7 +7,7 @@
 // (App/Ui/UiCommands.h). No Vulkan, ImGui or GLFW here.
 
 #include "App/State/ModeState.h"
-#include "App/Units.h"
+#include "Universe/Units.h"
 #include "Utils/Math.h"
 
 #include <algorithm>
@@ -63,7 +63,7 @@ struct UiView
     // HUD readouts of the camera around the traced body.
     double rOverM = 0.0, altOverM = 0.0, latDeg = 0.0;   // Kerr radius, above the horizon, latitude
     double spinOverM  = 0.0;            // a/M
-    double metresPerM = 1.0;            // the display units' scale (App/Units.h)
+    double metresPerM = 1.0;            // the display units' scale (Universe/Units.h)
     double yawRad = 0.0, pitchRad = 0.0, rollRad = 0.0, fovYRad = 0.0;   // the camera
     double attPitchDeg = 0.0, attRollRad = 0.0, attHeadingDeg = 0.0;      // attitude in the HUD frame
     double flightSpeed = 0.0;           // c, seen by the local non-rotating observer
@@ -92,7 +92,7 @@ struct UiView
     [[nodiscard]] bool Realtime() const { return effective != RenderMode::Full; }
 };
 
-// Display values in the HUD's chosen units (App/Units.h; unit indices from HudState).
+// Display values in the HUD's chosen units (Universe/Units.h; unit indices from HudState).
 [[nodiscard]] inline units::Value HudDist(const UiView& v, int distUnit, double inM)
 {
     return units::ToDist(inM, v.metresPerM,

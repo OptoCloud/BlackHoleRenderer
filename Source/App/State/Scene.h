@@ -11,7 +11,7 @@
 // at the world origin, registered at construction with its ObjectId (HomeHoleId); the tracer
 // draws it (Application::TracedBody()).
 
-#include "App/UniverseNav.h"
+#include "Universe/UniverseNav.h"
 #include "BlackHole/BlackHoleParams.h"
 #include "Scene/Camera.h"
 #include "Universe/ActiveSet.h"
@@ -54,7 +54,7 @@ void SyncNav(Scene& scene, const BlackHoleParams& body);
 struct Scene
 {
     Camera              camera;
-    UniverseNav         nav;            // the camera's tiered, exact position (App/UniverseNav.h)
+    UniverseNav         nav;            // the camera's tiered, exact position (Universe/UniverseNav.h)
     universe::ActiveSet objects;        // the bounded set of objects around the camera
     uint64_t            worldSeed = kDefaultWorldSeed;
     double              navScale  = 0.0;   // metres per world unit `nav` was configured with

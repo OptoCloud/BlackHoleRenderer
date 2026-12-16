@@ -1,10 +1,10 @@
-// The camera's tiered place (App/UniverseNav.h): placing, exact moves and the derived
+// The camera's tiered place (Universe/UniverseNav.h): placing, exact moves and the derived
 // hole-relative position.
 
 #include <gtest/gtest.h>
 
-#include "App/UniverseNav.h"
-#include "App/Units.h"
+#include "Universe/UniverseNav.h"
+#include "Universe/Units.h"
 
 #include <cmath>
 #include <limits>

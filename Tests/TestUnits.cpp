@@ -1,8 +1,8 @@
-// Display units (App/Units.h): conversions and the Auto choice.
+// Display units (Universe/Units.h): conversions and the Auto choice.
 
 #include <gtest/gtest.h>
 
-#include "App/Units.h"
+#include "Universe/Units.h"
 
 #include <cstring>
 

@@ -1,6 +1,6 @@
 #pragma once
 
-// App/UniverseNav.h - the camera's place in the tiered universe (Universe/Coords.h), kept
+// Universe/UniverseNav.h - the camera's place in the tiered universe (Universe/Coords.h), kept
 // exact, and the hole-relative position the renderer wants derived from it. Pure CPU, so it is
 // unit-tested (Tests/TestUniverseNav.cpp).
 //
