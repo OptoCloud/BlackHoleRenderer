@@ -26,6 +26,8 @@ add_executable(BlackHoleTests
     TestUserSettings.cpp
     # App GUI helpers that need no window, and the post block of settings and scenarios.
     TestUiFormat.cpp
+    # Every saved field of the params and post JSON round-trips; missing keys keep defaults.
+    TestJsonRoundTrip.cpp
     # GUI shell state machine, and the app's ImGui panels laid out offscreen (no window).
     TestUiShell.cpp
     TestGuiLayout.cpp

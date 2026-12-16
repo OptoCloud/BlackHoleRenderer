@@ -47,6 +47,7 @@ Do not run the GPU suites while a long render is using the same GPU. They compet
 | `PlaybackStrip` | TestPlaybackStrip.cpp | The timeline playback strip layout and key names | CPU |
 | `FarTier` | TestFarTier.cpp | Distance-tier thresholds, mass scaling, hysteresis, culling | CPU |
 | `Units`, `Env`, `ThreadPool` | TestUnits.cpp, TestEnv.cpp, TestThreadPool.cpp | Display units, environment parsing, the worker pool | CPU |
+| `JsonRoundTrip` | TestJsonRoundTrip.cpp | Every saved field of the params JSON (timelines, presets, scenarios) and of the post grade JSON (settings, scenarios) survives a write and a read with a non-default value; keys missing from an older file keep their defaults; the params table covers every member of `BlackHoleParams` except the runtime-only ones | CPU |
 | `UserSettings` | TestUserSettings.cpp | `user/settings.json`: missing, malformed, unknown and out-of-range keys, atomic write, save debounce | CPU |
 | `UiShell` | TestUiShell.cpp | The GUI state machine (Escape, Tab, when the playback strip and timeline dock show) | CPU |
 | `GuiLayout` | TestGuiLayout.cpp | The app's ImGui panels laid out offscreen at real window sizes (no window, nothing drawn) | CPU |
