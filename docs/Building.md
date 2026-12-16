@@ -77,7 +77,7 @@ and `release` reconfigures the same `build/`.
 
 ## Linux
 
-CI builds and tests on `ubuntu-24.04` with Vulkan SDK 1.3.296.0. The system packages it
+CI builds and tests on `ubuntu-24.04` with Vulkan SDK 1.4.370.0. The system packages it
 installs (needed by the vcpkg ports for GLFW and GL):
 
 ```

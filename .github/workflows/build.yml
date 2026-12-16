@@ -93,7 +93,12 @@ jobs:
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_NOHASHDIR: 'true'
       CCACHE_MAXSIZE: 2G
-      VK_VER: 1.3.296.0
+      # LunarG serves only its recent SDKs (https://vulkan.lunarg.com/sdk/versions/<os>.json)
+      # and prunes old ones: a pruned VK_VER fails the download steps below with a message
+      # saying so (a cache hit still works). To move on: pick a version listed for both
+      # linux and windows and take the three SHA-256s from
+      # https://vulkan.lunarg.com/sdk/sha/<version>/<os>/<file>.json.
+      VK_VER: 1.4.370.0
 
     defaults:
       run:
@@ -188,22 +193,27 @@ jobs:
           "CC=cl", "CXX=cl" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       # Vulkan SDK (headers, loader, DXC) straight from LunarG, checked against LunarG's
-      # published SHA-256 (vulkan.lunarg.com/sdk/sha/<version>/<os>/<file>.txt), and cached.
+      # published SHA-256 (vulkan.lunarg.com/sdk/sha/<version>/<os>/<file>.txt), and cached
+      # together with the Windows runtime, so a cache hit downloads nothing.
       - name: Restore Vulkan SDK
         id: vulkan-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.os == 'Windows' && 'C:\VulkanSDK' || format('{0}/vulkan', runner.temp) }}
-          key: vulkan-sdk-${{ runner.os }}-${{ env.VK_VER }}
+          key: vulkan-sdk-rt-${{ runner.os }}-${{ env.VK_VER }}
 
       - name: Install Vulkan SDK (Linux)
         if: runner.os == 'Linux' && steps.vulkan-cache.outputs.cache-hit != 'true'
         timeout-minutes: 15
         env:
-          VK_SHA: 79b0a1593dadc46180526250836f3e53688a9a5fb42a0e5859eb72316dc4d53e
+          VK_SHA: bb620dd5874ca198e07aebaff9a5824af6dc15074927dc93c43dc525bf42fdc4
         run: |
           f="vulkansdk-linux-x86_64-$VK_VER.tar.xz"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$f" "https://sdk.lunarg.com/sdk/download/$VK_VER/linux/$f"
+          url="https://sdk.lunarg.com/sdk/download/$VK_VER/linux/$f"
+          if ! curl -fsSL --retry 3 -o "$RUNNER_TEMP/$f" "$url"; then
+            echo "::error::cannot download $url: LunarG may have pruned Vulkan SDK $VK_VER; update VK_VER and the SHA-256s (see the comment at VK_VER)"
+            exit 1
+          fi
           echo "$VK_SHA  $RUNNER_TEMP/$f" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/vulkan"
           tar -xJf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP/vulkan" "$VK_VER/x86_64"
@@ -216,43 +226,50 @@ jobs:
           echo "$sdk/bin" >> "$GITHUB_PATH"
           echo "LD_LIBRARY_PATH=$sdk/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
 
-      - name: Install Vulkan SDK (Windows)
+      # Installs the SDK, and the vulkan-1.dll loader so the test executable can start:
+      # taken from LunarG's runtime components zip into C:\VulkanSDK\VulkanRT-<version>
+      # (the runtime installer, VulkanRT-*.exe /S, never returned on the runner). Both sit
+      # in the cached C:\VulkanSDK folder.
+      - name: Install Vulkan SDK and loader (Windows)
         if: runner.os == 'Windows' && steps.vulkan-cache.outputs.cache-hit != 'true'
         timeout-minutes: 15
         shell: pwsh
         env:
-          VK_SDK_SHA: acb4ae0786fd3e558f8b3c36cc3eba91638984217ba8a6795ec64d2f9ffd8c4b
+          VK_SDK_SHA: 05b984f7279c82b5e4cee9db326ade1f759230fa07a37f5f1f486f158f3a4102
+          VK_RT_SHA: c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f
         run: |
           $ErrorActionPreference = 'Stop'
-          $name = "VulkanSDK-$env:VK_VER-Installer.exe"
-          $exe = Join-Path $env:RUNNER_TEMP $name
-          Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$env:VK_VER/windows/$name" -OutFile $exe
-          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $env:VK_SDK_SHA) { throw "checksum mismatch: $name" }
+          function Get-LunarG([string]$file, [string]$sha) {
+            $url = "https://sdk.lunarg.com/sdk/download/$env:VK_VER/windows/$file"
+            $out = Join-Path $env:RUNNER_TEMP $file
+            try { Invoke-WebRequest -Uri $url -OutFile $out }
+            catch { throw "cannot download ${url}: LunarG may have pruned Vulkan SDK $env:VK_VER; update VK_VER and the SHA-256s (see the comment at VK_VER). $_" }
+            if ((Get-FileHash $out -Algorithm SHA256).Hash -ne $sha) { throw "checksum mismatch: $file" }
+            return $out
+          }
+          $exe = Get-LunarG "vulkansdk-windows-X64-$env:VK_VER.exe" $env:VK_SDK_SHA
           $p = Start-Process $exe -ArgumentList "--root C:\VulkanSDK\$env:VK_VER --accept-licenses --default-answer --confirm-command install" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Vulkan SDK installer failed: $($p.ExitCode)" }
+          $name = "VulkanRT-X64-$env:VK_VER-Components"
+          $zip = Get-LunarG "$name.zip" $env:VK_RT_SHA
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          $dll = Join-Path $env:RUNNER_TEMP "$name\x64\vulkan-1.dll"
+          if (-not (Test-Path $dll)) { throw "no x64\vulkan-1.dll in $name.zip" }
+          $rt = "C:\VulkanSDK\VulkanRT-$env:VK_VER"
+          New-Item -ItemType Directory -Force $rt | Out-Null
+          Copy-Item $dll $rt
 
-      # The vulkan-1.dll loader, so the test executable can start: taken from LunarG's
-      # runtime components zip and put on PATH (the runtime installer, VulkanRT-*.exe /S,
-      # never returned on the runner). Then the SDK on PATH and in VULKAN_SDK.
-      - name: Install Vulkan loader and point at the SDK (Windows)
+      - name: Point at the Vulkan SDK and loader (Windows)
         if: runner.os == 'Windows'
-        timeout-minutes: 5
         shell: pwsh
-        env:
-          VK_RT_SHA: e0429f91cf356fe99e381f7d22e568ac81945669f1be1772d933a0d189230452
         run: |
           $ErrorActionPreference = 'Stop'
-          $name = "VulkanRT-$env:VK_VER-Components"
-          $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
-          Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$env:VK_VER/windows/$name.zip" -OutFile $zip
-          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:VK_RT_SHA) { throw "checksum mismatch: $name.zip" }
-          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
-          $dir = Join-Path $env:RUNNER_TEMP "$name\x64"
-          if (-not (Test-Path "$dir\vulkan-1.dll")) { throw "no vulkan-1.dll in $name.zip" }
           $root = "C:\VulkanSDK\$env:VK_VER"
+          $rt = "C:\VulkanSDK\VulkanRT-$env:VK_VER"
           if (-not (Test-Path "$root\Bin\dxc.exe")) { throw "no Vulkan SDK at $root" }
+          if (-not (Test-Path "$rt\vulkan-1.dll")) { throw "no vulkan-1.dll in $rt" }
           "VULKAN_SDK=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "$dir", "$root\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          "$rt", "$root\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
       - name: Configure
         run: |
