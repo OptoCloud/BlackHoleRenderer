@@ -38,6 +38,7 @@ add_executable(BlackHoleTests
     TestJsonRoundTrip.cpp
     # GUI shell state machine, and the app's ImGui panels laid out offscreen (no window).
     TestUiShell.cpp
+    TestUiCommands.cpp
     TestGuiLayout.cpp
     TestPlaybackStrip.cpp
     TestEnv.cpp

@@ -1,0 +1,125 @@
+// The GUI's side effects: every command the panels pushed this frame (App/Ui/UiCommands.h)
+// runs here, in push order, at one fixed point right after the GUI.
+
+#include "Application.h"
+#include "AppUtil.h"
+#include "App/Ui/UiHelpers.h"
+#include "Utils/Log.h"
+
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
+
+#include <filesystem>
+#include <string>
+#include <system_error>
+
+namespace bhr {
+
+void Application::ExecUiCommands()
+{
+    // The main menu's selection, then a job on it (Then::Still / Then::Sequence).
+    auto enterRender = [this](const cmd::EnterRender& c) {
+        if (c.then != cmd::EnterRender::Then::Sequence)
+        {
+            if (EnterRender() && c.then == cmd::EnterRender::Then::Still)
+                StartStillJob(c.path, false);
+            return;
+        }
+        // Load the timeline before leaving the menu, so a bad path is reported there.
+        Timeline probe;
+        std::string err;
+        if (!probe.Load(c.path, TracedBody(), err))
+            m_startup.status = "Could not load timeline " + c.path + ": " + err;
+        else if (EnterRender())
+        {
+            // EnterRender may load a scenario, which carries its own timeline path: the one
+            // typed in the menu wins, and a failed reload stops the job.
+            CopyTo(m_timelineUi.path, c.path);
+            if (m_timeline.Load(c.path, TracedBody(), err))
+                StartSequenceJob(c.dir, c.name, false);
+            else
+                ShowToast("Could not load timeline " + c.path + ": " + err, 5.0);
+        }
+    };
+    auto saveScenario = [this](const cmd::SaveScenario& c) {
+        std::string err;
+        const bool ok = SaveScenario(c.path, err);
+        if (ok) AddRecent(c.path);
+        std::string text = ok ? "Saved " + c.path : "Save failed: " + err;
+        if (c.report == cmd::Report::Toast) ShowToast(std::move(text), 3.5);
+        else                                m_startup.status = std::move(text);
+    };
+    auto loadScenario = [this](const cmd::LoadScenario& c) {
+        std::string err;
+        if (LoadScenario(c.path, err)) { m_startup.status = "Loaded " + c.path; AddRecent(c.path); }
+        else                           m_startup.status = "Load failed: " + err;
+    };
+    auto setKey = [this](const cmd::SetKey& c) {
+        if (c.index >= m_timeline.keys.size())
+            return;
+        TimelineKey& k = m_timeline.keys[c.index];
+        std::string name = std::move(k.name);
+        k = CaptureKey(k.t);
+        k.name = std::move(name);           // "Set" replaces the view, not the event name
+    };
+
+    Exec(m_uiCmds, Overloaded{
+        [&](const cmd::StartStillJob& c)     { StartStillJob(c.path, c.exitWhenDone); },
+        [&](const cmd::StartSequenceJob& c)  { StartSequenceJob(c.dir, c.name, c.exitWhenDone); },
+        [&](const cmd::FinishJob& c)         { FinishJob(c.ok, c.message); },
+        [&](const cmd::StartQuickRender&)    { StartQuickRender(); },
+        [&](const cmd::EnterRenderStudio&)   { EnterRenderStudio(); },
+        [&](const cmd::ExitRenderStudio&)    { ExitRenderStudio(); },
+        [&](const cmd::StartStudioRender&)   { StartStudioRender(); },
+        [&](const cmd::StopStudioRender&)    { StopStudioRender(); },
+        [&](const cmd::SaveStudioExr& c)     {
+            m_shellUi.studioStatus = WriteCaptureExr(c.path, BuildScreenshotMetadata()) ? "Saved " + c.path
+                                                                                        : "Could not write " + c.path;
+        },
+        [&](const cmd::EnterRender& c)       { enterRender(c); },
+        [&](const cmd::SaveScenario& c)      { saveScenario(c); },
+        [&](const cmd::LoadScenario& c)      { loadScenario(c); },
+        [&](const cmd::ApplyPreset& c)       {
+            ApplyPreset(c.index);
+            m_startup.status = std::string("Preset: ") + PresetName(c.index);
+        },
+        [&](const cmd::SetUiState& c)        { SetUiState(c.state); },
+        [&](const cmd::ApplyShell& c)        { ApplyShell(c.next); },
+        [&](const cmd::ExitToMenu&)          {
+            SaveSession();
+            std::error_code ec;
+            m_startup.hasLastSession = std::filesystem::exists(kLastSession, ec);
+            m_startup.status.clear();
+            SetUiState(UiState::Startup);
+        },
+        [&](const cmd::Quit&)                { glfwSetWindowShouldClose(m_window.GetHandle(), GLFW_TRUE); },
+        [&](const cmd::Relaunch& c)          {
+            m_relaunch = true;
+            m_relaunchVR = c.vr;
+            glfwSetWindowShouldClose(m_window.GetHandle(), GLFW_TRUE);
+        },
+        [&](const cmd::ShowToast& c)         { ShowToast(c.text, c.seconds); },
+        [&](const cmd::SetFlightMode& c)     { SetFlightMode(c.on); },
+        [&](const cmd::StopShip&)            { StopShip(); },
+        [&](const cmd::LevelShip&)           { LevelShip(); },
+        [&](const cmd::FlyToStar& c)         { FlyToStar(c.star); },
+        [&](const cmd::RecenterVR&)          { RecenterVR(); },
+        [&](const cmd::TogglePlay&)          { TogglePlay(m_player, m_timeline.Duration()); },
+        [&](const cmd::StopPlayback&)        { StopPlayback(); },
+        [&](const cmd::SeekTimeline& c)      { SeekTimeline(c.t); },
+        [&](const cmd::AddKey& c)            {
+            m_timeline.AddKey(CaptureKey(c.t));
+            if (c.movePlayhead) m_player.playhead = c.t;
+        },
+        [&](const cmd::SetKey& c)            { setKey(c); },
+        [&](const cmd::LoadSceneMesh& c)     { LoadSceneMesh(c.path); },
+        [&](const cmd::ReloadSkyProcedural&) { ReloadSkyProcedural(); },
+        [&](const cmd::ReloadSkyEquirect& c) { ReloadSkyEquirect(c.path); },
+        [&](const cmd::ReloadSkyMergedCube& c) { ReloadSkyMergedCube(c.path); },
+        [&](const cmd::ReloadSkyCubeFaces& c)  { ReloadSkyCubeFaces(c.faces); },
+    });
+    if (const std::size_t dropped = m_uiCmds.TakeDropped())
+        LOG_WARN("GUI: {} commands dropped this frame (queue of {})", dropped, UiCommands::kCapacity);
+}
+
+} // namespace bhr

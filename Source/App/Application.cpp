@@ -1261,10 +1261,7 @@ void Application::MainLoop()
         PresentView(effective, pictureChanged);   // App/Present.cpp
 
         m_imgui->NewFrame();
-        if (headless)
-            DrawJobOverlay();
-        else
-            DrawUI();
+        DrawUI(/*jobOverlayOnly=*/headless);
         m_imgui->Render(
             m_renderer.GetCurrentCmd(),
             m_renderer.GetCurrentImageView(),
@@ -1672,7 +1669,7 @@ void Application::UpdateFlight(double dt, const bool* keys, double mouseDx, doub
     m_scene.camera.SetPosition(TracedBody().center + m_scene.nav.HoleRelative());
 }
 
-void Application::DrawUI()
+void Application::DrawPanels([[maybe_unused]] const UiView& view)
 {
     if (m_shell.ui == UiState::Startup)
     {

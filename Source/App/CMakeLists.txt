@@ -26,6 +26,7 @@ add_executable(BlackHoleRenderer
     Present.cpp
     ScenarioIO.cpp
     SettingsIO.cpp
+    UiExec.cpp
     # The GUI: main menu, side panel, pause menu, render mode, HUD, timeline, stats.
     Ui/Cockpit.cpp
     Ui/CornerHud.cpp

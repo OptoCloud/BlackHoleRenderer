@@ -5,6 +5,7 @@
 // their features in Application.cpp.
 
 #include "Application.h"
+#include "VR/VRSystem.h"
 
 #include <imgui.h>
 
@@ -42,6 +43,59 @@ void Application::ApplyShell(const shell::State& next)
     m_shell.kind = next.kind;
     m_shell.pauseSub = next.pauseSub;
     SetUiState(next.ui);
+}
+
+void Application::DrawUI(bool jobOverlayOnly)
+{
+    const UiView view = MakeUiView();
+    if (jobOverlayOnly)
+        DrawJobOverlay();
+    else
+        DrawPanels(view);
+    ExecUiCommands();
+}
+
+// The GUI's snapshot of the frame (App/Ui/UiView.h), gathered once before the panels draw.
+UiView Application::MakeUiView() const
+{
+    UiView v;
+    v.now  = glfwGetTime();
+    v.dtMs = m_timer.DeltaTime() * 1000.0f;
+
+    v.effective       = EffectiveMode(m_mode, ModeIn());
+    v.quality         = EffectiveQuality(m_mode, JobActive());
+    v.traceComplete   = m_tile.IsComplete();
+    v.traceProgress   = m_tile.GetProgress();
+    v.traceSeconds    = m_tile.GetTraceSeconds();
+    v.traceMsPerFrame = m_tile.GetTraceMsPerFrame();
+    v.traceUnits      = m_tile.GetUnitsLastFrame();
+    v.previewSettled  = m_live.previewSettled;
+    const VkExtent2D ext = m_renderer.GetRenderExtent();
+    v.renderW = ext.width;
+    v.renderH = ext.height;
+    v.renderOffscreen = m_renderer.HasRenderExtentOverride();
+    v.passMs = &m_renderer.GetTimestamps().GetAllTimesMs();
+
+    v.jobActive    = JobActive();
+    v.vrActive     = m_vr->IsActive();
+    v.renderLocked = RenderLocked();
+    v.lockReason   = LockReason();
+    v.flightActive = FlightActive();
+    v.freeFly      = m_scene.camera.GetMode() == CameraMode::FreeFly;
+
+    const BlackHoleParams& bp = TracedBody();
+    HudValues(v.rOverM, v.altOverM, v.latDeg);
+    v.spinOverM  = bp.spin / bp.mass;
+    v.metresPerM = units::MetresPerM(bp.bhLog10SolarMass);
+    v.yawRad   = m_scene.camera.GetYaw();
+    v.pitchRad = m_scene.camera.GetPitch();
+    v.rollRad  = m_scene.camera.GetRoll();
+    v.fovYRad  = m_scene.camera.GetFovY();
+    HudAttitude(v.attPitchDeg, v.attRollRad, v.attHeadingDeg);
+    v.flightSpeed = FlightSpeed();
+    v.telemetry   = CurrentTelemetry();
+    v.binds       = &m_binds;
+    return v;
 }
 
 // ============================================================================

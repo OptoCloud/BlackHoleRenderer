@@ -1,0 +1,76 @@
+#pragma once
+
+// App/Ui/UiView.h - what the GUI reads about the frame, gathered once per frame before the
+// panels draw (Application::MakeUiView): the trace status, the render lock, the job, the
+// HUD readouts. The panels take it by const reference, together with the state structs they
+// edit, and never reach into the renderers; side effects go out as commands
+// (App/Ui/UiCommands.h). No Vulkan, ImGui or GLFW here.
+
+#include "App/State/ModeState.h"
+#include "App/Units.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+
+namespace bhr {
+
+class KeyBindings;
+struct TimelineTelemetry;
+
+struct UiView
+{
+    double now   = 0.0;             // seconds, glfwGetTime
+    float  dtMs  = 0.0f;            // this frame's duration
+
+    // What draws the view and how far it is.
+    RenderMode  effective = RenderMode::Progressive;
+    FullQuality quality   = FullQuality::Final;   // of the full render (a job's when one runs)
+    bool     traceComplete    = true;   // the full render has converged
+    double   traceProgress    = 0.0;    // 0..1
+    double   traceSeconds     = 0.0;
+    double   traceMsPerFrame  = 0.0;
+    uint32_t traceUnits       = 0;      // trace units dispatched last frame
+    bool     previewSettled   = false;  // the preview stopped tracing (nothing changed)
+    uint32_t renderW = 0, renderH = 0;  // the traced image
+    bool     renderOffscreen  = false;  // a render size that is not the window's
+    const std::unordered_map<std::string, float>* passMs = nullptr;   // GPU pass timings
+
+    // Modes and locks.
+    bool        jobActive    = false;
+    bool        vrActive     = false;
+    bool        renderLocked = false;
+    const char* lockReason   = "";
+    bool        flightActive = false;   // flight mode in free-fly
+    bool        freeFly      = false;   // the camera is in free-fly (not orbit)
+
+    // HUD readouts of the camera around the traced body.
+    double rOverM = 0.0, altOverM = 0.0, latDeg = 0.0;   // Kerr radius, above the horizon, latitude
+    double spinOverM  = 0.0;            // a/M
+    double metresPerM = 1.0;            // the display units' scale (App/Units.h)
+    double yawRad = 0.0, pitchRad = 0.0, rollRad = 0.0, fovYRad = 0.0;   // the camera
+    double attPitchDeg = 0.0, attRollRad = 0.0, attHeadingDeg = 0.0;      // attitude in the HUD frame
+    double flightSpeed = 0.0;           // c, seen by the local non-rotating observer
+    const TimelineTelemetry* telemetry = nullptr;   // at the playhead, while the camera is there
+
+    const KeyBindings* binds = nullptr;
+
+    // A full render is tracing.
+    [[nodiscard]] bool Tracing() const { return effective == RenderMode::Full && !traceComplete; }
+    [[nodiscard]] bool Realtime() const { return effective != RenderMode::Full; }
+};
+
+// Display values in the HUD's chosen units (App/Units.h; unit indices from HudState).
+[[nodiscard]] inline units::Value HudDist(const UiView& v, int distUnit, double inM)
+{
+    return units::ToDist(inM, v.metresPerM,
+                         static_cast<units::Dist>(std::clamp(distUnit, 0, static_cast<int>(units::Dist::Count) - 1)));
+}
+[[nodiscard]] inline units::Value HudSpeed(int speedUnit, double inC)
+{
+    return units::ToSpeed(inC, static_cast<units::Speed>(std::clamp(speedUnit, 0, static_cast<int>(units::Speed::Count) - 1)));
+}
+
+} // namespace bhr

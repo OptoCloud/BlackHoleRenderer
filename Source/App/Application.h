@@ -24,6 +24,8 @@
 #include "RenderJob.h"
 #include "SkyUi.h"
 #include "Ui/UiState.h"
+#include "Ui/UiCommands.h"
+#include "Ui/UiView.h"
 #include "VrState.h"
 #include "State/CameraMotion.h"
 #include "State/DesktopInput.h"
@@ -64,7 +66,7 @@ public:
     // Head-mounted display mode, chosen before Run(). SteamVR falls back to the
     // desktop when no runtime/headset is found; Simulated needs neither (a fake
     // stereo headset, for testing the VR path). Also settable with BHR_VR=1|sim.
-    enum class VRRequest { Off, SteamVR, Simulated };
+    using VRRequest = VrLaunch;     // App/Ui/UiCommands.h
     void RequestVR(VRRequest request) { m_vrRequest = request; }
 
     // Headless render, chosen before Run() (App/RenderJob.h); GetExitCode: 0 ok, 2 failed.
@@ -94,7 +96,12 @@ private:
     // change (minimize/restore) the traced frame is kept.
     void HandleResize(bool sceneChanged = true);
     void ProcessInput();
-    void DrawUI();
+    // The GUI: this frame's view (MakeUiView), the panels, then their commands (ExecUiCommands,
+    // App/UiExec.cpp). jobOverlayOnly: a headless job draws its progress overlay only.
+    void DrawUI(bool jobOverlayOnly = false);
+    void DrawPanels(const UiView& view);
+    [[nodiscard]] UiView MakeUiView() const;
+    void ExecUiCommands();
     void Shutdown();
 
     // "Sky" tab: layout dropdown, path field(s), Load button,
@@ -331,6 +338,7 @@ private:
     FilesUiState   m_files;              // scene-mesh path field (App/Ui/UiState.h)
     HudState       m_hud;
     SidePanelState m_panel;
+    UiCommands     m_uiCmds;             // what the GUI asked for this frame (App/Ui/UiCommands.h)
 
     // ---- Render lock ---------------------------------------------------------
     // Locked = nothing that would restart the full render is accepted: camera
