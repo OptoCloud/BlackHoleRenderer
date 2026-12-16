@@ -154,14 +154,14 @@ void ParticleSim::Step(double dt, bool downloadStates)
 
         physics::GeoState s = SeedOne();
         m_p[i] = s;                          // host snapshot: respawn shows this frame
-        m_reseedIdx.push_back((int)i);
+        m_reseedIdx.push_back(static_cast<int>(i));
         m_reseedState.push_back(s);
     }
 
     // Push only the recycled particles back to the backend (scatter), so the
     // device stays in sync without re-uploading the whole set.
     if (!m_reseedIdx.empty())
-        m_backend->Reseed(m_reseedIdx.data(), m_reseedState.data(), (int)m_reseedIdx.size());
+        m_backend->Reseed(m_reseedIdx.data(), m_reseedState.data(), static_cast<int>(m_reseedIdx.size()));
 }
 
 } // namespace bhr::particlelab

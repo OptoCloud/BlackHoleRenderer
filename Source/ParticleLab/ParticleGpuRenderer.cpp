@@ -150,7 +150,7 @@ void ParticleGpuRenderer::EnsureCapacity(uint32_t frame, uint32_t count)
 
     uint32_t cap = count + count / 2 + 256;        // grow with slack
     m_buffers[frame].Destroy(m_allocator);
-    m_buffers[frame].Create(m_allocator, (VkDeviceSize)cap * sizeof(GpuPoint),
+    m_buffers[frame].Create(m_allocator, static_cast<VkDeviceSize>(cap) * sizeof(GpuPoint),
                             VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VMA_MEMORY_USAGE_CPU_TO_GPU);
     m_capacity[frame] = cap;
 
@@ -186,7 +186,7 @@ void ParticleGpuRenderer::Record(VkCommandBuffer cmd, uint32_t frame,
         if (count > 0 && src.cpuPoints)
         {
             void* dst = m_buffers[frame].Map(m_allocator);
-            std::memcpy(dst, src.cpuPoints, (size_t)count * sizeof(GpuPoint));
+            std::memcpy(dst, src.cpuPoints, static_cast<size_t>(count) * sizeof(GpuPoint));
             m_buffers[frame].Unmap(m_allocator);
         }
         set = m_sets[frame];
@@ -202,10 +202,10 @@ void ParticleGpuRenderer::Record(VkCommandBuffer cmd, uint32_t frame,
     pc.view[2] = rp.pointRadius; pc.view[3] = rp.rInner;
     pc.misc[0] = rp.rOuter;  pc.misc[1] = rp.exposure;
     pc.misc[2] = rp.horizonCenter.x; pc.misc[3] = rp.horizonCenter.y;
-    pc.misc2[0] = rp.horizonRadius;  pc.misc2[1] = (float)count;
+    pc.misc2[0] = rp.horizonRadius;  pc.misc2[1] = static_cast<float>(count);
     pc.misc2[2] = rp.background.x;    pc.misc2[3] = rp.background.y;
     pc.misc3[0] = rp.background.z;
-    pc.misc3[1] = (float)rp.colorMode;
+    pc.misc3[1] = static_cast<float>(rp.colorMode);
     pc.misc3[2] = rp.tempMin;
     pc.misc3[3] = rp.tempMax;
 

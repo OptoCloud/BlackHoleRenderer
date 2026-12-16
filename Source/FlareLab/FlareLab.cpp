@@ -74,7 +74,7 @@ private:
         if (const char* sc = std::getenv("FLARELAB_SCENE"))
         {
             int idx = std::atoi(sc);
-            if (idx >= 0 && idx < (int)SceneType::Count) m_scene = (SceneType)idx;
+            if (idx >= 0 && idx < static_cast<int>(SceneType::Count)) m_scene = static_cast<SceneType>(idx);
         }
 
         // Lab-friendly defaults: flare on so it shows immediately.
@@ -92,7 +92,7 @@ private:
         const uint32_t w = m_post.Width(), h = m_post.Height();
         if (m_sceneDirty)
         {
-            GenerateScene(m_scene, m_sceneParams, (int)w, (int)h, m_post.InputBuffer(), m_sceneLights);
+            GenerateScene(m_scene, m_sceneParams, static_cast<int>(w), static_cast<int>(h), m_post.InputBuffer(), m_sceneLights);
             m_sceneDirty = false;
         }
 
@@ -110,7 +110,7 @@ private:
         m_post.Apply(m_settings);
 
         // Upload the graded RGBA16F result into the GENERAL-layout display image.
-        const VkDeviceSize bytes = (VkDeviceSize)w * h * 8;
+        const VkDeviceSize bytes = static_cast<VkDeviceSize>(w) * h * 8;
         Buffer staging;
         staging.Create(m_allocator, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VMA_MEMORY_USAGE_CPU_ONLY);
         std::memcpy(staging.Map(m_allocator), m_post.OutputBuffer(), bytes);
@@ -140,7 +140,7 @@ private:
     // produces a verifiable artifact without an interactive window.
     void DumpOutputPng(const char* path)
     {
-        const int w = (int)m_post.Width(), h = (int)m_post.Height();
+        const int w = static_cast<int>(m_post.Width()), h = static_cast<int>(m_post.Height());
         if (WriteHalf4Png(path, w, h, m_post.OutputBuffer()))
             LOG_INFO("FlareLab: wrote {} ({}x{})", path, w, h);
         else
@@ -208,10 +208,10 @@ private:
         ImGui::SeparatorText("Test scene");
         if (ImGui::BeginCombo("Scene", SceneName(m_scene)))
         {
-            for (int i = 0; i < (int)SceneType::Count; ++i)
+            for (int i = 0; i < static_cast<int>(SceneType::Count); ++i)
             {
-                bool sel = ((int)m_scene == i);
-                if (ImGui::Selectable(SceneName((SceneType)i), sel)) { m_scene = (SceneType)i; sceneCh = true; }
+                bool sel = (static_cast<int>(m_scene) == i);
+                if (ImGui::Selectable(SceneName(static_cast<SceneType>(i)), sel)) { m_scene = static_cast<SceneType>(i); sceneCh = true; }
             }
             ImGui::EndCombo();
         }
@@ -224,7 +224,7 @@ private:
         postCh |= ImGui::SliderFloat("Exposure EV", &s.exposureEV, -4.0f, 4.0f);
         postCh |= ImGui::SliderFloat("Gamma",       &s.gamma,       1.0f, 3.0f);
         const char* tmNames[] = {"None", "Reinhard", "ACES", "AgX"};
-        int tm = (int)s.tonemap;
+        int tm = static_cast<int>(s.tonemap);
         if (ImGui::Combo("Tonemap", &tm, tmNames, 4)) { s.tonemap = (TonemapOperator)tm; postCh = true; }
 
         ImGui::SeparatorText("Bloom");

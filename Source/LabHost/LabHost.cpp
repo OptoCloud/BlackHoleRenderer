@@ -168,10 +168,10 @@ void LabHost::BlitToSwapchain()
     VkImageBlit2 region{VK_STRUCTURE_TYPE_IMAGE_BLIT_2};
     region.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     region.srcSubresource.layerCount = 1;
-    region.srcOffsets[1] = {(int32_t)m_storage.GetWidth(), (int32_t)m_storage.GetHeight(), 1};
+    region.srcOffsets[1] = {static_cast<int32_t>(m_storage.GetWidth()), static_cast<int32_t>(m_storage.GetHeight()), 1};
     region.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     region.dstSubresource.layerCount = 1;
-    region.dstOffsets[1] = {(int32_t)sext.width, (int32_t)sext.height, 1};
+    region.dstOffsets[1] = {static_cast<int32_t>(sext.width), static_cast<int32_t>(sext.height), 1};
 
     VkBlitImageInfo2 blit{VK_STRUCTURE_TYPE_BLIT_IMAGE_INFO_2};
     blit.srcImage = src;  blit.srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;

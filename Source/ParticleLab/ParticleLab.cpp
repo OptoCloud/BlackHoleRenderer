@@ -112,27 +112,27 @@ private:
         if (const char* sp = std::getenv("PARTICLELAB_SPAWN"))
         {
             int idx = std::atoi(sp);
-            if (idx >= 0 && idx < (int)Spawn::Count) m_params.spawn = (Spawn)idx;
+            if (idx >= 0 && idx < static_cast<int>(Spawn::Count)) m_params.spawn = static_cast<Spawn>(idx);
         }
         if (const char* sv = std::getenv("PARTICLELAB_SPIN")) m_params.spin = std::atof(sv);
         if (const char* sc = std::getenv("PARTICLELAB_COUNT"))
             m_params.count = std::clamp(std::atoi(sc), 1, 1000000);
         if (std::getenv("PARTICLELAB_SPH")) m_sphParams.enabled = true;
-        if (const char* cl = std::getenv("PARTICLELAB_COOL")) m_sphParams.coolTime = (float)std::atof(cl);
-        if (const char* tv = std::getenv("PARTICLELAB_TURB")) m_sphParams.turbAlpha = (float)std::atof(tv);
-        if (const char* uv = std::getenv("PARTICLELAB_U0"))   m_sphParams.u0 = (float)std::atof(uv);
+        if (const char* cl = std::getenv("PARTICLELAB_COOL")) m_sphParams.coolTime = static_cast<float>(std::atof(cl));
+        if (const char* tv = std::getenv("PARTICLELAB_TURB")) m_sphParams.turbAlpha = static_cast<float>(std::atof(tv));
+        if (const char* uv = std::getenv("PARTICLELAB_U0"))   m_sphParams.u0 = static_cast<float>(std::atof(uv));
         if (std::getenv("PARTICLELAB_LEGACY"))   // the pre-review fluid: fixed h, no Balsara/stirring/conduction
         {
             m_sphParams.adaptiveH = false; m_sphParams.balsara = false; m_sphParams.turbAlpha = 0.0f;
             m_sphParams.condAlpha = 0.0f;  m_sphParams.localCooling = false;
             m_sphParams.alphaVisc = 1.0f;  m_sphParams.betaVisc = 2.0f;
         }
-        if (const char* tm = std::getenv("PARTICLELAB_TEMP")) { m_colorMode = 1; m_tempMax = (float)std::atof(tm); }
+        if (const char* tm = std::getenv("PARTICLELAB_TEMP")) { m_colorMode = 1; m_tempMax = static_cast<float>(std::atof(tm)); }
         if (std::getenv("PARTICLELAB_GAS")) m_gasMode = true;
         if (const char* mode=std::getenv("PARTICLELAB_VOLUME")) m_volumeMode=std::atoi(mode)!=0;
         if (const char* grid=std::getenv("PARTICLELAB_VOLUME_GRID")) m_volumeParams.gridSize=std::clamp(std::atoi(grid),32,96);
         if (const char* b=std::getenv("PARTICLELAB_VOLUME_BOUNCES")) m_volumeParams.bounces=std::clamp(std::atoi(b),0,2);
-        if (const char* e=std::getenv("PARTICLELAB_VOLUME_EMISSION")) m_volumeParams.emission=std::max(0.0f,(float)std::atof(e));
+        if (const char* e=std::getenv("PARTICLELAB_VOLUME_EMISSION")) m_volumeParams.emission=std::max(0.0f,static_cast<float>(std::atof(e)));
         if (std::getenv("PARTICLELAB_PAUSED")) m_playing=false;
         // Freeze the simulation after N frames so the volume accumulates one still snapshot.
         if (const char* pa=std::getenv("PARTICLELAB_PAUSE_AFTER")) m_pauseAfter=std::atol(pa);
@@ -173,7 +173,7 @@ private:
 
     void ResizeBuffers(uint32_t w, uint32_t h)
     {
-        m_w = (int)w; m_h = (int)h;   // GPU renderer owns the pixel buffers now
+        m_w = static_cast<int>(w); m_h = static_cast<int>(h);   // GPU renderer owns the pixel buffers now
     }
 
     // ---- CPU particle renderer --------------------------------------------
@@ -182,7 +182,7 @@ private:
         float ce = std::cos(m_el), se = std::sin(m_el);
         Vec3 eye(m_dist * ce * std::cos(m_az), m_dist * ce * std::sin(m_az), m_dist * se);
         Mat4 view = glm::lookAt(eye, Vec3(0.0f), Vec3(0, 0, 1));   // up = spin axis +z
-        float aspect = (float)m_w / (float)std::max(1, m_h);
+        float aspect = static_cast<float>(m_w) / static_cast<float>(std::max(1, m_h));
         Mat4 proj = glm::perspective(glm::radians(m_fovDeg), aspect, 0.1f, m_dist * 12.0f);
         return proj * view;
     }
@@ -207,11 +207,11 @@ private:
     {
         const Mat4 vp = ViewProj();
         rp.viewProj      = vp;
-        rp.width         = (float)m_w;
-        rp.height        = (float)m_h;
+        rp.width         = static_cast<float>(m_w);
+        rp.height        = static_cast<float>(m_h);
         rp.pointRadius   = m_gasMode ? m_gasScale * m_sphParams.h : m_pointRadius;   // gas: world blob scale * hMax
-        rp.rInner        = (float)m_params.rInner;
-        rp.rOuter        = (float)m_params.rOuter;
+        rp.rInner        = static_cast<float>(m_params.rInner);
+        rp.rOuter        = static_cast<float>(m_params.rOuter);
         rp.exposure      = m_exposure;
         rp.background    = Vec3(0.02f, 0.02f, 0.03f);
         rp.horizonCenter = Vec2(0.0f);
@@ -228,7 +228,7 @@ private:
         pts.clear();
         pts.reserve(m_sim.Particles().size() + (m_showRings ? 1024 : 0));
         for (const auto& s : m_sim.Particles())
-            pts.push_back({(float)s.x[1], (float)s.x[2], (float)s.x[3], GpuType::Particle});
+            pts.push_back({static_cast<float>(s.x[1]), static_cast<float>(s.x[2]), static_cast<float>(s.x[3]), GpuType::Particle});
 
         if (m_showRings)
         {
@@ -240,7 +240,7 @@ private:
                 for (int i = 0; i < 512; ++i)
                 {
                     double ph = (6.283185307179586 * i) / 512.0;
-                    pts.push_back({(float)(rr * std::cos(ph)), (float)(rr * std::sin(ph)), 0.0f, ty});
+                    pts.push_back({static_cast<float>(rr * std::cos(ph)), static_cast<float>(rr * std::sin(ph)), 0.0f, ty});
                 }
             }
         }
@@ -259,7 +259,7 @@ private:
         Vec3 right = glm::normalize(glm::cross(fwd, Vec3(0, 0, 1)));
         double rH = physics::OuterHorizon<double>(m_params.M, a);
         float ex, ey;
-        if (!Project(vp, right * (float)rH, ex, ey)) return -1.0f;
+        if (!Project(vp, right * static_cast<float>(rH), ex, ey)) return -1.0f;
         center = Vec2(cx, cy);
         return std::sqrt((ex - cx) * (ex - cx) + (ey - cy) * (ey - cy));
     }
@@ -268,8 +268,8 @@ private:
     {
         // The storage image already holds display-ready (tonemapped, gamma) colour
         // after the GPU tonemap pass — read it back and decode RGBA16F to 8-bit.
-        const uint32_t w = (uint32_t)m_w, h = (uint32_t)m_h;
-        const VkDeviceSize bytes = (VkDeviceSize)w * h * 8;   // 4 halfs/pixel
+        const uint32_t w = static_cast<uint32_t>(m_w), h = static_cast<uint32_t>(m_h);
+        const VkDeviceSize bytes = static_cast<VkDeviceSize>(w) * h * 8;   // 4 halfs/pixel
         Buffer staging;
         staging.Create(m_allocator, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VMA_MEMORY_USAGE_GPU_TO_CPU);
         ImmediateSubmit([&](VkCommandBuffer cmd) {
@@ -290,7 +290,7 @@ private:
         });
 
         const auto* src = static_cast<const geo::Half4*>(staging.Map(m_allocator));
-        const std::vector<uint8_t> rgb = Half4ToRgb8(src, (size_t)w * h);
+        const std::vector<uint8_t> rgb = Half4ToRgb8(src, static_cast<size_t>(w) * h);
         staging.Unmap(m_allocator);
         staging.Destroy(m_allocator);
 
@@ -362,7 +362,7 @@ private:
                 uint32_t cnt = 0;
                 uint32_t ringCount = m_showRings ? 1024u : 0u;
                 VkBuffer b = m_cudaBackend.ExtractRenderPoints(m_frames.FrameIndex(),
-                                 (float)m_params.rInner, (float)m_params.rOuter, ringCount,
+                                 static_cast<float>(m_params.rInner), static_cast<float>(m_params.rOuter), ringCount,
                                  /*colorByTemp*/ m_colorMode == 1, /*tempTop*/ m_tempMax, cnt);
                 if (b != VK_NULL_HANDLE) { src.externalBuffer = b; src.count = cnt; }
                 else interop = false;   // extract failed -> fall back to host path
@@ -372,7 +372,7 @@ private:
             {
                 BuildPoints(m_points);
                 src.cpuPoints = m_points.data();
-                src.count = (uint32_t)m_points.size();
+                src.count = static_cast<uint32_t>(m_points.size());
             }
             m_gpuRenderer.Record(m_frames.Current().commandBuffer, m_frames.FrameIndex(), src, rp);
             m_volumeReset=true;
@@ -416,13 +416,13 @@ private:
         ImGui::SeparatorText("Simulation");
         bool reset = false;
         const char* spawnNames[] = {"Disk", "Ring", "Infall", "Shell", "Jet"};
-        int sp = (int)m_params.spawn;
-        if (ImGui::Combo("Spawn", &sp, spawnNames, 5)) { m_params.spawn = (Spawn)sp; reset = true; }
+        int sp = static_cast<int>(m_params.spawn);
+        if (ImGui::Combo("Spawn", &sp, spawnNames, 5)) { m_params.spawn = static_cast<Spawn>(sp); reset = true; }
 
         // ImGui sliders are float; SimParams fields are double. Edit a float copy
         // and write back on change.
         auto sliderD = [&](const char* label, double& dst, float lo, float hi) {
-            float v = (float)dst;
+            float v = static_cast<float>(dst);
             if (ImGui::SliderFloat(label, &v, lo, hi)) { dst = v; reset = true; }
         };
         auto tip = [](const char* text) { if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text); };
@@ -518,7 +518,7 @@ private:
         ImGui::Checkbox("Play", &m_playing); ImGui::SameLine();
         if (ImGui::Button("Step")) m_stepOnce = true; ImGui::SameLine();
         if (ImGui::Button("Reset")) reset = true;
-        { float t = (float)m_dTau; if (ImGui::SliderFloat("dt / frame (coord. time)", &t, 0.2f, 10.0f)) m_dTau = t; }
+        { float t = static_cast<float>(m_dTau); if (ImGui::SliderFloat("dt / frame (coord. time)", &t, 0.2f, 10.0f)) m_dTau = t; }
 
         ImGui::SeparatorText("Camera / view");
         ImGui::SliderFloat("Azimuth",   &m_az, -3.1416f, 3.1416f);

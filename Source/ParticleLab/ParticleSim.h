@@ -45,7 +45,7 @@ public:
         m_backend = b;
         if (m_backend)
         {
-            if (!m_p.empty()) m_backend->Upload(m_p.data(), (int)m_p.size());
+            if (!m_p.empty()) m_backend->Upload(m_p.data(), static_cast<int>(m_p.size()));
             m_backend->SetSphParams(m_sph);   // re-apply on switch
         }
     }
@@ -75,7 +75,7 @@ public:
 
     const std::vector<physics::GeoState>& Particles() const { return m_p; }
     const SimParams& Params() const { return m_params; }
-    int    Alive() const { return (int)m_p.size(); }
+    int    Alive() const { return static_cast<int>(m_p.size()); }
     double Spin()  const { return m_params.spin; }
     double Mass()  const { return m_params.M; }
     double A()     const { return m_params.spin * m_params.M; }
