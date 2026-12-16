@@ -5,10 +5,26 @@
 
 #include "UI/UiKit.h"
 
+#include <array>
+#include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace bhr {
+
+// A fixed text buffer for an ImGui input field, and one filled with an initial text
+// (truncated, always terminated).
+template <std::size_t N>
+using TextBuf = std::array<char, N>;
+template <std::size_t N>
+constexpr TextBuf<N> MakeTextBuf(std::string_view text)
+{
+    TextBuf<N> b{};
+    for (std::size_t i = 0; i < text.size() && i + 1 < N; ++i)
+        b[i] = text[i];
+    return b;
+}
 
 // Render mode (R): set up, trace, grade.
 enum class StudioStep { Setup, Rendering, Post };
@@ -70,16 +86,16 @@ struct ShellUiState
 // File fields that are not part of a scenario panel: the scene mesh import.
 struct FilesUiState
 {
-    char        meshPath[512] = {};
+    TextBuf<512> meshPath{};
     std::string meshStatus;
 };
 
 // The Timeline group's file fields (App/Ui/TimelineUi.cpp and the main menu's render-job page).
 struct TimelineUiState
 {
-    char        path[512]       = "timeline.json";
-    char        seqDir[512]     = "frames";      // sequence output directory
-    char        seqName[128]    = "shot";        // sequence file prefix
+    TextBuf<512> path    = MakeTextBuf<512>("timeline.json");
+    TextBuf<512> seqDir  = MakeTextBuf<512>("frames");   // sequence output directory
+    TextBuf<128> seqName = MakeTextBuf<128>("shot");     // sequence file prefix
     bool        seqSkipExisting = true;
     std::string status;
 };

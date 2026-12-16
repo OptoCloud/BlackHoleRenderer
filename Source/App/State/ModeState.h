@@ -49,10 +49,10 @@ struct ModeInputs
 // gives way to the sky-only pass when the body in view is too far to matter (farCull), and
 // to a full render of a resting view (quickFull, or idleRefine once the view has rested
 // idleRefineDelay seconds). Neither in VR nor in render mode.
-RenderMode EffectiveMode(const ModeState& m, const ModeInputs& in);
+[[nodiscard]] RenderMode EffectiveMode(const ModeState& m, const ModeInputs& in);
 
 // Quality of the full render: the quick-render quality for a quick render or idle refine of
 // the live view, the full-render quality for render mode and jobs.
-FullQuality EffectiveQuality(const ModeState& m, bool jobActive);
+[[nodiscard]] FullQuality EffectiveQuality(const ModeState& m, bool jobActive);
 
 } // namespace bhr

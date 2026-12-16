@@ -253,16 +253,16 @@ void Application::DrawMainMenu()
                 }
 
                 ImGui::SeparatorText("Sequence from a timeline");
-                ImGui::InputText("Timeline file", m_timelineUi.path, sizeof(m_timelineUi.path));
-                ImGui::InputText("Output folder", m_timelineUi.seqDir, sizeof(m_timelineUi.seqDir));
-                ImGui::InputText("File prefix", m_timelineUi.seqName, sizeof(m_timelineUi.seqName));
+                ImGui::InputText("Timeline file", m_timelineUi.path.data(), m_timelineUi.path.size());
+                ImGui::InputText("Output folder", m_timelineUi.seqDir.data(), m_timelineUi.seqDir.size());
+                ImGui::InputText("File prefix", m_timelineUi.seqName.data(), m_timelineUi.seqName.size());
                 ImGui::Checkbox("Skip frames that already exist (resume)", &m_timelineUi.seqSkipExisting);
                 if (ImGui::Button("Render sequence", ImVec2(150.0f * sc, 0)))
                 {
                     // Load the timeline before leaving the menu, so a bad path is reported here.
                     Timeline probe;
                     std::string err;
-                    const std::string tl = TrimPath(m_timelineUi.path);
+                    const std::string tl = TrimPath(m_timelineUi.path.data());
                     if (!probe.Load(tl, m_blackHole.Params(), err))
                         m_startup.status = "Could not load timeline " + tl + ": " + err;
                     else if (EnterRender())
@@ -271,7 +271,7 @@ void Application::DrawMainMenu()
                         // the one typed here wins, and a failed reload stops the job.
                         CopyTo(m_timelineUi.path, tl);
                         if (m_timeline.Load(tl, m_blackHole.Params(), err))
-                            StartSequenceJob(m_timelineUi.seqDir, m_timelineUi.seqName, false);
+                            StartSequenceJob(m_timelineUi.seqDir.data(), m_timelineUi.seqName.data(), false);
                         else
                             ShowToast("Could not load timeline " + tl + ": " + err, 5.0);
                     }
@@ -373,8 +373,8 @@ void Application::ApplyDisplayChoice()
         if (!mode) return;
         if (!m_pacing.fullscreen)
         {
-            glfwGetWindowPos(win, &m_pacing.windowedRect[0], &m_pacing.windowedRect[1]);
-            glfwGetWindowSize(win, &m_pacing.windowedRect[2], &m_pacing.windowedRect[3]);
+            glfwGetWindowPos(win, &m_pacing.windowed.x, &m_pacing.windowed.y);
+            glfwGetWindowSize(win, &m_pacing.windowed.w, &m_pacing.windowed.h);
         }
         glfwSetWindowAttrib(win, GLFW_DECORATED, GLFW_FALSE);
         glfwSetWindowMonitor(win, nullptr, mx, my, mode->width, mode->height, GLFW_DONT_CARE);

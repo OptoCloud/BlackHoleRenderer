@@ -16,6 +16,6 @@ struct CameraMotion
 
 // True when viewProj differs from the last frame's (summed absolute difference of the
 // matrix entries above 1e-5) and on the first call after havePrev was cleared; remembers it.
-bool CameraMoved(CameraMotion& m, const Mat4& viewProj);
+[[nodiscard]] bool CameraMoved(CameraMotion& m, const Mat4& viewProj);
 
 } // namespace bhr

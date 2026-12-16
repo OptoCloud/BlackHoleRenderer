@@ -136,8 +136,8 @@ bool Application::SaveScenario(const std::string& path, std::string& err) const
         sky["faces"] = faces;
         root["sky"] = sky;
 
-        root["timeline"] = m_timelineUi.path;
-        root["mesh"]     = m_files.meshPath;
+        root["timeline"] = m_timelineUi.path.data();
+        root["mesh"]     = m_files.meshPath.data();
 
         const std::filesystem::path fp(path);
         if (fp.has_parent_path())
@@ -269,7 +269,7 @@ bool Application::LoadScenario(const std::string& path, std::string& err)
         if (auto it = root.find("mesh"); it != root.end() && it->is_string())
         {
             const std::string mesh = it->get<std::string>();
-            if (!mesh.empty() && mesh != m_files.meshPath)
+            if (!mesh.empty() && mesh != m_files.meshPath.data())
             {
                 CopyTo(m_files.meshPath, mesh);
                 LoadSceneMesh(mesh);

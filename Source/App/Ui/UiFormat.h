@@ -2,6 +2,7 @@
 // tests can check them (Tests/TestUiFormat.cpp).
 #pragma once
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -56,6 +57,11 @@ template <size_t N>
 void CopyTo(char (&dst)[N], const std::string& src)
 {
     std::snprintf(dst, N, "%s", src.c_str());
+}
+template <size_t N>
+void CopyTo(std::array<char, N>& dst, const std::string& src)
+{
+    std::snprintf(dst.data(), N, "%s", src.c_str());
 }
 
 // An output file: the path typed (already trimmed), or <dir>/<date_time><suffix> when

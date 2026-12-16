@@ -47,7 +47,7 @@ struct PlayerStep
     bool   apply  = false;
     double t      = 0.0;
 };
-PlayerStep Advance(TimelinePlayer& p, const Timeline& tl, double dt, double now);
+[[nodiscard]] PlayerStep Advance(TimelinePlayer& p, const Timeline& tl, double dt, double now);
 
 // Poses `camera` at the timeline's sample t and, when the timeline animates them, sets
 // `params` (the traced body's parameters, passed in by the caller); remembers the sample's
@@ -55,6 +55,6 @@ PlayerStep Advance(TimelinePlayer& p, const Timeline& tl, double dt, double now)
 void ApplySample(TimelinePlayer& p, const Timeline& tl, double t, Camera& camera, BlackHoleParams& params);
 
 // The last sample's telemetry while the camera is still at its position, else nullptr.
-const TimelineTelemetry* SampleTelemetryAt(const TimelinePlayer& p, const Timeline& tl, const DVec3& cameraPos);
+[[nodiscard]] const TimelineTelemetry* SampleTelemetryAt(const TimelinePlayer& p, const Timeline& tl, const DVec3& cameraPos);
 
 } // namespace bhr

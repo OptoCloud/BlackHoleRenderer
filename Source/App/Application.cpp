@@ -1,4 +1,5 @@
 #include "Application.h"
+#include "App/Ui/UiFormat.h"
 #include "Assets/ExrWriter.h"
 #include "BlackHole/UnitCosts.h"
 #include "Renderer/BootProgress.h"
@@ -841,13 +842,11 @@ void Application::UpdateFarPoint(double fovY, uint32_t heightPx)
 // What EffectiveMode needs from outside the mode state, this frame.
 ModeInputs Application::ModeIn() const
 {
-    ModeInputs in;
-    in.vrActive  = m_vr.IsActive();
-    in.inStudio  = m_shell.ui == UiState::Render;
-    in.jobActive = JobActive();
-    in.farTier   = m_far.tier;
-    in.now       = glfwGetTime();
-    return in;
+    return {.vrActive  = m_vr.IsActive(),
+            .inStudio  = m_shell.ui == UiState::Render,
+            .jobActive = JobActive(),
+            .farTier   = m_far.tier,
+            .now       = glfwGetTime()};
 }
 
 // The parameter block embedded in every saved EXR.
@@ -1936,14 +1935,14 @@ void Application::DrawUI()
             ImGui::SetItemTooltip("%s", "A solid shape placed in the curved scene: lensed, occluded by the disk, lit by the sun and the disk's glow.");
             const char* shapes[] = {"Sphere", "Box", "Torus", "Capsule", "Imported mesh"};
             ImGui::Combo("Shape", &p.objShape, shapes, 5);
-            ImGui::InputText("Mesh file", m_files.meshPath, sizeof(m_files.meshPath));
+            ImGui::InputText("Mesh file", m_files.meshPath.data(), m_files.meshPath.size());
             if (ImGui::SmallButton("Browse mesh..."))
             {
                 const std::string picked = OpenMeshFileDialog();
-                if (!picked.empty()) { std::snprintf(m_files.meshPath, sizeof(m_files.meshPath), "%s", picked.c_str()); LoadSceneMesh(picked); }
+                if (!picked.empty()) { CopyTo(m_files.meshPath, picked); LoadSceneMesh(picked); }
             }
             ImGui::SameLine();
-            if (ImGui::SmallButton("Load mesh") && m_files.meshPath[0]) LoadSceneMesh(m_files.meshPath);
+            if (ImGui::SmallButton("Load mesh") && m_files.meshPath[0]) LoadSceneMesh(m_files.meshPath.data());
             ImGui::SetItemTooltip("%s", ".obj, .gltf or .glb. Geometry only (no textures yet). The model is centred and scaled to the object size.");
             if (!m_files.meshStatus.empty()) ImGui::TextWrapped("%s", m_files.meshStatus.c_str());
             if (p.objShape == 4) ImGui::TextDisabled("While the camera moves the preview shows a sphere; the mesh appears in the final render.");
@@ -3144,21 +3143,21 @@ void Application::DrawTimelinePanel()
 
     // ---- File --------------------------------------------------------------
     ImGui::SeparatorText("File");
-    ImGui::InputText("Timeline file", m_timelineUi.path, sizeof(m_timelineUi.path));
+    ImGui::InputText("Timeline file", m_timelineUi.path.data(), m_timelineUi.path.size());
     if (ImGui::Button("Save"))
     {
         std::string err;
         m_timeline.postJson = post::PostSettingsToJson(m_post.settings).dump();   // the grade goes with it
-        m_timelineUi.status = m_timeline.Save(m_timelineUi.path, err) ? std::string("Saved ") + m_timelineUi.path
+        m_timelineUi.status = m_timeline.Save(m_timelineUi.path.data(), err) ? std::string("Saved ") + m_timelineUi.path.data()
                                                                 : "Save failed: " + err;
     }
     ImGui::SameLine();
     if (ImGui::Button("Load"))
     {
         std::string err;
-        if (m_timeline.Load(m_timelineUi.path, m_blackHole.Params(), err))
+        if (m_timeline.Load(m_timelineUi.path.data(), m_blackHole.Params(), err))
         {
-            m_timelineUi.status = std::string("Loaded ") + m_timelineUi.path;
+            m_timelineUi.status = std::string("Loaded ") + m_timelineUi.path.data();
             if (!m_timeline.postJson.empty())
             {   // the timeline carries its grade (effects, responses, events)
                 post::PostSettingsFromJson(nlohmann::json::parse(m_timeline.postJson, nullptr, false), m_post.settings);
@@ -3176,15 +3175,15 @@ void Application::DrawTimelinePanel()
 
     // ---- Sequence render -----------------------------------------------------
     ImGui::SeparatorText("Render sequence");
-    ImGui::InputText("Output folder", m_timelineUi.seqDir, sizeof(m_timelineUi.seqDir));
-    ImGui::InputText("File prefix", m_timelineUi.seqName, sizeof(m_timelineUi.seqName));
+    ImGui::InputText("Output folder", m_timelineUi.seqDir.data(), m_timelineUi.seqDir.size());
+    ImGui::InputText("File prefix", m_timelineUi.seqName.data(), m_timelineUi.seqName.size());
     ImGui::Checkbox("Skip frames that already exist (resume)", &m_timelineUi.seqSkipExisting);
     ui::Readout("%d frames at %s quality -> %s/%s_00000.exr ...", m_timeline.FrameCount(),
-                m_mode.fullQuality == FullQuality::Draft ? "draft" : "final", m_timelineUi.seqDir, m_timelineUi.seqName);
+                m_mode.fullQuality == FullQuality::Draft ? "draft" : "final", m_timelineUi.seqDir.data(), m_timelineUi.seqName.data());
     ImGui::BeginDisabled(m_timeline.Empty() || m_player.recording || m_vr.IsActive());
     DrawJobSizeControl();
     if (ImGui::Button("Render sequence (background)"))
-        StartSequenceJob(m_timelineUi.seqDir, m_timelineUi.seqName, false);
+        StartSequenceJob(m_timelineUi.seqDir.data(), m_timelineUi.seqName.data(), false);
     ImGui::EndDisabled();
 
     ImGui::EndDisabled();
