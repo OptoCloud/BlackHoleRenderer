@@ -3,7 +3,9 @@
 #include <gtest/gtest.h>
 
 #include <cstdio>
+#include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <set>
 #include <string>
 
@@ -226,4 +228,25 @@ TEST(UniverseNearStars, SpectralClassesFollowTemperature)
     EXPECT_EQ(SpectralClass(5772.0), 'G');
     EXPECT_EQ(SpectralClass(4500.0), 'K');
     EXPECT_EQ(SpectralClass(3000.0), 'M');
+}
+
+// A non-finite camera (a broken flight state) gets no stars and must not poison the cache: the
+// next finite camera gets the stars a fresh field would give it.
+TEST(UniverseNearStars, ANonFiniteCameraDoesNotPoisonTheCache)
+{
+    const Galaxy mw = MilkyWay();
+    const glm::dmat3 m = GalaxyToTier(mw);
+    NearStarField fresh, f;
+    NearStarBuffer want, b;
+    fresh.Build(mw, kSun, m, 30.0, kNearStarBins, want);
+    ASSERT_GT(want.count, 0u);
+    const double nan = std::nan("");
+    f.Build(mw, DVec3(nan, 0.0, 0.0), m, 30.0, kNearStarBins, b);
+    EXPECT_EQ(b.count, 0u);
+    f.Build(mw, kSun, m, 30.0, kNearStarBins, b);
+    EXPECT_EQ(b.count, want.count);
+    f.Build(mw, DVec3(0.0, std::numeric_limits<double>::infinity(), 0.0), m, 30.0, kNearStarBins, b);
+    EXPECT_EQ(b.count, 0u);
+    f.Build(mw, kSun, m, 30.0, kNearStarBins, b);
+    EXPECT_EQ(b.count, want.count);
 }

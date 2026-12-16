@@ -94,8 +94,11 @@ void NearStarField::Build(const Galaxy& g, const DVec3& cam, const glm::dmat3& m
     const size_t nb = static_cast<size_t>(6) * bins * bins;
     out.binStart.assign(nb + 2, 0);
 
-    // Beyond the galaxy's own extent (plus the radius) there is nothing to draw.
-    if (glm::length(cam) > 1.3 * g.radiusPc + 2.0 * radiusPc)
+    // Beyond the galaxy's own extent (plus the radius) there is nothing to draw. A camera that is
+    // not finite gets nothing either, and must not become the cache's centre: every later
+    // distance test against it would be false and the cache would never be rebuilt.
+    if (!(std::isfinite(cam.x) && std::isfinite(cam.y) && std::isfinite(cam.z))
+        || glm::length(cam) > 1.3 * g.radiusPc + 2.0 * radiusPc)
         return;
 
     // (Re)generate the cache when the camera has left the middle of the cached ball.
