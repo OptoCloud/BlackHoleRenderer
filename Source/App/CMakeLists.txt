@@ -5,7 +5,7 @@ add_library(AppCore STATIC
     FlightModel.cpp
     UserSettings.cpp
     ScenarioJson.cpp
-    UiShell.cpp
+    State/UiShell.cpp
     State/CameraMotion.cpp
     State/ModeState.cpp
     State/PostState.cpp
@@ -16,7 +16,7 @@ add_library(AppCore STATIC
     State/DesktopInput.cpp
     State/Ship.cpp
     Frame/FrameView.cpp
-    PlaybackStrip.cpp
+    Ui/PlaybackStrip.cpp
     CommandLine.cpp
 )
 target_include_directories(AppCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)

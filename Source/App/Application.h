@@ -6,10 +6,10 @@
 #include "App/FarTier.h"
 #include "App/FrameView.h"
 #include "App/FlightModel.h"
-#include "App/RenderJob.h"
+#include "App/State/RenderJob.h"
 #include "App/SettingsIO.h"
 #include "App/Timeline.h"
-#include "App/UiShell.h"
+#include "App/State/UiShell.h"
 #include "App/Ui/UiCommands.h"
 #include "App/Ui/UiView.h"
 #include "App/State/CameraMotion.h"
@@ -72,7 +72,7 @@ public:
     using VRRequest = VrLaunch;     // App/Ui/UiCommands.h
     void RequestVR(VRRequest request) { m_vrRequest = request; }
 
-    // Headless render, chosen before Run() (App/RenderJob.h); GetExitCode: 0 ok, 2 failed.
+    // Headless render, chosen before Run() (App/State/RenderJob.h); GetExitCode: 0 ok, 2 failed.
     using HeadlessRequest = bhr::HeadlessRequest;
     void RequestHeadless(const HeadlessRequest& r) { m_jobs.headless = r; }
     int  GetExitCode() const { return m_jobs.exitCode; }
@@ -174,7 +174,7 @@ private:
     //          updating live and the free-fly camera takes no input.
     // Render:  render mode (R). A full-quality render is set up, traced and graded
     //          here; everything that would change the picture is locked until it is left.
-    using UiState = shell::UiState;     // App/UiShell.h: the states, keys and visibility rules
+    using UiState = shell::UiState;     // App/State/UiShell.h: the states, keys and visibility rules
     void SetUiState(UiState s);
     // Timeline transport (the Timeline group and the dock).
     void StopPlayback();            // stop at 0 and show it
@@ -218,7 +218,7 @@ private:
     // stand still. Tab (adjustments) does not: the view stays live and the ship keeps flying.
     bool Paused() const { return shell::Paused(ShellState()); }
     shell::State ShellState() const { return m_shell; }
-    shell::State m_shell;           // Startup / Fly / Menu (pause or adjust) / Render (App/UiShell.h)
+    shell::State m_shell;           // Startup / Fly / Menu (pause or adjust) / Render (App/State/UiShell.h)
     void ApplyShell(const shell::State& next);   // a key's transition, with its side effects
 
     // ---- Quick render: a full-quality trace of the current view, in place -----

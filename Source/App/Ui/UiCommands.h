@@ -7,7 +7,7 @@
 // queue is a fixed-capacity array reused every frame: pushing allocates nothing (a command
 // that carries a path copies it into its std::string, on the click that made it).
 
-#include "App/UiShell.h"
+#include "App/State/UiShell.h"
 #include "Universe/NearStars.h"
 
 #include <array>

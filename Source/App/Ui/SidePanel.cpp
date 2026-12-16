@@ -1,7 +1,7 @@
 // Side panel (Menu state): docked to the right edge above the status bar (the pause
 // menu on the left), with the page row, the search box and the panel groups.
 
-#include "App/UiShell.h"
+#include "App/State/UiShell.h"
 #include "App/Ui/Panels.h"
 #include "App/Ui/UiCommands.h"
 #include "App/Ui/UiHelpers.h"

@@ -1,4 +1,4 @@
-#include "App/PlaybackStrip.h"
+#include "App/Ui/PlaybackStrip.h"
 
 #include <algorithm>
 #include <cmath>

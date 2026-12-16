@@ -4,7 +4,7 @@
 // with the output dither (PreviewSettings::ditherStrength, BHR_DITHER), and the CPU grade of a
 // converged full render after submit.
 
-#include "App/RenderJob.h"
+#include "App/State/RenderJob.h"
 
 #include <cstdint>
 

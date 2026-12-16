@@ -4,7 +4,7 @@
 // tests can run it. The option set and its help text live in CommandLine.cpp (CLI11);
 // run `BlackHoleRenderer --help` for the list.
 
-#include "App/RenderJob.h"
+#include "App/State/RenderJob.h"
 #include "App/Ui/UiCommands.h"   // VrLaunch
 
 #include <optional>

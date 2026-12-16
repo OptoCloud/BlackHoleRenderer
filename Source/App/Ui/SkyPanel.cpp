@@ -3,7 +3,7 @@
 
 #include "App/Ui/Panels.h"
 #include "App/AppUtil.h"
-#include "App/SkyUi.h"
+#include "App/Ui/SkyUi.h"
 #include "App/Ui/UiCommands.h"
 
 #include <imgui.h>

@@ -1,6 +1,6 @@
 #pragma once
 
-// App/UiShell.h - the GUI shell's state machine and visibility rules, with no ImGui, GLFW or
+// App/State/UiShell.h - the GUI shell's state machine and visibility rules, with no ImGui, GLFW or
 // renderer dependency, so the tests can walk every transition. Application keeps the state
 // and does the side effects (cursor mode, saving, leaving render mode); the decisions are here.
 //

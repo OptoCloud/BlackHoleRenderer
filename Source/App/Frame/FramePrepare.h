@@ -5,7 +5,7 @@
 // quality, budgets, the parameter upload). Each takes a context of references to only what it
 // uses, built on the stack by the application (App/Frame.cpp); no allocation, no virtual call.
 
-#include "App/RenderJob.h"
+#include "App/State/RenderJob.h"
 #include "App/State/EditWatch.h"
 #include "BlackHole/BlackHoleParams.h"
 

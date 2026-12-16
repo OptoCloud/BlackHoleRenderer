@@ -1,6 +1,6 @@
 #pragma once
 
-// App/SkyUi.h - the sky source the "Sky" panel and scenario files choose, and the panel's
+// App/Ui/SkyUi.h - the sky source the "Sky" panel and scenario files choose, and the panel's
 // state. Recent-file lists are in-memory only (not saved across sessions).
 
 #include <array>

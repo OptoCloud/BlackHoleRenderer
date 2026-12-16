@@ -1,7 +1,7 @@
 // Timeline transport and its two views: the small playback strip shown while a timeline
 // plays, and the timeline dock along the bottom while the menu is open.
 
-#include "App/PlaybackStrip.h"
+#include "App/Ui/PlaybackStrip.h"
 #include "App/State/JobRunner.h"
 #include "App/State/PostState.h"
 #include "App/State/TimelinePlayer.h"

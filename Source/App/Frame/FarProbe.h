@@ -5,7 +5,7 @@
 // probe image of the hole region (32x32) and scaled by 1/d^2 between probes. Also the unloaded
 // tier, which frees the preview tracer's per-pixel targets.
 
-#include "App/RenderJob.h"
+#include "App/State/RenderJob.h"
 #include "BlackHole/BlackHoleParams.h"
 #include "Progressive/SparseRenderer.h"
 #include "Renderer/Image.h"

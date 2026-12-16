@@ -1,6 +1,6 @@
 #pragma once
 
-// App/PlaybackStrip.h - geometry of the timeline-playback strip (layout A, small): shown only
+// App/Ui/PlaybackStrip.h - geometry of the timeline-playback strip (layout A, small): shown only
 // while a timeline plays (App/UiShell PlaybackOverlayVisible). A thin event line at the
 // bottom centre with the keys as events (named keys carry their name below the line), the
 // playhead with T+ above it, and a row of small telemetry numerals (speed, altitude, tidal g)

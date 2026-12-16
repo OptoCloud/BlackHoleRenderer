@@ -4,7 +4,7 @@
 // of a resting view, full-render quality, the render lock and the distance-tier settings.
 // The tier itself belongs to the body being looked at and is passed in, not kept here.
 
-#include "App/RenderJob.h"
+#include "App/State/RenderJob.h"
 
 namespace bhr {
 
@@ -23,7 +23,7 @@ struct ModeState
     FullQuality quickQuality      = FullQuality::Draft;
     double      lastChangeTime    = 0.0;     // last camera / scene change
 
-    // Full-render quality (App/RenderJob.h).
+    // Full-render quality (App/State/RenderJob.h).
     FullQuality fullQuality       = FullQuality::Final;
     FullQuality lastQuality       = FullQuality::Final;
 

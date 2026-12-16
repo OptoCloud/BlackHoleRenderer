@@ -9,7 +9,7 @@
 #include "App/FlightModel.h"
 #include "App/State/TimelinePlayer.h"
 #include "App/Timeline.h"
-#include "App/UiShell.h"
+#include "App/State/UiShell.h"
 #include "App/Ui/Panels.h"
 #include "App/Ui/UiCommands.h"
 #include "App/Ui/UiHelpers.h"

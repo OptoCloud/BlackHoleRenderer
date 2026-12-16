@@ -1,6 +1,6 @@
 #pragma once
 
-// App/RenderJob.h - render modes, full-render quality, and the state of a render job
+// App/State/RenderJob.h - render modes, full-render quality, and the state of a render job
 // (a background still or sequence, started from the GUI or headless from the command line).
 
 #include <chrono>

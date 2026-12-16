@@ -3,7 +3,7 @@
 // App/State/JobRunner.h - render jobs (a background still or sequence, from the GUI or
 // headless): the running job, its GPU pacing, its offscreen size and how the run ends.
 
-#include "App/RenderJob.h"
+#include "App/State/RenderJob.h"
 
 #include <algorithm>
 #include <string>

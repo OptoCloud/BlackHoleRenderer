@@ -1,7 +1,7 @@
 // GUI shell (App/UiShell): the Esc / Tab state machine, what Esc pauses and Tab does not,
 // and when the playback strip and the timeline dock show. No window, no GPU.
 
-#include "App/UiShell.h"
+#include "App/State/UiShell.h"
 
 #include <gtest/gtest.h>
 

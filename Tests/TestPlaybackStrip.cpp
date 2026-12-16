@@ -1,7 +1,7 @@
 // Timeline-playback strip (App/PlaybackStrip): small, at the bottom, clear of the
 // centre of the frame, event names that never overlap. Also the key "name" in timeline files.
 
-#include "App/PlaybackStrip.h"
+#include "App/Ui/PlaybackStrip.h"
 #include "App/Timeline.h"
 
 #include <gtest/gtest.h>

@@ -7,7 +7,7 @@
 // application's input and command steps reads it.
 
 #include "App/KeyBindings.h"
-#include "App/SkyUi.h"
+#include "App/Ui/SkyUi.h"
 #include "App/Ui/UiCommands.h"
 #include "App/Ui/UiState.h"
 #include "UI/GuiTexture.h"

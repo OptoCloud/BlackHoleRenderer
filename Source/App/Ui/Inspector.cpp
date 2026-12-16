@@ -17,7 +17,7 @@
 #include "App/State/PreviewSettings.h"
 #include "App/State/Scene.h"
 #include "App/State/TimelinePlayer.h"
-#include "App/UiShell.h"
+#include "App/State/UiShell.h"
 #include "Universe/NearStars.h"
 
 #include <imgui.h>
