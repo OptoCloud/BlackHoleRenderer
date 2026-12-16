@@ -5,6 +5,7 @@
 #include "GpuHarness.h"
 
 #include "Universe/NearStars.h"
+#include <fmt/format.h>
 
 using namespace GpuHarness;
 using bhr::DVec3;
@@ -142,6 +143,6 @@ TEST(GpuShaders, NearStarsAreReadFromTheirBuffer)
                                  << light << ", expected " << C[k] * shape;
         }
     }
-    std::printf("[ NEARSTAR ] %zu stars, %zu queries, worst relative deviation %.2e\n", stars.size(), dirs.size(),
+    fmt::print("[ NEARSTAR ] {} stars, {} queries, worst relative deviation {:.2e}\n", stars.size(), dirs.size(),
                 worst);
 }

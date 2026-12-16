@@ -10,6 +10,7 @@
 #include "Renderer/Image.h"
 #include "Renderer/VkHelpers.h"
 
+#include <fmt/format.h>
 #include <glm/gtc/packing.hpp>
 #include <vk_mem_alloc.h>
 
@@ -201,7 +202,7 @@ TEST(GpuShaders, ReconstructFillsHolesFromTheNearestTracedPixels)
             }
         EXPECT_EQ(bad, 0) << "spacing " << spacing;
     }
-    std::printf("[ FILL     ] %d pixels compared (%d from rings up to %d, %d beyond reach), %d with a mixed corner ring skipped\n",
+    fmt::print("[ FILL     ] {} pixels compared ({} from rings up to {}, {} beyond reach), {} with a mixed corner ring skipped\n",
                 compared, ringPixels, farthest, emptyPixels, skipped);
     EXPECT_GT(ringPixels, 1000);
     EXPECT_GT(emptyPixels, 1000);

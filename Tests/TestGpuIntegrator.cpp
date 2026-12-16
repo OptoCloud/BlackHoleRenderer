@@ -7,6 +7,7 @@
 
 #include "GpuHarness.h"
 
+#include <fmt/format.h>
 #include <chrono>
 #include <cstdio>
 
@@ -77,7 +78,7 @@ TEST(GpuShaders, DiskCrossingConvergesAtTheIntegratorsOrder)
     {
         out.push_back(trace(s, 40.0));
         const auto t1 = std::chrono::steady_clock::now();
-        std::printf("[ DISKCONV ] scale %.2f dispatch %.0f ms\n", s, std::chrono::duration<double, std::milli>(t1 - t0).count());
+        fmt::print("[ DISKCONV ] scale {:.2f} dispatch {:.0f} ms\n", s, std::chrono::duration<double, std::milli>(t1 - t0).count());
         t0 = t1;
     }
 
@@ -97,7 +98,7 @@ TEST(GpuShaders, DiskCrossingConvergesAtTheIntegratorsOrder)
     {
         int hist[8] = {};
         for (size_t i = 0; i < cam.size(); ++i) ++hist[std::min(7, static_cast<int>(out[1][i].v[0][0]))];
-        std::printf("[ DISKCONV ] outcomes at scale 1: absorbed %d escaped %d maxed %d disk %d star/obj %d; %zu usable\n",
+        fmt::print("[ DISKCONV ] outcomes at scale 1: absorbed {} escaped {} maxed {} disk {} star/obj {}; {} usable\n",
                     hist[KS_ABSORBED], hist[KS_ESCAPED], hist[KS_MAXED], hist[KS_DISK], hist[5] + hist[6], use.size());
     }
     ASSERT_GE(use.size(), 40u) << "too few rays hit the disk to measure convergence";
@@ -118,18 +119,18 @@ TEST(GpuShaders, DiskCrossingConvergesAtTheIntegratorsOrder)
     const double n = static_cast<double>(use.size());
     double rmsR[3], rmsG[3];
     for (int d = 0; d < 3; ++d) { rmsR[d] = std::sqrt(sumR[d] / n); rmsG[d] = std::sqrt(sumG[d] / n); }
-    std::printf("[ DISKCONV ] %zu rays, mean steps %.0f %.0f %.0f %.0f at scales 1 1/2 1/4 1/8\n", use.size(),
+    fmt::print("[ DISKCONV ] {} rays, mean steps {:.0f} {:.0f} {:.0f} {:.0f} at scales 1 1/2 1/4 1/8\n", use.size(),
                 steps[0] / n, steps[1] / n, steps[2] / n, steps[3] / n);
-    std::printf("[ DISKCONV ] rms r_c differences %.3e %.3e %.3e, ratios %.2f %.2f\n", rmsR[0], rmsR[1], rmsR[2],
+    fmt::print("[ DISKCONV ] rms r_c differences {:.3e} {:.3e} {:.3e}, ratios {:.2f} {:.2f}\n", rmsR[0], rmsR[1], rmsR[2],
                 rmsR[0] / rmsR[1], rmsR[1] / rmsR[2]);
-    std::printf("[ DISKCONV ] rms g   differences %.3e %.3e %.3e, ratios %.2f %.2f\n", rmsG[0], rmsG[1], rmsG[2],
+    fmt::print("[ DISKCONV ] rms g   differences {:.3e} {:.3e} {:.3e}, ratios {:.2f} {:.2f}\n", rmsG[0], rmsG[1], rmsG[2],
                 rmsG[0] / rmsG[1], rmsG[1] / rmsG[2]);
 
     // The renderer's 10 bisections, at its own step caps, against the root itself.
     const auto shipped = trace(1.0, 10.0);
     double worst = 0.0;
     for (size_t i : use) worst = std::max(worst, std::abs(shipped[i].v[0][2] - out[0][i].v[0][2]));
-    std::printf("[ DISKCONV ] 10 bisections against the root: worst |dr_c| %.2e M\n", worst);
+    fmt::print("[ DISKCONV ] 10 bisections against the root: worst |dr_c| {:.2e} M\n", worst);
     EXPECT_LE(worst, 0.15 * M / 2048.0);
 
     // The finest difference must stand well above fp64 round-off for the ratio to mean anything.
@@ -191,7 +192,7 @@ TEST(GpuShaders, IntegratorKeepsTheSmallestStepWhenEveryRetryIsRejected)
     for (const Out& o : normal) longest = std::max(longest, o.v[0][1]);
     const auto t0 = std::chrono::steady_clock::now();
     const auto forced = run(1e-300, 8.0, std::min(40.0 * longest, 8000.0));
-    std::printf("[ REJECT   ] longest normal ray %.0f steps, forced dispatch %.0f ms\n", longest,
+    fmt::print("[ REJECT   ] longest normal ray {:.0f} steps, forced dispatch {:.0f} ms\n", longest,
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
 
     const auto fine = run(1e-8, 1.0 / 32.0, std::min(40.0 * longest, 8000.0));
@@ -231,7 +232,7 @@ TEST(GpuShaders, IntegratorKeepsTheSmallestStepWhenEveryRetryIsRejected)
         }
         else if (want == 0) ++captured;
     }
-    std::printf("[ REJECT   ] %d escaping and %d captured rays checked, worst direction difference %.2e rad (bound %.2e)\n",
+    fmt::print("[ REJECT   ] {} escaping and {} captured rays checked, worst direction difference {:.2e} rad (bound {:.2e})\n",
                 escaped, captured, worstAng, bound);
     EXPECT_GT(escaped, 8);
     EXPECT_GT(captured, 0);

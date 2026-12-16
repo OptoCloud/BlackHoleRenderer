@@ -25,6 +25,7 @@
 // BHR_TEST_GPU=<substring> picks a device by name (e.g. "llvmpipe" for Mesa's
 // CPU Vulkan driver). No usable device -> the tests are SKIPPED, not failed.
 
+#include <fmt/format.h>
 #include <chrono>
 #include <gtest/gtest.h>
 #include <vulkan/vulkan.h>
@@ -45,10 +46,6 @@
 
 using namespace GpuHarness;
 
-namespace {
-
-} // namespace
-
 // ==========================================================================
 // Tests
 // ==========================================================================
@@ -56,7 +53,7 @@ namespace {
 TEST(GpuShaders, DeviceReport)
 {
     REQUIRE_GPU();
-    std::printf("[ GPU      ] %s\n", GpuContext::Get().DeviceName().c_str());
+    fmt::print("[ GPU      ] {}\n", GpuContext::Get().DeviceName());
 }
 
 // The shipped metric, Hamiltonian and equations of motion against the reference.
@@ -293,7 +290,7 @@ TEST(GpuShaders, HoveringObserverHoversWithZeroAngularMomentum)
                           << " u.p=" << out[i].v[3][1] << " dt=" << dX[0] << " n.u=" << DotRef(k, n, u)
                           << " n.n=" << DotRef(k, n, n);
     }
-    std::printf("[ hover    ] worst |u^r|/|u| %.1e, |u_phi| %.1e\n", worstR, worstL);
+    fmt::print("[ hover    ] worst |u^r|/|u| {:.1e}, |u_phi| {:.1e}\n", worstR, worstL);
     EXPECT_EQ(bad, 0);
 }
 
@@ -392,7 +389,7 @@ TEST(GpuShaders, CameraObserverFollowsSuppliedFourVelocity)
                           << " u.p=" << out[i].v[3][1] << " dt=" << dX[0] << " n.u=" << DotRef(k, n, u)
                           << " n.n=" << DotRef(k, n, n);
     }
-    std::printf("[ camvel   ] worst |u - u_supplied| / |u| %.1e\n", worstU);
+    fmt::print("[ camvel   ] worst |u - u_supplied| / |u| {:.1e}\n", worstU);
     EXPECT_EQ(bad, 0);
 }
 
@@ -430,7 +427,7 @@ TEST(GpuShaders, TetradIsOrthonormal)
         if (err > 1e-11 && ++bad <= 5)
             ADD_FAILURE() << "case " << i << " r=" << k.r << ": max |e_a.e_b - eta_ab| = " << err;
     }
-    std::printf("[ tetrad   ] worst |g(e_a,e_b) - eta_ab| = %.2e\n", worst);
+    fmt::print("[ tetrad   ] worst |g(e_a,e_b) - eta_ab| = {:.2e}\n", worst);
     EXPECT_EQ(bad, 0);
 }
 
@@ -486,7 +483,7 @@ TEST(GpuShaders, Rk4ConservesNullConditionEnergyAngularMomentumAndCarter)
             ADD_FAILURE() << "ray " << i << ": E " << c0.E << "->" << c1.E << " max|H|/E^2 " << dH
                           << " dL " << dL << " dQ " << dQ << " rMin " << out[i].v[2][2];
     }
-    std::printf("[ RK4      ] %d rays: worst max|H|/E^2 %.1e, |dL| %.1e, |dQ| %.1e (relative)\n",
+    fmt::print("[ RK4      ] {} rays: worst max|H|/E^2 {:.1e}, |dL| {:.1e}, |dQ| {:.1e} (relative)\n",
                 tested, worstH, worstL, worstQ);
     EXPECT_GT(tested, 500);
     EXPECT_EQ(bad, 0);
@@ -518,7 +515,7 @@ TEST(GpuShaders, Rk4IsFourthOrder)
         err[i] = std::sqrt((X[1] - ref[1]) * (X[1] - ref[1]) + (X[2] - ref[2]) * (X[2] - ref[2]) +
                            (X[3] - ref[3]) * (X[3] - ref[3]));
     }
-    std::printf("[ RK4 order] errors %.2e %.2e %.2e %.2e, ratios %.1f %.1f %.1f (rMin %.2f)\n", err[0], err[1],
+    fmt::print("[ RK4 order] errors {:.2e} {:.2e} {:.2e} {:.2e}, ratios {:.1f} {:.1f} {:.1f} (rMin {:.2f})\n", err[0], err[1],
                 err[2], err[3], err[0] / err[1], err[1] / err[2], err[2] / err[3], out[3].v[2][2]);
     EXPECT_NEAR(err[1] / err[2], 16.0, 3.0);
     EXPECT_NEAR(err[2] / err[3], 16.0, 3.0);
@@ -591,7 +588,7 @@ static void CheckCaptureMatchesRadialPotential(bool f32)
                           << (want ? "escape" : "capture") << ", integrator outcome " << got << " after "
                           << out[i].v[0][1] << " steps, closestR " << out[i].v[0][2];
     }
-    std::printf("[ %s ] %d rays tested (%d captured), %d near the separatrix skipped, %d hit the step budget\n",
+    fmt::print("[ {} ] {} rays tested ({} captured), {} near the separatrix skipped, {} hit the step budget\n",
                 f32 ? "f32 capt" : "capture ", tested, captured, skipped, maxed);
     EXPECT_GT(tested, 6000);
     EXPECT_GT(captured, 500);
@@ -683,7 +680,7 @@ static void CheckCaptureShortcut(bool f32)
     const auto flagOut = GpuContext::Get().Run(TEST_CAPTURE, in2, f32);
     int outboundFlagged = 0;
     for (const auto& o : flagOut) if (o.v[0][0] > 0.5) ++outboundFlagged;
-    std::printf("[ %s ] %d rays: %d flagged, %d false positives, %d of %d head-on captures flagged, %d undecided, %d outbound flagged\n",
+    fmt::print("[ {} ] {} rays: {} flagged, {} false positives, {} of {} head-on captures flagged, {} undecided, {} outbound flagged\n",
                 f32 ? "f32 shct" : "shortcut", (int) in.size(), flagged, falsePos, plainFlagged, plainCapture, undecided, outboundFlagged);
     EXPECT_EQ(falsePos, 0);
     EXPECT_GT(flagged, 1000);
@@ -744,7 +741,7 @@ TEST(GpuShaders, WeakFieldDeflectionAndFrameDragging)
         const double fin  = D / std::sqrt(D * D + bImp[i] * bImp[i]);
         const double want = 4 * u * fin + 15 * kPi / 4 * u * u + 128.0 / 3 * u * u * u + 3465 * kPi / 64 * u * u * u * u;
         const double tol  = 2.0 * 3584.0 / 5 * u * u * u * u * u + 5.0 * M * bImp[i] / (D * D);   // 2x first omitted term + finite distance
-        std::printf("[ deflect  ] b=%.3f M: %.9f rad, series %.9f, diff %+.1e (tolerance %.1e, 3rd-order term %.1e)\n",
+        fmt::print("[ deflect  ] b={:.3f} M: {:.9f} rad, series {:.9f}, diff {:+.1e} (tolerance {:.1e}, 3rd-order term {:.1e})\n",
                     bImp[i], alpha[i], want, alpha[i] - want, tol, 128.0 / 3 * u * u * u);
         EXPECT_NEAR(alpha[i], want, tol);
     }
@@ -752,7 +749,7 @@ TEST(GpuShaders, WeakFieldDeflectionAndFrameDragging)
     const int ip = (lam[3] * 0.9 > 0.0) ? 3 : 4, ir = 7 - ip;
     const double b = 0.5 * (bImp[3] + bImp[4]), u = M / b;
     const double want = 8 * 0.9 * u * u + 20 * kPi * 0.9 * u * u * u;
-    std::printf("[ dragging ] b=%.3f M, a=0.9: prograde %.7f, retrograde %.7f, difference %.3e, series %.3e (%+.2f%%)\n",
+    fmt::print("[ dragging ] b={:.3f} M, a=0.9: prograde {:.7f}, retrograde {:.7f}, difference {:.3e}, series {:.3e} ({:+.2f}%)\n",
                 b, alpha[ip], alpha[ir], alpha[ir] - alpha[ip], want, 100.0 * ((alpha[ir] - alpha[ip]) / want - 1.0));
     EXPECT_GT(alpha[ir], alpha[ip]);
     // The omitted O(4) terms measure ~0.5% here; 1% still rejects a missing 3rd-order
@@ -828,7 +825,7 @@ static void CheckEscapeDirection(bool f32)
         const double first = (M / 60.0) * (2.0 * (1.0 - cs) / sn - sn * cs);
         const D4& e2 = ref[n + i].v[1];
         const double vsRef = AngleBetween(e1, e2);
-        std::printf("[ %s ] b=%.1f M a=%+.1f: exit directions at R=60 and R=6000 differ by %.2e rad (uncorrected remainder %.2e), vs fp64 %.2e\n",
+        fmt::print("[ {} ] b={:.1f} M a={:+.1f}: exit directions at R=60 and R=6000 differ by {:.2e} rad (uncorrected remainder {:.2e}), vs fp64 {:.2e}\n",
                     f32 ? "f32 esc " : "escape  ", b, c.a, diff, first, vsRef);
         EXPECT_LT(diff, 2.5e-4) << "case " << i;
         EXPECT_LT(diff, 0.25 * first) << "case " << i;
@@ -927,7 +924,7 @@ static void CheckWeakFieldShortcut(bool f32)
         const double err = AngleBetween(shortcut[i].v[0], out[i].v[1]);
         const double bend = AngleBetween(shortcut[i].v[1], out[i].v[1]);
         const double u = c.b > 0.0 ? M / c.b : 0.0;
-        std::printf("[ %s ] D=%6.0f b=%6.1f a=%.1f tilt=%.1f%s: bend %.3e, shortcut error %.2e (budget terms: spin %.1e, 4th %.1e)\n",
+        fmt::print("[ {} ] D={:6.0f} b={:6.1f} a={:.1f} tilt={:.1f}{}: bend {:.3e}, shortcut error {:.2e} (budget terms: spin {:.1e}, 4th {:.1e})\n",
                     f32 ? "f32 weak" : "weak    ", c.D, c.b, c.a, c.tilt, c.back > 0.0 ? " away" : "", bend, err, 15.0 * 3.14159265 * std::abs(c.a) * u * u * u, 170.0 * u * u * u * u);
         // Budget: a ray at or beyond WeakAutoB(a, tol) must come out within tol, for the
         // tightest tolerance whose threshold this ray still meets (plus the finite-distance
@@ -996,7 +993,7 @@ TEST(GpuShadersF32, CameraRaysAreNullAndUnitFrequency)
         if (!ok && ++bad <= 5)
             ADD_FAILURE() << "case " << i << ": H=" << H << " Z.p=" << ZdotP << " Z.Z=" << ZdotZ << " scale=" << s;
     }
-    std::printf("[ f32 cam  ] worst |H|/scale %.1e, |Z.p - 1|/scale %.1e\n", worstH, worstE);
+    fmt::print("[ f32 cam  ] worst |H|/scale {:.1e}, |Z.p - 1|/scale {:.1e}\n", worstH, worstE);
     EXPECT_EQ(bad, 0);
 }
 
@@ -1060,7 +1057,7 @@ TEST(GpuShadersF32, IntegratorAgreesWithDoublePrecision)
             if (ang > 2e-3 && ++dirBad <= 5) ADD_FAILURE() << "case " << i << ": exit directions differ by " << ang << " rad, closest r " << closest;
         }
     }
-    std::printf("[ f32 int  ] %d rays compared, %d near-critical skipped, %d ran out of steps in fp32; worst exit-direction difference %.1e rad\n",
+    fmt::print("[ f32 int  ] {} rays compared, {} near-critical skipped, {} ran out of steps in fp32; worst exit-direction difference {:.1e} rad\n",
                 tested, nearCritical, maxed, worstDir);
     EXPECT_GT(tested, 800);
     EXPECT_EQ(outcomeDiff, 0);
@@ -1185,7 +1182,7 @@ TEST(GpuShaders, StaticEmitterRedshiftMatchesKerrGtt)
         if (err > tol && ++bad <= 5)
             ADD_FAILURE() << "case " << i << " a=" << a << " r=" << r << " cos=" << cosT << ": g " << got << " want " << want;
     }
-    std::printf("[ static g ] worst |dg/g| (1 - f) = %.2e, %d of %zu inside the ergosphere\n", worst, inErgo, in.size());
+    fmt::print("[ static g ] worst |dg/g| (1 - f) = {:.2e}, {} of {} inside the ergosphere\n", worst, inErgo, in.size());
     EXPECT_GT(inErgo, 0);   // the floor branch is exercised
     EXPECT_EQ(bad, 0);
 }
@@ -1593,7 +1590,7 @@ TEST(GpuShaders, StarKernelConservesFluxUnderSubPixelMotion)
                                   << (k / 17 - 8) / 16.0 << ": flux " << flux << " det " << o[1] << " vs " << det
                                   << " ok " << o[2];
             }
-            std::printf("star kernel %-18s %.0e rad/px: flux %.7f .. %.7f\n", s.name, p, lo, hi);
+            fmt::print("star kernel {:<18} {:.0e} rad/px: flux {:.7f} .. {:.7f}\n", s.name, p, lo, hi);
         }
     EXPECT_EQ(bad, 0);
 }
@@ -1628,7 +1625,7 @@ TEST(GpuShaders, StarKernelPointToDiscIsContinuous)
             const double tol = r < 1.0 ? 1e-3 : 0.05;
             EXPECT_NEAR(got / want, 1.0, tol) << "radius " << r << " px, offset " << 0.25 * k;
             if (k == 0)
-                std::printf("star kernel radius %.1f px: flux ratio %.4f\n", r, got / want);
+                fmt::print("star kernel radius {:.1f} px: flux ratio {:.4f}\n", r, got / want);
         }
 }
 
@@ -1721,7 +1718,7 @@ TEST(GpuShaders, StarfieldLightIsIndependentOfTheDrawDistance)
         const auto t0 = std::chrono::steady_clock::now();
         const auto out = GpuContext::Get().Run(TEST_STARPATCH, in, false);
         if (std::getenv("BHR_BENCH_STARFIELD"))
-            std::printf("starfield patch bench %-18s %.1f ms for %zu rays\n", cfgs[ci].name,
+            fmt::print("starfield patch bench {:<18} {:.1f} ms for {} rays\n", cfgs[ci].name,
                         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(),
                         256 * in.size());
         double s = 0.0, s2 = 0.0;
@@ -1735,7 +1732,7 @@ TEST(GpuShaders, StarfieldLightIsIndependentOfTheDrawDistance)
         const double sig = cfgs[ci].foot;
         mean[ci] = s / N;
         var[ci] = 4.0 * 3.14159265358979 * sig * sig * s2 / (N * N * h * h);
-        std::printf("starfield patch %-18s mean luma %.6e +- %.2e (Poisson)\n", cfgs[ci].name, mean[ci], std::sqrt(var[ci]));
+        fmt::print("starfield patch {:<18} mean luma {:.6e} +- {:.2e} (Poisson)\n", cfgs[ci].name, mean[ci], std::sqrt(var[ci]));
     }
     for (int ci = 0; ci < nc; ++ci)
     {
@@ -1775,7 +1772,7 @@ TEST(GpuShaders, StarfieldLatticeAcceptIsSoft)
         EXPECT_NEAR(o[0], a, 2.0 / 65536.0) << "accept " << a;
         EXPECT_NEAR(o[2], a, 2.0 / 65536.0) << "accept " << a << " (the old hard test)";
         EXPECT_LT(o[1], r / (0.21875 * (1.0 + r)) + 1e-6) << "accept " << a;
-        std::printf("lattice weight accept %.3f: mean %.7f (hard test %.7f), largest change %.2e for +%.0e\n", a, o[0],
+        fmt::print("lattice weight accept {:.3f}: mean {:.7f} (hard test {:.7f}), largest change {:.2e} for +{:.0e}\n", a, o[0],
                     o[2], o[1], r);
     }
 }
@@ -1816,7 +1813,7 @@ TEST(GpuShaders, StarfieldSkyIsStableAndFinite)
             mx = std::max(mx, o.v[0][k]);
         }
     }
-    std::printf("starfield checksum sum %.9g max %.9g\n", sum, mx);
+    fmt::print("starfield checksum sum {:.9g} max {:.9g}\n", sum, mx);
     EXPECT_NEAR(sum, 2.81220645e-4, 1e-3 * 2.81220645e-4);
     EXPECT_NEAR(mx, 6.85975408e-7, 1e-3 * 6.85975408e-7);
     // And the same rays give the same bits on the same device.
@@ -1833,7 +1830,7 @@ TEST(GpuShaders, StarfieldSkyIsStableAndFinite)
         const auto t0 = std::chrono::steady_clock::now();
         GpuContext::Get().Run(TEST_STARFIELD, big, false);
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        std::printf("starfield bench: %zu x 256 rays in %.1f ms (%.4f us/ray)\n", big.size(), ms,
+        fmt::print("starfield bench: {} x 256 rays in {:.1f} ms ({:.4f} us/ray)\n", big.size(), ms,
                     1000.0 * ms / (256.0 * big.size()));
     }
 }
