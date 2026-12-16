@@ -9,6 +9,7 @@ settings and outputs are all relative to the working directory.
 BlackHoleRenderer [--vr | --vr-sim] [--no-startup] [--size WxH]
 BlackHoleRenderer --render-still out.exr [--timeline t.json --time s] [options]
 BlackHoleRenderer --render-sequence t.json --out dir [--name prefix] [options]
+BlackHoleRenderer --display-info
 ```
 
 | Switch | Effect |
@@ -18,6 +19,7 @@ BlackHoleRenderer --render-sequence t.json --out dir [--name prefix] [options]
 | `--vr` | Render to a SteamVR headset; falls back to the desktop when there is none. See [VR](VR.md). |
 | `--vr-sim` | Simulated headset, for development only. |
 | `--render-still`, `--render-sequence` | Headless jobs. See [Headless rendering](Headless-Rendering.md). |
+| `--display-info` | Print what the OS reports about each monitor (HDR on or off, colour space, peak / full-frame / min nits, SDR white level, bits per colour, advanced colour) and exit 0. Opens no window and starts no Vulkan. Cannot be combined with a job or VR. See [HDR output](HDR-Output.md). |
 | `--help`, `-h` | List every option with its description and default, then exit. The list is generated from the parser, so it is always current. |
 | `--version` | Print the version and exit. |
 
@@ -148,6 +150,8 @@ steps become a fine grain with the same average brightness. The pattern changes 
 the picture does: a settled preview or a finished render keeps a still grain. Saved EXR
 files and screenshots are never dithered; `PostProcessor --png` dithers its 8-bit PNG the
 same way. Saved in `user/settings.json` (`display.dither`); `BHR_DITHER` overrides it.
+Dither only hides the 8-bit steps; a deeper swapchain removes them. That work starts with
+the monitor detection described in [HDR output](HDR-Output.md).
 
 ### Render lock
 
