@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Installs a pre-commit hook that runs tools/check-file-size.sh and then every executable
+# Installs a pre-commit hook that runs tools/check-file-size.sh and tools/check-includes.sh
+# and then every executable
 # file in the hooks folder's pre-commit.d/ (in name order). A pre-commit hook that is
 # already there and was not written by this script is kept: it moves to
 # pre-commit.d/50-previous and keeps running after the size check. Safe to rerun.
@@ -30,12 +31,13 @@ fi
 
 cat > "$hooks/pre-commit" <<'EOF'
 #!/usr/bin/env bash
-# bhr-hook-dispatcher: written by tools/install-hooks.sh. Runs the file size check, then
-# every executable in pre-commit.d/ next to this file. Rerun tools/install-hooks.sh if
+# bhr-hook-dispatcher: written by tools/install-hooks.sh. Runs the file size and include
+# checks, then every executable in pre-commit.d/ next to this file. Rerun tools/install-hooks.sh if
 # another tool replaces this file.
 set -euo pipefail
 top=$(git rev-parse --show-toplevel)
 "$top/tools/check-file-size.sh"
+"$top/tools/check-includes.sh"
 dir="$(dirname "$0")/pre-commit.d"
 for h in "$dir"/*; do
     if [ -f "$h" ] && [ -x "$h" ]; then

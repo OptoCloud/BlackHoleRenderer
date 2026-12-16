@@ -148,6 +148,21 @@ its entry. `--list` prints every file over its limit. A file can opt out with a
 builds. `tools/install-hooks.sh` installs a pre-commit hook that runs it; a pre-commit hook
 that was already installed moves to `.git/hooks/pre-commit.d/` and keeps running after it.
 
+## Include rules
+
+`tools/check-includes.sh` keeps the heavy headers out of the files that do not need them:
+`App/Application.h` is included only by `.cpp` files under `Source/App/`; headers use
+`<nlohmann/json_fwd.hpp>` and only `.cpp` files include `<nlohmann/json.hpp>`; `<imgui.h>`
+is included only under `Source/UI/`, `Source/App/Ui/`, `Source/FlareLab/` and
+`Source/ParticleLab/`. Files that broke a rule when the check came in are listed in
+`tools/include-allowlist.txt`, which may only shrink (`--update` drops entries that no longer
+break a rule; `--list` prints every violation). CI runs it next to the size check and the
+pre-commit hook runs it after the size check.
+
+Related layering: `Utils` has no Vulkan (`VK_CHECK` is `Renderer/VkCheck.h`); the post
+settings (`PostProcessCore/PostSettings.h`) carry no per-pixel code, which only
+`PostKernels.h` brings in.
+
 ## Packages and releases
 
 `cmake/Packaging.cmake` holds the install rules: `BlackHoleRenderer` and `PostProcessor` with `Shaders/`, `Assets/Menu`, `LICENSE` and `README.md` in one flat folder, plus the vcpkg DLLs on Windows. `cpack` builds the package from a configured and built tree:

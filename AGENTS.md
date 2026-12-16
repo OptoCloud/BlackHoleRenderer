@@ -87,6 +87,9 @@ folders lowercase (`cmake/`, `docs/`), docs Title-Case-With-Hyphens
   to the pre-commit hook). Files that were already larger are listed in
   `tools/file-size-baseline.txt` and may only shrink: split, then run the check with
   `--update`. Never raise or add a baseline entry; split the file instead.
+- **Include rules.** `tools/check-includes.sh` (CI and pre-commit): `App/Application.h` only
+  from `Source/App/*.cpp`, `json.hpp` only in `.cpp` (headers use `json_fwd.hpp`), `imgui.h`
+  only in `Source/UI`, `Source/App/Ui` and the labs. Its allowlist only shrinks.
 - **Modern C++.** Refactors and new code use modern C++20: `std::span`, `std::array`,
   `std::string_view`, `enum class`, `constexpr`, `std::optional` / `std::variant`, RAII and
   `std::unique_ptr` instead of Create/Destroy pairs, structured bindings. No C-style code

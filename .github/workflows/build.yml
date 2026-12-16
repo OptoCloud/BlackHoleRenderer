@@ -50,7 +50,8 @@ concurrency:
 
 jobs:
   # Fast gate before the long builds: source files stay under the size limits
-  # (tools/check-file-size.sh, baseline in tools/file-size-baseline.txt).
+  # (tools/check-file-size.sh, baseline in tools/file-size-baseline.txt) and keep the
+  # include rules (tools/check-includes.sh, allowlist in tools/include-allowlist.txt).
   size-check:
     name: file size limits
     runs-on: ubuntu-24.04
@@ -61,6 +62,9 @@ jobs:
 
       - name: Check file sizes
         run: bash tools/check-file-size.sh
+
+      - name: Check include rules
+        run: bash tools/check-includes.sh
 
   build:
     name: ${{ matrix.os }}
