@@ -4,6 +4,7 @@ add_library(AppCore STATIC
     Timeline.cpp
     FlightModel.cpp
     UserSettings.cpp
+    ScenarioJson.cpp
     UiShell.cpp
     State/CameraMotion.cpp
     State/ModeState.cpp

@@ -17,7 +17,7 @@
 //    current key is missing, never written;
 //  - a file that is not a JSON object is ignored as a whole (defaults stay).
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <string>
 #include <variant>

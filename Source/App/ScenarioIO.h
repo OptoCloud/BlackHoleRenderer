@@ -4,7 +4,7 @@
 
 #include "PostProcessCore/PostSettingsJson.h"
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace bhr {
 
@@ -12,19 +12,9 @@ namespace bhr {
 // file and by scenarios (key names are part of both file formats: do not rename).
 // The whole grade (post::PostSettingsToJson) plus the "on" switch of the realtime post.
 // Older files hold the legacy realtime-only post keys; PostSettingsFromJson reads those.
-inline nlohmann::json PostToJson(bool on, const post::PostProcessSettings& ps)
-{
-    nlohmann::json j = post::PostSettingsToJson(ps);
-    j["on"] = on;
-    return j;
-}
+nlohmann::json PostToJson(bool on, const post::PostProcessSettings& ps);
 
 // Missing or wrongly typed keys keep their current value.
-inline void PostFromJson(const nlohmann::json& j, bool& on, post::PostProcessSettings& ps)
-{
-    if (!j.is_object()) return;
-    if (auto it = j.find("on"); it != j.end() && it->is_boolean()) on = it->get<bool>();
-    post::PostSettingsFromJson(j, ps);
-}
+void PostFromJson(const nlohmann::json& j, bool& on, post::PostProcessSettings& ps);
 
 } // namespace bhr

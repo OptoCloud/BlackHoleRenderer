@@ -1,5 +1,7 @@
 #include "App/UserSettings.h"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
