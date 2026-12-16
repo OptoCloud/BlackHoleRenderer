@@ -94,6 +94,9 @@ folders lowercase (`cmake/`, `docs/`), docs Title-Case-With-Hyphens
   (table in the script, [Architecture](docs/Architecture.md#layers)); include only from your
   own or a lower layer, no Vulkan folder from a CPU one, no `using namespace` or anonymous
   namespace in headers. A new folder gets a row there. Its allowlist only shrinks.
+- **C-style counts.** `tools/check-modern.sh` (CI and pre-commit) counts C casts, raw
+  `new`/`delete`, `snprintf`, C arrays, `#define`, plain `enum`, `typedef` and Create/Destroy
+  pairs; `tools/modern-baseline.txt` only goes down (`--update`). `.clang-tidy` is advisory.
 - **Modern C++.** Refactors and new code use modern C++20: `std::span`, `std::array`,
   `std::string_view`, `enum class`, `constexpr`, `std::optional` / `std::variant`, RAII and
   `std::unique_ptr` instead of Create/Destroy pairs, structured bindings. No C-style code

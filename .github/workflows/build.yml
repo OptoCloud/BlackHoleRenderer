@@ -52,7 +52,8 @@ jobs:
   # Fast gate before the long builds: source files stay under the size limits
   # (tools/check-file-size.sh, baseline in tools/file-size-baseline.txt) and keep the
   # include rules (tools/check-includes.sh, allowlist in tools/include-allowlist.txt) and
-  # the layer rules (tools/check-layers.sh, allowlist in tools/layer-allowlist.txt).
+  # the layer rules (tools/check-layers.sh, allowlist in tools/layer-allowlist.txt), and
+  # C-style code does not grow (tools/check-modern.sh, counts in tools/modern-baseline.txt).
   size-check:
     name: file size limits
     runs-on: ubuntu-24.04
@@ -69,6 +70,9 @@ jobs:
 
       - name: Check layer rules
         run: bash tools/check-layers.sh
+
+      - name: Check C-style code counts
+        run: bash tools/check-modern.sh
 
   build:
     name: ${{ matrix.os }}
@@ -295,6 +299,18 @@ jobs:
         # timeline, post-process) need no GPU. The GpuShaders suite runs the shipped
         # HLSL on Vulkan and skips itself when the runner has no usable device.
         run: ctest --test-dir build -C Release --output-on-failure
+
+      # Advisory: the narrow clang-tidy set in .clang-tidy over a few folders, on this Ninja
+      # build's compile_commands.json. It never fails the job; read its warnings in the log.
+      - name: clang-tidy (advisory)
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          sudo apt-get install -y --no-install-recommends clang-tidy
+          git ls-files -- 'Source/Utils/*.cpp' 'Source/Physics/*.cpp' 'Source/Universe/*.cpp' \
+                          'Source/Scene/*.cpp' 'Source/Renderer/*.cpp' 'Source/Trace/*.cpp' \
+            | xargs -r -P "$(nproc)" -n 4 clang-tidy -p build --quiet
 
       # Always built, so a broken install rule fails here and not at release time.
       - name: Package

@@ -1,0 +1,15 @@
+# A narrow clang-tidy set for the C++ sources: the modern forms AGENTS.md asks for.
+# Warnings only; CI runs it on a few folders without failing the build (see
+# docs/Building.md). google-readability-casting flags every C-style cast (the
+# cppcoreguidelines one only those that reinterpret or cast away const). Widen the set
+# one check at a time, after the code is clean for it.
+Checks: >
+  -*,
+  modernize-use-nullptr,
+  modernize-use-override,
+  modernize-use-using,
+  google-readability-casting,
+  readability-container-size-empty
+WarningsAsErrors: ''
+HeaderFilterRegex: '.*[/\\]Source[/\\].*'
+FormatStyle: none

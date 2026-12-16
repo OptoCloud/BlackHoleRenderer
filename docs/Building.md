@@ -170,6 +170,27 @@ check came in are listed in `tools/layer-allowlist.txt` (rule, file, included he
 may only shrink (`--update`, `--list` as above). CI and the pre-commit hook run it after the
 include check.
 
+## Modern C++ counts and clang-tidy
+
+`tools/check-modern.sh` counts C-style code in `Source/` (`.h .hpp .cpp`; CUDA and `Tests/`
+are not counted), with comments and literals stripped: C-style casts, raw `new` / `delete`,
+the `sprintf` family, C arrays declared as members or locals, `#define`s other than include
+guards, plain `enum`, `typedef`, and `Destroy` / `Shutdown` functions declared in a header
+that also declares a `Create` / `Init` (explicit release instead of RAII). The counts per
+category are in `tools/modern-baseline.txt` and may only go down: the check fails when one
+rises, and `--update` lowers the baseline after a cleanup (it never raises it). `--list
+<category>` shows the files. Some hits stay on purpose (GPU-mirrored structs and the
+HLSL-shared headers keep C arrays; library switches stay `#define`s). CI and the pre-commit
+hook run it after the layer check.
+
+`.clang-tidy` holds a narrow advisory set (`modernize-use-nullptr`, `modernize-use-override`,
+`modernize-use-using`, `google-readability-casting`, `readability-container-size-empty`).
+The Linux CI job runs it after the tests on `Utils`, `Physics`, `Universe`, `Scene`,
+`Renderer` and `Trace` with the Ninja build's `compile_commands.json`; it never fails the
+job. Locally it needs a compile database, which the Visual Studio generator does not write:
+configure a second tree with `-G Ninja` from a developer prompt, then
+`clang-tidy -p <that tree> <file>`.
+
 Related layering: `Utils` has no Vulkan (`VK_CHECK` is `Renderer/VkCheck.h`); the post
 settings (`PostProcessCore/PostSettings.h`) carry no per-pixel code, which only
 `PostKernels.h` brings in.
