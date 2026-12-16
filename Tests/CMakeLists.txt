@@ -52,6 +52,8 @@ add_executable(BlackHoleTests
     TestThreadPool.cpp
     # SPIRV-Reflect over the compiled shaders (Renderer/SpirvReflect): CPU only, no device.
     TestShaderReflection.cpp
+    # VkUnique (Renderer/VkUnique.h): move-only handle ownership, with a fake handle and deleter.
+    TestVkUnique.cpp
     TestBootProgress.cpp
     TestBootScreen.cpp
     # GPU harness: dispatches Shaders/Tests/ShaderTests.hlsl (the shipped HLSL) on Vulkan.
