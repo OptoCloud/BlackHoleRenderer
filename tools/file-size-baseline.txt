@@ -5,7 +5,6 @@ Shaders/Post/PostShared.hlsli	1475
 Shaders/Post/PostVhs.hlsli	1105
 Source/App/Application.cpp	3367
 Source/App/Application.h	658
-Source/App/ApplicationUI.cpp	2476
 Source/App/ApplicationVR.cpp	885
 Source/App/Timeline.cpp	808
 Source/BlackHole/TileRenderer.cpp	866

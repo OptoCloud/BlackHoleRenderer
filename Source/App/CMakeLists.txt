@@ -15,19 +15,20 @@ add_executable(BlackHoleRenderer
     KeyBindings.cpp
     ApplicationVR.cpp
     ApplicationUI.cpp
-    Ui/SidePanel.cpp
-    Ui/MainMenu.cpp
-    Ui/JobControls.cpp
-    Ui/RenderStudio.cpp
-    Ui/PauseScreens.cpp
-    Ui/Cockpit.cpp
-    Ui/CornerHud.cpp
-    Ui/Hud.cpp
-    Ui/StatsOverlay.cpp
-    Ui/TimelineUi.cpp
     Capture.cpp
     ScenarioIO.cpp
     SettingsIO.cpp
+    # The GUI: main menu, side panel, pause menu, render mode, HUD, timeline, stats.
+    Ui/Cockpit.cpp
+    Ui/CornerHud.cpp
+    Ui/Hud.cpp
+    Ui/JobControls.cpp
+    Ui/MainMenu.cpp
+    Ui/PauseScreens.cpp
+    Ui/RenderStudio.cpp
+    Ui/SidePanel.cpp
+    Ui/StatsOverlay.cpp
+    Ui/TimelineUi.cpp
 )
 target_include_directories(BlackHoleRenderer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 # --version; Main.cpp only, so a version bump recompiles one file.
