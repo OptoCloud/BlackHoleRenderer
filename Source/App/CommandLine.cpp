@@ -86,6 +86,9 @@ AppCommandLineResult ParseAppArgs(std::span<const char* const> args, std::string
     vrOpt->excludes(vrSimOpt);
     app.add_flag("--no-startup", r.noStartup, "Skip the main menu")
         ->envname("BHR_NOSTARTUP")->transform(EnvFlagValue)->disable_flag_override();
+    auto* displayInfo = app.add_flag("--display-info", r.displayInfo,
+        "Print each monitor's HDR state, colour space, luminance and SDR white level, then exit");
+    displayInfo->excludes(vrOpt)->excludes(vrSimOpt);
 
     const std::string job = "Headless render";
     auto* still = app.add_option("--render-still", stillOut, "Trace one final image of the startup view")
@@ -93,6 +96,7 @@ AppCommandLineResult ParseAppArgs(std::span<const char* const> args, std::string
     auto* sequence = app.add_option("--render-sequence", sequenceTimeline, "Render every frame of a timeline JSON")
                          ->option_text("TIMELINE")->group(job);
     still->excludes(sequence);
+    displayInfo->excludes(still)->excludes(sequence);
     app.add_option("--out", outDir, "Sequence output folder (default \"frames\"); ignored by --render-still")
         ->option_text("DIR")->group(job);
     app.add_option("--name", r.headless.name, "Sequence file prefix")

@@ -210,6 +210,10 @@ TEST(AppCommandLine, Errors)
         {{"--render-still", "a.exr", "--render-sequence", "t.json"}, "--render"},
         {{"--render-sequence", "t.json", "--timeline", "u.json"}, "--timeline"},
         {{"--no-startup=1"}, "no-startup"},
+        // --display-info prints and exits: never with a render job or VR.
+        {{"--display-info", "--render-still", "a.exr"}, "--display-info"},
+        {{"--render-sequence", "t.json", "--display-info"}, "--display-info"},
+        {{"--display-info", "--vr"}, "--display-info"},
     };
     for (const Case& c : cases)
     {
@@ -222,6 +226,26 @@ TEST(AppCommandLine, Errors)
         EXPECT_NE(e.err.find(c.needle), std::string::npos) << e.err;
         EXPECT_TRUE(e.out.empty());
     }
+}
+
+TEST(AppCommandLine, DisplayInfo)
+{
+    CleanEnv env;
+    EXPECT_FALSE(Ok({}).displayInfo);
+    const AppCommandLine r = Ok({"--display-info"});
+    EXPECT_TRUE(r.displayInfo);
+    EXPECT_EQ(r.headless.kind, Kind::None);
+    EXPECT_TRUE(bhr::UsesDisplayDetection(r));
+}
+
+TEST(AppCommandLine, HeadlessRendersNeverDetectTheDisplay)
+{
+    CleanEnv env;
+    // A headless job writes scene-linear EXR; the monitor (HDR or not) is never asked.
+    EXPECT_FALSE(bhr::UsesDisplayDetection(Ok({"--render-still", "a.exr"})));
+    EXPECT_FALSE(bhr::UsesDisplayDetection(Ok({"--render-sequence", "t.json", "--show-window"})));
+    EXPECT_TRUE(bhr::UsesDisplayDetection(Ok({})));
+    EXPECT_TRUE(bhr::UsesDisplayDetection(Ok({"--no-startup"})));
 }
 
 TEST(AppCommandLine, HelpAndVersion)
@@ -238,7 +262,7 @@ TEST(AppCommandLine, HelpAndVersion)
         // Every flag is listed.
         for (const char* f : {"--vr", "--vr-sim", "--no-startup", "--render-still", "--render-sequence", "--out",
                               "--name", "--timeline", "--time", "--size", "--duty", "--budget", "--draft",
-                              "--show-window", "--version", "BHR_NOSTARTUP", "BHR_SHOW_WINDOW"})
+                              "--show-window", "--display-info", "--version", "BHR_NOSTARTUP", "BHR_SHOW_WINDOW"})
             EXPECT_NE(h.out.find(f), std::string::npos) << f;
     }
 }

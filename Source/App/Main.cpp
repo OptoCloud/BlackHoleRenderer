@@ -1,5 +1,6 @@
 #include "App/Application.h"
 #include "App/CommandLine.h"
+#include "Platform/DisplayInfo.h"
 #include "Utils/Env.h"
 #include "Utils/Log.h"
 
@@ -30,6 +31,12 @@ int main(int argc, char** argv)
             return quit->code;
         }
         const auto& cl = std::get<bhr::AppCommandLine>(parsed);
+        if (cl.displayInfo)
+        {
+            // No window and no Vulkan: only the OS display queries.
+            std::fputs(bhr::FormatDisplayTable(bhr::EnumerateDisplays()).c_str(), stdout);
+            return 0;
+        }
         const bhr::Application::HeadlessRequest& headless = cl.headless;
         const bool isHeadless = headless.kind != bhr::Application::HeadlessRequest::Kind::None;
         bhr::VrLaunch vr = cl.vr;

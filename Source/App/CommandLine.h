@@ -34,7 +34,18 @@ struct AppCommandLine
     // --size is not given. Headless, --size is the offscreen size (headless.width/height)
     // and the window is a preview scaled to fit 1280x720.
     std::string     windowSize;
+    // --display-info: print what the OS reports about each monitor (HDR, nits) and exit,
+    // without a window or Vulkan.
+    bool            displayInfo = false;
 };
+
+// Whether this run may ask the OS about the monitors (Platform/DisplayInfo, DXGI on
+// Windows): --display-info and the interactive window. Headless renders never do: their
+// output is scene-linear EXR, independent of any display.
+[[nodiscard]] constexpr bool UsesDisplayDetection(const AppCommandLine& cl)
+{
+    return cl.displayInfo || cl.headless.kind == HeadlessRequest::Kind::None;
+}
 
 // The program should exit right away: --help, --version or a bad command line.
 // `out` goes to stdout, `err` is the error (code 2) to log.
