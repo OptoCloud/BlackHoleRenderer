@@ -8,6 +8,7 @@
 #include "App/AppParts.h"
 #include "App/FrameView.h"
 #include "App/Capture.h"
+#include "App/Frame/DisplayOutput.h"
 #include "App/Frame/FarProbe.h"
 #include "App/Frame/FramePacing.h"
 #include "App/Frame/FramePrepare.h"
@@ -63,6 +64,10 @@ bool Application::Frame(bool poll, const ShotRequest& shot, FrameClock& clock)
 {
     const bool headless = m_jobs.headless.kind != HeadlessRequest::Kind::None;
     BeginFrameStep(poll, shot, clock);
+    // The window's output mode follows its monitor; scripted runs keep the 8-bit path and
+    // never query the display.
+    if (!Scripted())
+        UpdateDisplayOutput({*m_renderer, m_live->output, m_live->set.display, m_window, m_vr->IsActive(), glfwGetTime()});
 
     // VR owns the whole frame (its own pacing, per-eye renderers, submission).
     if (m_vr->IsActive())

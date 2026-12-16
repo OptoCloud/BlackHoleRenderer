@@ -142,4 +142,13 @@ void Window::FramebufferResizeCallback(GLFWwindow* window, int width, int height
     self->m_resized = true;
 }
 
+void* Window::NativeHandle() const
+{
+#ifdef _WIN32
+    return m_window ? static_cast<void*>(glfwGetWin32Window(m_window)) : nullptr;
+#else
+    return nullptr;
+#endif
+}
+
 } // namespace bhr

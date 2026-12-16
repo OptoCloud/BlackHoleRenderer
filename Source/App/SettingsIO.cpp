@@ -71,6 +71,11 @@ std::vector<settings::Row> SettingsTable(const SettingsRefs& r, SettingProxies& 
         {"preview", "quickQuality", &px.quickQuality, 0, 1},
         {"preview", "quality", &px.previewQuality, 0, 3},
         {"display", "dither", &r.preview.ditherStrength, 0.0, 2.0},
+        {"display", "ditherMode", &px.ditherMode},
+        {"display", "hdrMode", &px.displayMode},
+        {"display", "paperWhite", &r.preview.display.paperWhiteNits, 0.0, kPaperWhiteMax},
+        {"display", "peakNits", &r.preview.display.peakNits, 0.0, kPeakNitsMax},
+        {"display", "uiWhite", &r.preview.display.uiWhite, 0.25, 4.0},
         {"render", "fullQuality", &px.fullQuality, 0, 1},
         {"render", "width", &r.jobs.renderW, 0, 16384}, {"render", "height", &r.jobs.renderH, 0, 16384},
         {"gpu", "share", &r.jobs.dutyCycle, kGpuShare.lo, kGpuShare.hi},
@@ -92,6 +97,8 @@ void SettingsGather(const SettingsRefs& r, SettingProxies& px)
     px.fullQuality     = static_cast<int>(r.mode.fullQuality);
     px.previewQuality  = static_cast<int>(r.previewTracer.GetQuality());
     px.lookSensitivity = r.camera.GetLookSensitivity();
+    px.displayMode     = std::string(ToString(r.preview.display.mode));
+    px.ditherMode      = std::string(ToString(r.preview.display.dither));
 }
 
 // ... and back after a load.
@@ -105,6 +112,9 @@ void SettingsScatter(const SettingsRefs& r, const SettingProxies& px)
         r.previewTracer.Invalidate();
     }
     r.camera.SetLookSensitivity(px.lookSensitivity);
+    // An unknown name (a hand edit, a newer version) keeps the current value.
+    r.preview.display.mode   = ParseOutputModeSetting(px.displayMode).value_or(r.preview.display.mode);
+    r.preview.display.dither = ParseDitherMode(px.ditherMode).value_or(r.preview.display.dither);
 }
 
 nlohmann::json SettingsJson(SettingsStore& store, const SettingsRefs& r)

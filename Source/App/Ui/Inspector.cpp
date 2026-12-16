@@ -34,6 +34,8 @@ namespace bhr {
 namespace {
 // The TAB panel's list of the nearest generated stars, each with a Fly to button.
 void DrawNearestStars(const Scene& scene, const universe::NearStarField& field, UiCommands& cmds);
+// The Renderer group's Display section: output mode, paper white, peak, UI white, dither.
+void DrawDisplaySection(const UiView& view, DisplaySettings& display, float& ditherStrength);
 } // namespace
 
 void DrawGui(const UiView& view, const GuiRefs& g, UiCommands& cmds)
@@ -163,7 +165,7 @@ void DrawRendererGroup(const UiView& view, ModeState& mode, PreviewSettings& pre
     ImGui::SetItemTooltip("The preview reaches one ray per pixel and would then trace the same picture again "
                           "every frame. With this on the GPU rests until the camera or a setting changes.");
     if (view.previewSettled) { ImGui::SameLine(); ImGui::TextDisabled("idle"); }
-    DitherSlider(preview.ditherStrength);
+    DrawDisplaySection(view, preview.display, preview.ditherStrength);
 
     ImGui::SeparatorText("Distance");
     ImGui::Checkbox("Drop the hole when it no longer changes the picture", &mode.farCull);
@@ -438,6 +440,64 @@ void DrawNearestStars(const Scene& scene, const universe::NearStarField& field, 
     }
     ImGui::TreePop();
 }
+} // namespace
+
+namespace {
+
+void DrawDisplaySection(const UiView& view, DisplaySettings& display, float& ditherStrength)
+{
+    ImGui::SeparatorText("Display");
+    ui::Readout("Output       : %s", OutputStatusLine(view.outputMode, view.paperWhiteNits).c_str());
+    const DisplayOutputState* out = view.output;
+    if (out && out->display)
+    {
+        const DisplayInfo& d = *out->display;
+        ui::Readout("Monitor      : %s", d.name.c_str());
+        ui::Readout("Windows HDR  : %s, %d bits per colour", d.hdrActive ? "on" : "off", d.bitsPerColour);
+        ui::Readout("Peak         : %.0f nits (reported), SDR white %.0f nits", d.peakNits, d.sdrWhiteNits);
+    }
+    else
+        ui::Readout("Monitor      : not reported (counts as SDR)");
+    if (out && out->polled && !out->choice.reason.empty())
+        ImGui::TextDisabled("%s", out->choice.reason.c_str());
+    if (view.vrActive)
+        ImGui::TextDisabled("VR is on: the desktop window stays 8-bit sRGB.");
+
+    static constexpr const char* kModes[] = {"Auto", "SDR (deepest)", "SDR 8-bit", "HDR scRGB", "HDR10"};
+    static constexpr OutputModeSetting kModeValues[] = {OutputModeSetting::Auto, OutputModeSetting::Sdr,
+                                                        OutputModeSetting::Sdr8, OutputModeSetting::ScRgb,
+                                                        OutputModeSetting::Hdr10};
+    int modeIdx = static_cast<int>(std::find(std::begin(kModeValues), std::end(kModeValues), display.mode)
+                                   - std::begin(kModeValues));
+    ImGui::BeginDisabled(view.outputModeEnv);
+    if (ImGui::Combo("Output", &modeIdx, kModes, IM_ARRAYSIZE(kModes)))
+        display.mode = kModeValues[std::clamp(modeIdx, 0, IM_ARRAYSIZE(kModes) - 1)];
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("%s", view.outputModeEnv
+        ? "Set by BHR_HDR for this run."
+        : "Auto: HDR only when the monitor has Windows HDR on, else the deepest SDR swapchain\n"
+          "(10-bit, then fp16); 8-bit sRGB only when nothing deeper is offered. A deeper\n"
+          "swapchain is what removes the banding of dark gradients. Renders and EXR files\n"
+          "do not depend on this.");
+    ImGui::SliderFloat("Paper white", &display.paperWhiteNits, 0.0f, kPaperWhiteMax,
+                       display.paperWhiteNits > 0.0f ? "%.0f nits" : "from Windows", ImGuiSliderFlags_Logarithmic);
+    ImGui::SetItemTooltip("HDR: how bright white in the picture is. 0 follows the Windows \"SDR content\n"
+                          "brightness\" slider, so the view matches the other windows.");
+    ImGui::SliderFloat("Peak", &display.peakNits, 0.0f, kPeakNitsMax,
+                       display.peakNits > 0.0f ? "%.0f nits" : "from monitor", ImGuiSliderFlags_Logarithmic);
+    ImGui::SetItemTooltip("HDR10 metadata: the brightest the monitor shows. 0 uses what the monitor reports.");
+    ImGui::SliderFloat("UI white", &display.uiWhite, 0.25f, 4.0f, "%.2f x paper white", ImGuiSliderFlags_Logarithmic);
+    ImGui::SetItemTooltip("HDR: brightness of the panels and the HUD, relative to paper white.");
+
+    static constexpr const char* kDither[] = {"Auto (8-bit outputs)", "Always", "Off"};
+    int ditherIdx = static_cast<int>(display.dither);
+    if (ImGui::Combo("Dither mode", &ditherIdx, kDither, IM_ARRAYSIZE(kDither)))
+        display.dither = static_cast<DitherMode>(std::clamp(ditherIdx, 0, IM_ARRAYSIZE(kDither) - 1));
+    ImGui::SetItemTooltip("Auto: the dither runs where the output is 8 bits (the 8-bit swapchain, the VR eyes).\n"
+                          "A deeper swapchain does not band, so it needs none.");
+    DitherSlider(ditherStrength);
+}
+
 } // namespace
 
 } // namespace bhr

@@ -30,9 +30,9 @@ const std::optional<float>& EnvDither()
 
 } // namespace
 
-float DitherStrength(const PreviewSettings& s)
+float DitherStrength(const PreviewSettings& s, bool eightBitOutput)
 {
-    return EnvDither().value_or(s.ditherStrength);
+    return EffectiveDither(EnvDither().value_or(s.ditherStrength), s.display.dither, eightBitOutput);
 }
 
 void PresentView(const PresentCtx& c, RenderMode effective, bool pictureChanged)
@@ -44,7 +44,7 @@ void PresentView(const PresentCtx& c, RenderMode effective, bool pictureChanged)
         ++live.ditherFrame;
     DisplayParams params{.transform      = DisplayTransform::ExposureReinhard,
                          .exposureEV     = c.tile.GetExposureEV(),
-                         .ditherStrength = DitherStrength(live.set),
+                         .ditherStrength = DitherStrength(live.set, c.renderer.GetOutputMode() == OutputMode::Sdr8),
                          .ditherSeed     = live.ditherFrame};
 
     // A graded view lives in its post chain's own image (display-referred already).

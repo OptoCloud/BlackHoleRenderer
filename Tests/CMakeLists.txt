@@ -52,6 +52,8 @@ add_executable(BlackHoleTests
     TestOutputDither.cpp
     # Display encode for deep and HDR swapchains: PQ, scRGB, BT.2020, the headroom curve (CPU).
     TestDisplayEncode.cpp
+    # The desktop output's settings: dither auto, paper white and peak, env overrides, names.
+    TestDisplaySettings.cpp
     TestThreadPool.cpp
     # SPIRV-Reflect over the compiled shaders (Renderer/SpirvReflect): CPU only, no device.
     TestShaderReflection.cpp

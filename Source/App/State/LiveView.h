@@ -5,6 +5,7 @@
 // chains over the preview and over the full render. GPU objects (not CPU-testable); the
 // decisions about them are elsewhere.
 
+#include "App/State/DisplaySettings.h"
 #include "App/State/PreviewSettings.h"
 #include "FlatSpace/SkyTracePass.h"
 #include "PostProcessCore/PostSettings.h"
@@ -43,6 +44,9 @@ struct LiveView
     // The output dither's seed (PreviewSettings::ditherStrength): it advances only on frames
     // that changed the picture, so a held preview or a finished render does not crawl.
     uint32_t       ditherFrame       = 0;
+
+    // The desktop window's output mode decision (App/Frame/DisplayOutput).
+    DisplayOutputState output;
 };
 
 } // namespace bhr

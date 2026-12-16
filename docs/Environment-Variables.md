@@ -52,7 +52,10 @@ main menu replaces the scene, so for scripted runs combine them with `--no-start
 | Variable | Value | Default | Effect |
 |---|---|---|---|
 | `BHR_SKYEV` | -40..10 | -22 | Night-sky exposure in EV. |
-| `BHR_DITHER` | 0..2 | the setting (1) | Output dither strength in 8-bit steps, for the window, the VR eyes and `PostProcessor --png`; `0` turns it off (reproducible PNGs and comparisons). Wins over the "Dither" setting for the run. EXR files are never dithered. |
+| `BHR_DITHER` | 0..2 | the setting (1) | Output dither strength in 8-bit steps, for 8-bit outputs (the 8-bit window swapchain, the VR eyes; "Dither mode" decides when it runs) and `PostProcessor --png`; `0` turns it off (reproducible PNGs and comparisons). Wins over the "Dither" setting for the run. EXR files are never dithered. |
+| `BHR_HDR` | `auto`, `sdr`, `sdr8`, `scrgb`, `hdr10` | the setting (`auto`) | Window output mode for the run, see [HDR output](HDR-Output.md). `sdr8` is the historical 8-bit swapchain. Scripted runs always use 8-bit. |
+| `BHR_PAPER_WHITE` | 1..1000 nits | the setting (0 = Windows SDR white, else 80) | Brightness of picture white in HDR output. |
+| `BHR_PEAK_NITS` | 1..10000 nits | the setting (0 = the monitor's report) | Peak luminance for the HDR10 metadata. |
 | `BHR_WINDOWED` | `1` | off | Interactive sessions start in borderless full screen; this starts windowed instead (F11 toggles either way). |
 | `BHR_NO_NEAR_STARS` | `1` | off | Turns off the generated stars within 30 pc of the camera; only the hashed starfield is drawn. |
 | `BHR_NEAR_DEBUG` | `1` | off | Logs one line about the generated near stars (camera position, count, nearest star). |

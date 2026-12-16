@@ -17,8 +17,9 @@ struct LiveView;
 struct PostState;
 struct PreviewSettings;
 
-// The dither strength: BHR_DITHER when set, else the setting.
-[[nodiscard]] float DitherStrength(const PreviewSettings& s);
+// The dither strength: BHR_DITHER when set, else the setting; then the dither mode
+// (PreviewSettings::display.dither: auto runs it on 8-bit outputs only).
+[[nodiscard]] float DitherStrength(const PreviewSettings& s, bool eightBitOutput);
 
 // pictureChanged advances the dither's seed.
 struct PresentCtx

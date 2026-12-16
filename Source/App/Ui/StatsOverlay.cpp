@@ -25,6 +25,7 @@ void DrawStatsOverlay(const UiView& v, const HudState& hud)
     const float ms = hud.frameMs.Last();
     ui::Caption("Frame");
     ui::Readout("%6.1f fps   %6.2f ms   peak %6.1f ms", ms > 0.0f ? 1000.0f / ms : 0.0f, ms, hud.frameMs.Max());
+    ui::Readout("Output %s", OutputStatusLine(v.outputMode, v.paperWhiteNits).c_str());
 
     const ImVec2 plotSize(300.0f * sc, 70.0f * sc);
     const ImPlotFlags pf = ImPlotFlags_NoTitle | ImPlotFlags_NoLegend | ImPlotFlags_NoMouseText | ImPlotFlags_NoInputs

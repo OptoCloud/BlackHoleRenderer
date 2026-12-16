@@ -8,6 +8,7 @@
 #include "App/AppParts.h"
 #include "App/Ui/Panels.h"
 #include "App/Capture.h"
+#include "App/Frame/DisplayOutput.h"
 #include "App/State/Ship.h"
 #include "App/Ui/UiHelpers.h"
 #include "Physics/KerrSchild.h"
@@ -180,6 +181,15 @@ UiView Application::MakeUiView() const
     v.previewDensity = m_live->sparse.GetDensity();
     v.previewFramesSinceMove = m_live->sparse.GetFramesSinceInvalidation();
     glfwGetFramebufferSize(m_window.GetHandle(), &v.windowW, &v.windowH);
+    {
+        const DisplaySettings ds = EffectiveDisplaySettings(m_live->set.display);
+        const DisplayInfo* monitor = m_live->output.display ? &*m_live->output.display : nullptr;
+        v.outputMode     = m_renderer->GetOutputMode();
+        v.paperWhiteNits = PaperWhiteNits(ds, monitor);
+        v.peakNits       = PeakNits(ds, monitor);
+        v.outputModeEnv  = DisplayModeFromEnv();
+        v.output         = &m_live->output;
+    }
 
     v.jobActive    = JobActive();
     v.vrActive     = m_vr->IsActive();

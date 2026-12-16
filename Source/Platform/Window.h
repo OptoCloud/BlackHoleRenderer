@@ -30,6 +30,8 @@ public:
     static void PollEvents();
 
     [[nodiscard]] GLFWwindow* GetHandle() const { return m_window; }
+    // The OS window (an HWND on Windows; nullptr elsewhere), for Platform/DisplayInfo.
+    [[nodiscard]] void*       NativeHandle() const;
     [[nodiscard]] uint32_t    GetWidth() const { return m_width; }
     [[nodiscard]] uint32_t    GetHeight() const { return m_height; }
     [[nodiscard]] bool        WasResized() const { return m_resized; }

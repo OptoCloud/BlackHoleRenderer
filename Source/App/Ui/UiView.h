@@ -6,6 +6,7 @@
 // edit, and never reach into the renderers; side effects go out as commands
 // (App/Ui/UiCommands.h). No Vulkan, ImGui or GLFW here.
 
+#include "App/State/DisplaySettings.h"
 #include "App/State/ModeState.h"
 #include "Universe/Units.h"
 #include "Utils/Math.h"
@@ -51,6 +52,12 @@ struct UiView
     float    previewDensity   = 0.0f;   // its sample density, 0..1
     uint32_t previewFramesSinceMove = 0;
     int      windowW = 0, windowH = 0;  // the window's framebuffer
+    // The desktop output (App/Frame/DisplayOutput): the swapchain's mode now and the monitor.
+    OutputMode                outputMode     = OutputMode::Sdr8;
+    float                     paperWhiteNits = 80.0f;    // in effect (setting, monitor or 80)
+    float                     peakNits       = 0.0f;     // in effect; 0 = unknown
+    bool                      outputModeEnv  = false;    // BHR_HDR overrides the setting
+    const DisplayOutputState* output         = nullptr;
 
     // Modes and locks.
     bool        jobActive    = false;

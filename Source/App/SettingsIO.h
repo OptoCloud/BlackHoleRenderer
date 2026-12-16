@@ -8,6 +8,8 @@
 
 #include "App/UserSettings.h"
 
+#include <string>
+
 namespace bhr {
 
 class  Camera;
@@ -31,6 +33,7 @@ struct SettingProxies
 {
     int    quickQuality = 0, fullQuality = 1, previewQuality = 2;
     double lookSensitivity = 0.002;
+    std::string displayMode = "auto", ditherMode = "auto";   // DisplaySettings::mode, ::dither
 };
 
 // The settings file's own state: the proxies and the autosave's debounce.

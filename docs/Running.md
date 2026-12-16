@@ -137,21 +137,33 @@ Render mode steps:
    The exposure is also the live preview's (and the VR eyes') when post FX are off: the
    preview is shown through the same exposure and Reinhard curve as the full render,
    without the bloom, so switching between the two does not change the brightness.
-   **Dither** (here and in the Renderer group, Preview section; default 1, 0 = off):
+   **Dither** (here and in the Renderer group, Display section; default 1, 0 = off):
    see [Output dither](#output-dither).
+
+### Output format
+
+The window uses the deepest output the monitor and the driver offer: HDR (scRGB fp16 or
+HDR10) when Windows HDR is on for its monitor, else a 10-bit or fp16 sRGB swapchain, and
+the 8-bit `B8G8R8A8_SRGB` swapchain only when nothing deeper is listed. A deeper swapchain
+removes the banding of smooth dark gradients. The Renderer group's Display section picks
+the mode (Output: auto, SDR, SDR 8-bit, HDR scRGB, HDR10), sets paper white, peak and UI
+white for HDR and shows the detected monitor and the reason for the mode; the stats overlay
+shows the output. While VR is on the window uses 8-bit. Scripted and headless runs always
+use 8-bit and never query the monitor; EXR files do not depend on any of this. Details,
+the settings keys and a check list: [HDR output](HDR-Output.md).
 
 ### Output dither
 
-The window and the VR eyes are 8-bit sRGB, and rounding a smooth dark gradient to 8 bits
-shows steps (banding), most of all on OLED panels. Every picture on screen (the preview,
-the full render, a post-FX grade, the VR eyes) gets triangular noise of "Dither" 8-bit
-steps (0..2, default 1) added before that rounding, in the encoded sRGB space, so the
-steps become a fine grain with the same average brightness. The pattern changes only when
-the picture does: a settled preview or a finished render keeps a still grain. Saved EXR
-files and screenshots are never dithered; `PostProcessor --png` dithers its 8-bit PNG the
-same way. Saved in `user/settings.json` (`display.dither`); `BHR_DITHER` overrides it.
-Dither only hides the 8-bit steps; a deeper swapchain removes them. That work starts with
-the monitor detection described in [HDR output](HDR-Output.md).
+Rounding a smooth dark gradient to 8 bits shows steps (banding), most of all on OLED
+panels. Every picture on an 8-bit output (the 8-bit swapchain, the VR eyes) gets
+triangular noise of "Dither" 8-bit steps (0..2, default 1) added before that rounding, in
+the encoded sRGB space, so the steps become a fine grain with the same average brightness.
+The pattern changes only when the picture does: a settled preview or a finished render
+keeps a still grain. "Dither mode" (default auto) runs it only on 8-bit outputs; "Always"
+also dithers a deeper swapchain (in 8-bit steps), "Off" never. Saved EXR files and
+screenshots are never dithered; `PostProcessor --png` dithers its 8-bit PNG the same way.
+Saved in `user/settings.json` (`display.dither`, `display.ditherMode`); `BHR_DITHER`
+overrides the strength.
 
 ### Render lock
 
@@ -191,7 +203,7 @@ All in the working directory:
 
 | File | Content |
 |---|---|
-| `user/settings.json` | User settings: flight model settings, HUD toggles and the last Adjustments page, distance and speed units, VR governor floors and targets, distance-tier settings, preview steps and idle refine, output dither, GPU share and budgets, look sensitivity and roll rate, window choice, live post FX. Missing or invalid values keep their defaults; numbers are clamped. |
+| `user/settings.json` | User settings: flight model settings, HUD toggles and the last Adjustments page, distance and speed units, VR governor floors and targets, distance-tier settings, preview steps and idle refine, output dither, GPU share and budgets, look sensitivity and roll rate, window choice, live post FX, display output mode, paper white, peak, UI white and dither mode. Missing or invalid values keep their defaults; numbers are clamped. |
 | `user/keybinds.json` | Key bindings, by action name. |
 | `user/last_session.json` | The scenario at the moment you left an interactive desktop session (not written by headless or VR runs, or when quitting from the main menu). CONTINUE loads it. |
 | `user/recent.json` | The last 8 scenario files used. |

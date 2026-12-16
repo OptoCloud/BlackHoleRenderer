@@ -117,7 +117,7 @@ bool BeginPanelGroup(const SidePanelState& panel, const char* name, const char* 
     struct Keys { const char* name; const char* words; };
     static const Keys keys[] = {
         {"Flight",     "flight thrusters thrust gravity rcs stabilised spin damping time rate hud reference prograde ship"},
-        {"Renderer",   "render mode quality progressive preview full draft final debug view exposure dither banding bloom lock analytic shadow background job gpu share budget size offscreen"},
+        {"Renderer",   "render mode quality progressive preview full draft final debug view exposure dither banding display output hdr sdr nits paper white peak pq scrgb 10-bit monitor bloom lock analytic shadow background job gpu share budget size offscreen"},
         {"Black Hole", "mass spin influence step supersample ssaa disk inner outer temperature emission thickness scattering plasma ring gain contrast opacity winding gap sun object mesh shape star companion sky exposure dust nebula hover observer velocity isco horizon"},
         {"VR",         "headset fps target budget density world scale recenter panel hud controller turn"},
         {"Camera",     "pose position rotation yaw pitch roll fov orbit telemetry speed tidal copy"},

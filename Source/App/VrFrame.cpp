@@ -175,7 +175,7 @@ bool Application::RecordVrEyes(VkCommandBuffer cmd, VkExtent2D active)
         m_vrs->display[eye].Record(cmd, active,
                                   {.transform      = postOn ? DisplayTransform::Passthrough : DisplayTransform::ExposureReinhard,
                                    .exposureEV     = m_tile->GetExposureEV(),
-                                   .ditherStrength = DitherStrength(m_live->set),
+                                   .ditherStrength = DitherStrength(m_live->set, /*eightBitOutput=*/true),
                                    .ditherSeed     = m_vrs->frameCounter * 2u + static_cast<uint32_t>(eye)},
                                   postOn ? 1 : 0);
 

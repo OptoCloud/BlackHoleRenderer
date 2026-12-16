@@ -64,11 +64,86 @@ so dragging the window across a monitor edge does not switch back and forth. The
 (`Tests/TestOutputMode.cpp`) cover every row, every subset of the format list, the
 hysteresis and the window-to-monitor match.
 
+## Swapchain modes
+
+The renderer creates the swapchain in the chosen pair (`Source/Renderer/RendererOutput.cpp`,
+`Swapchain::Recreate`), with `VK_EXT_swapchain_colorspace` enabled when the instance lists
+it (`VulkanContext`), else only `SRGB_NONLINEAR` pairs are used. Every mode but 8-bit:
+
+- The frame's picture is blitted into an `R16G16B16A16_SFLOAT` compose image instead of
+  the swapchain, and ImGui draws into a UI layer whose format is fixed for the run
+  (`B8G8R8A8_SRGB`, so a mode switch never rebuilds the ImGui pipeline).
+- At `EndFrame` the encode pass (`Source/Renderer/OutputEncodePass.*`,
+  `Shaders/Composite/OutputEncode.hlsl`) composes the UI over the picture in nits (picture
+  white = paper white, UI white = paper white x "UI white") and encodes for the swapchain:
+  sRGB for the deeper SDR modes, scRGB (1.0 = 80 nits) for fp16 HDR, Rec.2020 + PQ for
+  HDR10. The 10-bit variant (`OutputEncode10.hlsl`) rounds each channel to its code
+  explicitly, since GPUs truncate float to UNORM. The result is copied into the swapchain.
+- HDR10 sets `VK_EXT_hdr_metadata` when the device lists it: Rec.2020 primaries, D65, max
+  luminance = peak (else 1000 nits), MaxFALL = paper white.
+
+The 8-bit mode keeps the old path exactly: no compose image, ImGui straight into the
+swapchain, no encode dispatch. The encode math is a shared C++/HLSL header
+(`Shaders/Post/PostDisplayEncode.hlsli`, `Source/PostProcessCore/DisplayEncode.h`) with
+golden PQ codes in `Tests/TestDisplayEncode.cpp` and the GPU pass checked against it in
+`Tests/TestGpuDisplay.cpp`.
+
+If creating the swapchain in a deeper mode fails, the renderer logs it, goes back to
+8-bit and stays there for the session.
+
+## In the app
+
+About once a second (and at once when the setting changes) the app queries the window's
+monitor, runs `ChooseOutputMode` and hands a result that held for two polls to the
+renderer, which recreates the swapchain at the next frame (`Source/App/Frame/DisplayOutput.*`).
+Each switch is logged ("Display: <monitor> -> <mode> (<reason>)" and the swapchain's
+format and colour space). Scripted and headless runs (`--render-still`, `--render-sequence`,
+`BHR_SHOT`) never query the monitor and keep the 8-bit swapchain; saved EXR files never
+depend on the output mode. While VR is on the desktop window uses the 8-bit mode; the VR
+eyes are always 8-bit sRGB (OpenVR has no HDR output).
+
+Settings (Adjustments, Renderer group, Display section; `display.*` in
+`user/settings.json`):
+
+| Setting | Key | Default | Meaning |
+|---|---|---|---|
+| Output | `hdrMode` | `auto` | `auto`, `sdr`, `sdr8`, `scrgb`, `hdr10` (table above). `BHR_HDR` overrides it. |
+| Paper white | `paperWhite` | 0 | Nits of picture white in HDR; 0 = the Windows SDR content brightness, else 80. `BHR_PAPER_WHITE`. |
+| Peak | `peakNits` | 0 | Peak for the HDR10 metadata; 0 = what the monitor reports. `BHR_PEAK_NITS`. |
+| UI white | `uiWhite` | 1 | Panels and HUD brightness relative to paper white (0.25..4). |
+| Dither mode | `ditherMode` | `auto` | `auto`: the output dither runs on 8-bit outputs only (the 8-bit swapchain, the VR eyes); `on`, `off`. |
+
+The section shows the detected monitor (name, Windows HDR, bits per colour, reported peak
+and SDR white), the mode in use and the reason for it. The stats overlay shows the output
+on one line.
+
 ## Not implemented yet
 
-- Creating the swapchain in the chosen mode (it stays `B8G8R8A8_SRGB`).
-- HDR tone mapping to the display's peak, paper white from the SDR white level, the UI
-  layer composed at paper white, HDR10 metadata.
-- A setting or environment variable for the mode, and runtime logging of detection
-  changes (nothing polls the display while the app runs yet).
-- VR stays SDR: OpenVR has no HDR output.
+- Highlights above paper white. The picture is tone mapped to 0..1 as before and shown at
+  paper white: an HDR swapchain removes the banding but does not yet show brighter
+  highlights. The headroom curve x / (1 + x / H) is in place
+  (`TonemapReinhardH`, `DisplayParams::headroom`, `DisplayHeadroom`) and tested; the
+  full render, the preview and post FX still run with H = 1.
+- Other platforms than Windows report no display, so they get the deepest SDR swapchain.
+
+## Checklist (HDR monitor, by hand)
+
+Windows HDR on for the monitor; note the "SDR content brightness" slider.
+
+1. Start the app and read the log: the monitor name, HDR on, the SDR white (the slider's
+   value in nits), the peak, the chosen mode and the swapchain's format and colour space.
+   `--display-info` prints the same without a window.
+2. Output auto gives scRGB fp16. The HUD and the menus look as bright and coloured as the
+   other desktop windows. Text has no fringes; panel edges look as in SDR.
+3. The picture matches `BHR_HDR=sdr8` in brightness and colour, and the dark sky gradients
+   and bloom edges show no steps and no dither grain (dither mode auto is off here).
+4. `BHR_HDR=hdr10`: the same picture as scRGB. Check windowed and borderless full screen.
+5. Turn Windows HDR off while the app runs: within about 2 s it switches to SDR 10-bit
+   without a crash. Turn it back on: it returns to HDR.
+6. Move the "SDR content brightness" slider: the picture and the UI follow within about
+   2 s. Drag the window to another monitor: the mode and paper white follow.
+7. Paper white and UI white sliders change the brightness of the picture and the UI.
+8. Post FX on: bloom, flare, grain and the camera styles look as in SDR.
+9. VR (if used): the headset looks as before; the desktop window is 8-bit while VR is on.
+10. Sleep and resume, monitor off and on, with the app open: no device lost, the mode is
+    detected again.

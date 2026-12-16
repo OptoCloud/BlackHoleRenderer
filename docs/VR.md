@@ -41,6 +41,9 @@ the simulated headset. VR cannot be combined with a headless job.
   the black band shows up at the wrong edge). The simulated headset has no mesh unless
   `BHR_VR_SIM_HIDDEN=1`, which gives it a stand-in (an ellipse and a nose cut-out).
 - The window mirrors both eyes side by side, or only the left one ("Mirror both eyes").
+- The eyes are 8-bit sRGB (OpenVR has no HDR output) and keep the output dither. While VR
+  is on the desktop window also uses its 8-bit swapchain; it returns to the deeper or HDR
+  output after VR ([HDR output](HDR-Output.md)).
 - Render mode, quick render, screenshots (F12) and full screen are not available in VR.
 
 ## Frame-rate governor
