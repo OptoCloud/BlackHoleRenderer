@@ -1,11 +1,11 @@
 #include "App/KeyBindings.h"
+#include "App/UserSettings.h"
 
 #include "UI/UiKit.h"
 #include "Utils/Log.h"
 
 #include <nlohmann/json.hpp>
 
-#include <filesystem>
 #include <fstream>
 
 namespace bhr {
@@ -84,13 +84,11 @@ void KeyBindings::Save() const
 {
     try
     {
-        std::error_code ec;
-        std::filesystem::create_directories(std::filesystem::path(kKeybindFile).parent_path(), ec);
         json root = json::object();
         for (int i = 0; i < IM_ARRAYSIZE(kBinds); ++i)
             root[kBinds[i].id] = ImGui::GetKeyName(m_keys[i]);
-        std::ofstream out(kKeybindFile, std::ios::binary | std::ios::trunc);
-        out << root.dump(2) << "\n";
+        if (!settings::SaveFile(kKeybindFile, root))
+            LOG_WARN("Could not write {}", kKeybindFile);
     }
     catch (const std::exception& e)
     {
