@@ -1,7 +1,9 @@
 // Window and capture: borderless full screen (F11), the display choice and the quick screenshot.
 
 #include "App/Capture.h"
+#include "App/Frame/DisplayOutput.h"
 #include "App/FrameView.h"
+#include "App/State/LiveView.h"
 #include "App/State/WindowPacing.h"
 #include "App/Ui/DisplayChoices.h"
 #include "App/Ui/UiState.h"
@@ -15,11 +17,15 @@
 #include <nlohmann/json.hpp>
 #include "Assets/ExrWriter.h"
 #include "Assets/RenderExr.h"
+#include "PostProcessCore/DisplayEncode.h"
+#include "PostProcessGpu/GpuPostChain.h"
 #include "App/Ui/UiHelpers.h"
 #include "Utils/Log.h"
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
+
+#include <fmt/format.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -146,16 +152,76 @@ bool SaveShownView(Renderer& renderer, const TileRenderer& tile, RenderMode show
     return ok;
 }
 
-// Fast screenshot: the scene-linear source of the picture on screen now (the realtime
-// preview, or the full render as far as it has got), as an EXR.
-std::string QuickScreenshot(Renderer& renderer, const TileRenderer& tile, RenderMode shown, const std::string& metadata)
+std::string SaveShownPicture(const ShownPictureSource& src, const std::string& path, const image::PictureOptions& options)
 {
-    const std::string path = ResolveOutPath("", "screenshots", "_view.exr");
-    EnsureParentDir(path);
-    const bool ok = SaveShownView(renderer, tile, shown, path, metadata);
-    if (ok) LOG_INFO("Screenshot: {}", path);
-    else    LOG_ERROR("Screenshot failed: {}", path);
-    return ok ? "Saved " + path : "Could not write " + path;
+    uint32_t w = 0, h = 0;
+    std::vector<uint16_t> px;
+    bool linearPreview = false;
+    if (src.shownPost != nullptr)
+    {
+        // A graded view: the chain's own image, display-referred already.
+        const VkExtent2D ext = src.renderer.GetRenderExtent();
+        w = ext.width;
+        h = ext.height;
+        px = src.renderer.ReadbackImageRGBA16F(src.shownPost->GetOutputImage(), w, h);
+    }
+    else
+    {
+        // The full render's composite (or CPU grade, or debug view) is display-referred; the
+        // preview's and the sky view's image is linear and gets the display transform here.
+        px = src.renderer.ReadbackStorageImageRGBA16F(w, h);
+        linearPreview = src.shown != RenderMode::Full;
+    }
+    if (px.empty())
+        return "the GPU readback failed";
+    std::vector<float> rgba = image::HalfToFloat({reinterpret_cast<const geo::Half4*>(px.data()), px.size() / 4});
+    if (linearPreview)
+        ApplyExposureReinhard(rgba, src.tile.GetExposureEV(), src.headroom);
+    const image::LinearImageView view{.width = static_cast<int>(w), .height = static_cast<int>(h), .channels = 4,
+                                      .pixels = rgba};
+    std::string err = image::WritePicture(path, view, options);
+    if (err.empty()) LOG_INFO("Picture exported: {} ({}x{}, {})", path, w, h, Describe(options));
+    else             LOG_ERROR("Picture export failed: {}", err);
+    return err;
+}
+
+std::optional<HdrDisplayLevels> HdrOutputLevels(const Renderer& renderer, const LiveView& live, bool vrActive)
+{
+    if (vrActive || !IsHdr(renderer.GetOutputMode()))
+        return std::nullopt;
+    const DisplaySettings s = EffectiveDisplaySettings(live.set.display);
+    const float paper = PaperWhiteNits(s, live.output.display ? &*live.output.display : nullptr);
+    // The peak the picture was tone mapped to: paper white times the output's headroom.
+    return HdrDisplayLevels{.paperWhiteNits = paper, .peakNits = paper * std::max(1.0f, live.output.headroom)};
+}
+
+bool WriteJobPicture(const std::optional<PictureExportSettings>& picture, const ShownPictureSource& src,
+                     const std::string& exrPath)
+{
+    if (!picture)
+        return true;
+    const image::PictureOptions o = PictureOptionsFor(*picture);
+    return SaveShownPicture(src, image::PicturePathBeside(exrPath, o.format), o).empty();
+}
+
+// Fast screenshot: the picture on screen now as a display file, plus its scene-linear source
+// (the realtime preview, or the full render as far as it has got) as an EXR, same stem.
+std::string QuickScreenshot(const ShownPictureSource& src, const image::PictureOptions& options, const std::string& metadata)
+{
+    const std::string exrPath = ResolveOutPath("", "screenshots", "_view.exr");
+    const std::string picPath = image::PicturePathBeside(exrPath, options.format);
+    EnsureParentDir(exrPath);
+    const std::string picErr = SaveShownPicture(src, picPath, options);
+    const bool exrOk = SaveShownView(src.renderer, src.tile, src.shown, exrPath, metadata);
+    if (picErr.empty() && exrOk)
+    {
+        LOG_INFO("Screenshot: {} + {}", picPath, exrPath);
+        return fmt::format("Saved {} ({}) and {}", picPath, Describe(options), exrPath);
+    }
+    LOG_ERROR("Screenshot failed: {} {}", picErr.empty() ? "" : picPath, exrOk ? "" : exrPath);
+    if (exrOk) return "Saved " + exrPath + "; could not write " + picPath + ": " + picErr;
+    if (picErr.empty()) return "Saved " + picPath + "; could not write " + exrPath;
+    return "Could not write " + picPath + " or " + exrPath;
 }
 
 // The parameter block embedded in every saved EXR.

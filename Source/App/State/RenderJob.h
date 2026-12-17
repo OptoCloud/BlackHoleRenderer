@@ -3,8 +3,11 @@
 // App/State/RenderJob.h - render modes, full-render quality, and the state of a render job
 // (a background still or sequence, started from the GUI or headless from the command line).
 
+#include "App/State/ExportSettings.h"
+
 #include <chrono>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace bhr {
@@ -45,6 +48,9 @@ struct HeadlessRequest
     unsigned    width = 0;        // --size: OFFSCREEN render size (0 = the window size)
     unsigned    height = 0;
     ExrLayout   exr;              // --single-part, --data-layers
+    // --format, --colorspace, --paper-white, --peak: also a display picture beside each EXR
+    // (the full render's composite); none by default, the EXR is the product.
+    std::optional<PictureExportSettings> picture;
 };
 
 // A running background still / sequence.

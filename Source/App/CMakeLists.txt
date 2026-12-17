@@ -64,6 +64,7 @@ add_executable(BlackHoleRenderer
     Ui/PostPanels.cpp
     Ui/RenderStudio.cpp
     Ui/SidePanel.cpp
+    Ui/ExportUi.cpp
     Ui/StatsOverlay.cpp
     Ui/TimelineUi.cpp
 )

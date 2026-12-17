@@ -6,11 +6,13 @@ Two kinds of file exist and never mix:
 - **EXR**: the scene-linear master. Radiance before exposure, bloom and tone mapping,
   plus data layers and the full metadata. An EXR never holds a tone-mapped or graded
   picture, and nothing in it depends on the monitor.
-- **Display pictures** (PNG and the other display formats): the graded, display-referred
-  picture, written only when asked for.
+- **Display pictures** (16-bit PNG, TIFF, JPEG XL, AVIF): the graded, display-referred
+  picture, encoded in a chosen colour space and tagged with it. F12 writes one next to its
+  EXR; elsewhere they are written only when asked for.
 
 Headless and scripted runs (`--render-still`, `--render-sequence`, `BHR_SHOT`) write EXR
-only. The PostProcessor turns an EXR into a display picture; see
+only unless a picture is asked for (`--format`, `--colorspace`, `BHR_SHOT_PICTURE`). The
+PostProcessor turns an EXR into a display picture; see
 [Post-processing](Post-Processing.md) and [Headless rendering](Headless-Rendering.md).
 
 ## EXR layout
@@ -106,15 +108,65 @@ print([p.name() for p in f.parts])            # ['beauty', 'data']
 hit = f.parts[1].channels["hit.id"].pixels      # float32, height x width
 ```
 
+## Display pictures
+
+Input: the picture as shown, linear Rec.709, 1.0 = paper white, highlights above 1 up to the
+tone map's headroom (peak / paper white on an HDR output or for an HDR colour space, else 1).
+It is converted to the colour space on the CPU (3x3 matrix from the primaries, then the
+transfer function) and quantised with round-to-nearest; out-of-range values are clipped in
+integer files and kept in float files.
+
+| Colour space (`--colorspace`, settings name) | Primaries | Transfer | Formats |
+|---|---|---|---|
+| `srgb` (default) | Rec.709 | sRGB curve | PNG, TIFF, JPEG XL, AVIF |
+| `display-p3` | P3-D65 | sRGB curve | PNG, TIFF, JPEG XL, AVIF |
+| `lin-rec709`, `lin-rec2020` | Rec.709, Rec.2020 | linear, 1.0 = paper white | PNG (16-bit, clipped at 1), TIFF and JPEG XL (32-bit float, unclipped), AVIF |
+| `rec2020-pq` (HDR10) | Rec.2020 | SMPTE ST 2084, paper white in nits | PNG, JPEG XL, AVIF |
+| `rec2020-hlg` | Rec.2020 | BT.2100 HLG on a display of the given peak | PNG, JPEG XL, AVIF |
+| `scrgb` | Rec.709 | linear, 1.0 = 80 nits | TIFF, JPEG XL (float only) |
+
+Tags written: PNG `cICP` always, plus the `sRGB` chunk (sRGB) or an ICC v4 profile (the other
+SDR and linear spaces), plus `mDCV` and `cLLI` for PQ and HLG; TIFF an ICC profile (TIFF has
+no tag for PQ or HLG, so those are refused); JPEG XL its own colour encoding and intensity
+target; AVIF `nclx` and `clli`. Wide-gamut spaces re-express the renderer's Rec.709 colours;
+they add none. Paper white (default 203 nits, BT.2408) and peak (default 1000 nits) apply to
+the HDR spaces only. JPEG XL is lossless by default; AVIF (12-bit, quality 90) needs a build
+configured with `BHR_EXPORT_AVIF=ON` ([Building](Building.md)).
+
+What "the picture as shown" is, per writer:
+
+- **F12** (and `BHR_SHOT_PICTURE`): the shown post chain's image when post FX are on; in the
+  full render its composite (exposure, bloom, tone map), the CPU grade when it is shown, or
+  the debug view; in the preview and the sky view the linear image through the same
+  exposure and Reinhard curve as the display pass (computed on the CPU). On an HDR output
+  (with "HDR display: Rec.2020 PQ at its levels", on by default) the picture is Rec.2020 PQ
+  at the display's paper white and peak (paper white times the output's headroom), in the
+  chosen format if it carries PQ, else PNG.
+- **Render mode, Save picture**: the finished render as shown, in the chosen format and
+  colour space (the HDR switch does not apply).
+- **`--render-still`, `--render-sequence` with `--format` / `--colorspace`**: the full
+  render's composite; for an HDR colour space the composite rolls off to peak / paper white.
+- **PostProcessor**: its grade (at gamma 1 unless `--gamma` is given), see
+  [Post-processing](Post-Processing.md).
+
+File names: the picture sits beside its EXR, same stem, the format's extension
+(`screenshots/20261217_101500_view.exr` and `..._view.png`; `out.exr` and `out.tif`).
+
+Read back and checked on this machine: PNG (libpng read-back, Python OpenCV 16-bit samples,
+the chunk list and `cICP` bytes), TIFF (libtiff read-back, OpenCV, Pillow sees the ICC
+profile; Pillow cannot open float RGB TIFF), JPEG XL (libjxl read-back only). How a viewer
+shows a tagged file (Windows Photos, browsers, Photoshop, an HDR display) is not verified.
+
 ## Who writes what
 
 | Trigger | File |
 |---|---|
-| `--render-still`, `--render-sequence`, still and sequence jobs, render mode "Save EXR" | The layout above (`--single-part`, `--data-layers none\|standard\|observer` on the command line). The CPU grade of render mode is no longer stored in the EXR. |
-| `BHR_SHOT` | `auto_shot.exr`: the beauty part only (the full render's linear image, or the preview's with `BHR_SHOT_PREVIEW`), with metadata. `BHR_SHOT_RAW=1` adds `auto_shot_raw.exr` with the data part. |
-| F12 / Screenshot button | `screenshots/<stamp>_view.exr`: the beauty part only, with metadata. It is the scene-linear source of the picture on screen: the full render's HDR image in the full render (also in a debug view), else the preview's or the sky view's linear image. Never the post chain's grade, the tone-mapped composite or a debug heatmap. |
+| `--render-still`, `--render-sequence`, still and sequence jobs, render mode "Save EXR" | The layout above (`--single-part`, `--data-layers none\|standard\|observer` on the command line). The CPU grade of render mode is no longer stored in the EXR. With `--format` / `--colorspace`, also the display picture beside each EXR. |
+| Render mode "Save picture" | `renders/<stamp>.png` (or the chosen format, beside the EXR's name): the display picture. |
+| `BHR_SHOT` | `auto_shot.exr`: the beauty part only (the full render's linear image, or the preview's with `BHR_SHOT_PREVIEW`), with metadata. `BHR_SHOT_RAW=1` adds `auto_shot_raw.exr` with the data part, `BHR_SHOT_PICTURE=1` adds `auto_shot.png`, the display picture. |
+| F12 / Screenshot button | Two files, same stem: `screenshots/<stamp>_view.png` (or the chosen format), the display picture above; and `screenshots/<stamp>_view.exr`, the beauty part only, with metadata. The EXR is the scene-linear source of the picture on screen: the full render's HDR image in the full render (also in a debug view), else the preview's or the sky view's linear image. Never the post chain's grade, the tone-mapped composite or a debug heatmap. |
 | `BHR_VR_SHOT` | `vr_left.exr`, `vr_right.exr`: each eye's linear traced image, beauty part only (post effects are not applied). |
-| PostProcessor | Reads part `beauty` (or the base `R G B` of an older single-part file). An `.exr` output is the input carried through (all parts, attributes and the JSON) with the grade it applied recorded in `bhr:post`; the graded picture goes to a display file (`--png PATH`, or an output path ending in `.png`). |
+| PostProcessor | Reads part `beauty` (or the base `R G B` of an older single-part file). An `.exr` output is the input carried through (all parts, attributes and the JSON) with the grade it applied recorded in `bhr:post`; the graded picture goes to a display file (an output path ending in `.png`, `.tif`, `.jxl` or `.avif`, `--picture PATH`, `--format F` beside the EXR, or the legacy 8-bit `--png PATH`) in `--colorspace`. |
 
 Files written before this layout (single part, `R G B A`, `hitMask.Y`, `closestR.Y`, ...)
 still load in the PostProcessor and `tools/exrinfo.py`.

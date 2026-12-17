@@ -63,7 +63,9 @@ TEST(PostCommandLine, PositionalsAndDefaults)
     EXPECT_EQ(c.outPath, "out.exr");
     EXPECT_FALSE(c.sequence);
     EXPECT_FALSE(c.gpu);
-    EXPECT_EQ(c.format, SequenceFormat::Png);
+    EXPECT_EQ(c.format, SequenceFormat::Picture);
+    EXPECT_EQ(c.exrOut, "out.exr");   // an EXR output, no picture unless asked
+    EXPECT_EQ(c.pictureOut, "");
     EXPECT_EQ(c.first, 0);
     EXPECT_EQ(c.last, -1);
     EXPECT_EQ(c.jobs, 1);
@@ -215,6 +217,82 @@ TEST(PostCommandLine, Sequence)
     EXPECT_EQ(c.driverArtPath, "art.json");
     EXPECT_EQ(c.writeDrivers, "w.json");
     EXPECT_EQ(Ok({"--sequence", "a", "b", "--format", "exr"}).format, SequenceFormat::Exr);
+}
+
+TEST(PostCommandLine, DisplayPicture)
+{
+    using bhr::image::ColorSpace;
+    using bhr::image::PictureFormat;
+    // A picture output is the picture, graded at gamma 1 (the colour space's curve encodes).
+    PostCommandLine c = Ok({"in.exr", "out.png"});
+    EXPECT_EQ(c.pictureOut, "out.png");
+    EXPECT_EQ(c.exrOut, "");
+    EXPECT_EQ(c.picture.format, PictureFormat::Png);
+    EXPECT_EQ(c.picture.color, ColorSpace::Srgb);
+    EXPECT_FLOAT_EQ(c.settings.gamma, 1.0f);
+    EXPECT_FLOAT_EQ(c.settings.displayHeadroom, 1.0f);
+
+    // Beside an EXR output with --format; an HDR space rolls the grade off to peak / paper white.
+    c = Ok({"in.exr", "out.exr", "--format", "jxl", "--colorspace", "rec2020-pq", "--paper-white", "200", "--peak", "1000"});
+    EXPECT_EQ(c.exrOut, "out.exr");
+    EXPECT_EQ(c.pictureOut, "out.jxl");
+    EXPECT_EQ(c.picture.format, PictureFormat::Jxl);
+    EXPECT_EQ(c.picture.color, ColorSpace::Rec2020Pq);
+    EXPECT_DOUBLE_EQ(c.picture.levels.paperWhiteNits, 200.0);
+    EXPECT_DOUBLE_EQ(c.picture.levels.peakNits, 1000.0);
+    EXPECT_FLOAT_EQ(c.settings.displayHeadroom, 5.0f);
+
+    // --picture names the file (its extension the format); an explicit --gamma stays.
+    c = Ok({"in.exr", "out.exr", "--picture", "p.TIF", "--colorspace", "lin-rec2020", "--gamma", "1.5"});
+    EXPECT_EQ(c.pictureOut, "p.TIF");
+    EXPECT_EQ(c.picture.format, PictureFormat::Tiff);
+    EXPECT_TRUE(c.picture.floatSamples);
+    EXPECT_FLOAT_EQ(c.settings.gamma, 1.5f);
+
+    // The legacy --png keeps the grade's gamma (2.2 by default).
+    c = Ok({"in.exr", "out.exr", "--png", "p.png"});
+    EXPECT_EQ(c.pictureOut, "");
+    EXPECT_FLOAT_EQ(c.settings.gamma, PS{}.gamma);
+
+    // --sequence: a picture format, exr, both, F+exr.
+    c = Ok({"--sequence", "a", "b", "--format", "tiff+exr"});
+    EXPECT_EQ(c.format, SequenceFormat::Both);
+    EXPECT_EQ(c.picture.format, PictureFormat::Tiff);
+    c = Ok({"--sequence", "a", "b", "--format", "both"});
+    EXPECT_EQ(c.format, SequenceFormat::Both);
+    EXPECT_EQ(c.picture.format, PictureFormat::Png);
+    c = Ok({"--sequence", "a", "b"});
+    EXPECT_EQ(c.format, SequenceFormat::Picture);
+    EXPECT_FLOAT_EQ(c.settings.gamma, 1.0f);
+    c = Ok({"--sequence", "a", "b", "--format", "exr"});
+    EXPECT_FLOAT_EQ(c.settings.gamma, PS{}.gamma);   // no picture: the grade is left alone
+}
+
+TEST(PostCommandLine, DisplayPictureErrors)
+{
+    struct Case { std::vector<const char*> args; const char* needle; };
+    const std::vector<Case> cases = {
+        {{"in.exr", "out.exr", "--format", "bmp"}, "--format"},
+        {{"in.exr", "out.exr", "--format", "exr"}, "--sequence only"},
+        {{"in.exr", "out.exr", "--colorspace", "adobe"}, "--colorspace"},
+        {{"in.exr", "out.tif", "--colorspace", "rec2020-pq"}, "TIFF"},
+        {{"in.exr", "out.png", "--colorspace", "scrgb"}, "float"},
+        {{"in.exr", "out.exr", "--picture", "p.bmp"}, "--picture"},
+        {{"in.exr", "out.png", "--png", "q.png"}, "--png"},
+        {{"in.exr", "out.png", "--paper-white", "500", "--peak", "300"}, "--peak"},
+        {{"in.exr", "out.png", "--paper-white", "5"}, "--paper-white"},
+        {{"--sequence", "a", "b", "--picture", "p.png"}, "--picture"},
+    };
+    for (const Case& c : cases)
+    {
+        std::vector<const char*> argv{"PostProcessor"};
+        argv.insert(argv.end(), c.args.begin(), c.args.end());
+        const auto r = ParsePostArgs(argv, FakeEffects);
+        ASSERT_TRUE(std::holds_alternative<PostCommandLineExit>(r)) << c.needle;
+        const auto& e = std::get<PostCommandLineExit>(r);
+        EXPECT_EQ(e.code, 1) << c.needle;
+        EXPECT_NE(e.err.find(c.needle), std::string::npos) << e.err;
+    }
 }
 
 TEST(PostCommandLine, Errors)

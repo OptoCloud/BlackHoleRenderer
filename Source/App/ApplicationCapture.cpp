@@ -53,7 +53,8 @@ std::string Application::BuildScreenshotMetadata() const
 // (one submission, one wait) and write them as the render's EXR (Assets/RenderExr.h): part
 // "beauty" (scene-linear R G B half) and part "data" (float32 layers), the metadata on part 0.
 // The layout comes from the headless request (--single-part, --data-layers); GUI saves use the
-// defaults. Used by render jobs, render mode's Save and BHR_SHOT_RAW.
+// defaults. Used by render jobs, render mode's Save and BHR_SHOT_RAW. A headless job's display
+// picture (HeadlessRequest::picture) is written beside it.
 bool Application::WriteCaptureExr(const std::string& path, const std::string& metadata)
 {
     const auto     ext = m_renderer->GetRenderExtent();
@@ -97,8 +98,11 @@ bool Application::WriteCaptureExr(const std::string& path, const std::string& me
     const std::string err = exr::WriteExr(path, targets.width, targets.height,
                                           image.Parts(exr::MetadataAttributes(metadata)), {.singlePart = layout.singlePart});
     if (!err.empty()) LOG_ERROR("EXR write failed: {}", err);
+    // A headless job asked for a display picture too (--format, --colorspace): beside the EXR.
+    const bool picture = err.empty()
+                         && WriteJobPicture(m_jobs.headless.picture, {*m_renderer, *m_tile, nullptr, RenderMode::Full, 1.0f}, path);
     m_jobs.lastSaveMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tSave).count();
-    return err.empty();
+    return err.empty() && picture;
 }
 
 std::string Application::SequenceFramePath(int frame) const

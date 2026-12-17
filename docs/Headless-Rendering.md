@@ -48,6 +48,10 @@ PostProcessor renders/default_4k.exr renders/default_4k_graded.exr --png renders
 | `--draft` | off | Draft quality: fp64, 1 ray per pixel. Default is Final (fp64, supersampled on edges). |
 | `--single-part` | off | Write the EXR as one flat part (`R G B` plus `data.closestR.Z`, `data.hit.id`, ...) for tools that cannot read multi-part files. |
 | `--data-layers <none\|standard\|observer>` | `standard` | The EXR's data part: `none` writes the beauty only, `observer` adds the observer-frame arrival direction (`obsDir.X .Y .Z`). |
+| `--format <png\|tiff\|jxl\|avif>` | none | Also write the display picture beside each EXR, same name, this format's extension: the full render's composite (exposure, bloom, Reinhard tone map). `avif` only in an AVIF build. |
+| `--colorspace <name>` | `srgb` | The picture's colour space: `srgb`, `display-p3`, `lin-rec709`, `lin-rec2020`, `rec2020-pq`, `rec2020-hlg`, `scrgb` (TIFF and JPEG XL only). Alone it implies `--format png`. A combination the format cannot tag (PQ or HLG in TIFF, scRGB in PNG or AVIF) is an error. |
+| `--paper-white <nits>` | 203 | For the HDR spaces: nits of picture white (10..1000). |
+| `--peak <nits>` | 1000 | For the HDR spaces: the peak (80..10000, at least the paper white); the composite rolls its highlights off to peak / paper white. |
 | `--show-window` | off | Show the window (preview and progress overlay) instead of running hidden. Same as `BHR_SHOW_WINDOW=1`. |
 
 `--vr` and `--vr-sim` cannot be combined with a headless job, `--render-still` not with
@@ -88,8 +92,8 @@ submissions. Delete the file to measure again.
 
 ## EXR output
 
-Stills and sequence frames are one multi-part OpenEXR file each, and nothing else (no
-PNG): part `beauty` (scene-linear `R G B` half, no alpha, before exposure, bloom and tone
+Stills and sequence frames are one multi-part OpenEXR file each, and nothing else unless
+`--format` / `--colorspace` asks for a display picture beside it: part `beauty` (scene-linear `R G B` half, no alpha, before exposure, bloom and tone
 mapping) and part `data` (float32 layers `closestR.Z`, `escapeDir.X .Y .Z`, `hit.id`,
 `hit.maxed`, `samples.count`, `steps.count`). Part 0 carries the metadata as a JSON block in
 `comments` and as typed `bhr:` attributes: the scenario (`params`, `blackHole`), the camera
@@ -104,9 +108,13 @@ Use the PostProcessor CLI (see [Post-processing](Post-Processing.md)). It never 
 its input:
 
 ```
-PostProcessor render.exr render_graded.exr --png render.png
-PostProcessor render.exr render_flat.exr --png render_flat.png --tonemap none --no-bloom
+PostProcessor render.exr render.png
+PostProcessor render.exr render_graded.exr --picture render.tif --colorspace display-p3
+PostProcessor render.exr render_flat.png --tonemap none --no-bloom
 ```
+
+Or let the render write the plain composite next to the EXR:
+`BlackHoleRenderer --render-still out.exr --format png` (also `out.png`).
 
 ## Capture helpers (`BHR_SHOT`)
 
@@ -117,6 +125,7 @@ settings) and exit after one capture:
 |---|---|
 | `BHR_SHOT=<frame>` | Switch to the full render, wait for it to finish (from that frame on; gives up 20000 frames later), write `auto_shot.exr` and exit. The file is the full render's scene-linear beauty (the `beauty` part above, with the metadata, no data part); with `BHR_SHOT_PREVIEW` it is the preview's linear image. |
 | `BHR_SHOT_RAW=1` | With `BHR_SHOT`: also write `auto_shot_raw.exr`, the full EXR (beauty and data parts) described above. |
+| `BHR_SHOT_PICTURE=1` | With `BHR_SHOT`: also write `auto_shot.png`, the display picture F12 would write with the default settings (16-bit sRGB PNG of the picture on screen). |
 | `BHR_SHOT_PREVIEW=1` | With `BHR_SHOT`: capture the progressive preview at that frame instead of the full render. With `--timeline f --time s` the camera is posed from that timeline. |
 
 `BHR_TRACE_MAX_UNITS` and `BHR_TRACE_BATCH` cap and log the full render's scheduling; see

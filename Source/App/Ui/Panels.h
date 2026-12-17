@@ -31,6 +31,7 @@ class  FlightModel;
 class  Timeline;
 class  UiCommands;
 struct PreviewSettings;
+struct PictureExportSettings;
 struct FarTierState;
 struct Scene;
 struct SkyUIState;
@@ -109,7 +110,7 @@ void DrawMainMenu(const UiView& v, const MainMenuRefs& s, UiCommands& cmds);
 // ---- Render mode (App/Ui/RenderStudio.cpp) ----
 // Set up, trace and grade a full-quality render. modeIn is read, fullQuality edited.
 void DrawRenderStudio(const UiView& v, ShellUiState& shellUi, const ModeState& modeIn, FullQuality& fullQuality, JobRunner& jobs,
-                      BlackHoleParams& p, StartupUI& startup, const HudState& hud, PostState& post, float& ditherStrength,
+                      BlackHoleParams& p, StartupUI& startup, const HudState& hud, PostState& post, PreviewSettings& preview,
                       UiCommands& cmds);
 
 // ---- The grade (App/Ui/PostPanels.cpp) ----
@@ -121,6 +122,11 @@ void DrawPostProcessPanel(const UiView& v, PostState& post, UiCommands& cmds);
 void DrawLivePostPanel(const UiView& v, PostState& post, UiCommands& cmds);
 // The output dither (Renderer page, render mode next to the exposure); true on a change.
 bool DitherSlider(float& strength);
+
+// ---- Export (App/Ui/ExportUi.cpp) ----
+// The display picture's format, colour space and HDR levels; with screenshotOptions also
+// the HDR-output switch of F12. True on a change (the settings are kept valid).
+bool DrawPictureExportControls(PictureExportSettings& s, bool screenshotOptions);
 
 // ---- Inspector groups (App/Ui/Inspector.cpp, SkyPanel.cpp, VrPanel.cpp) ----
 // Renderer: render mode, quick render, the preview's knobs, distance tiers, the lock, job budgets.

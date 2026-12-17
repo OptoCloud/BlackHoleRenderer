@@ -3,15 +3,20 @@
 // App/Capture.h - the window and the capture: borderless full screen (F11), the main menu's
 // display choice, and saving the picture on screen (the quick screenshot, BHR_SHOT).
 
+#include "App/State/ExportSettings.h"
+
 #include <nlohmann/json_fwd.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace bhr {
 
 class  Camera;
+class  GpuPostChain;
+struct LiveView;
 class  Renderer;
 class  TileRenderer;
 class  Timeline;
@@ -39,8 +44,31 @@ void ApplyDisplayChoice(WindowPacing& pacing, Window& window, StartupUI& startup
 // camera pose and basis, the timeline sample's telemetry (tm, may be null) and subject.
 [[nodiscard]] nlohmann::json CaptureMetadata(const Camera& camera, const BlackHoleParams& body, const TileRenderer& tile,
                                              const Timeline& timeline, const TimelineTelemetry* tm, double sampleTime);
-// The fast screenshot (F12) into screenshots/; returns the toast text.
-[[nodiscard]] std::string QuickScreenshot(Renderer& renderer, const TileRenderer& tile, RenderMode shown,
+// The display-referred picture on screen, the input of a display picture file
+// (Assets/ImageWrite.h): linear Rec.709, 1.0 = paper white, highlights up to the output's
+// headroom. The shown post chain's image, else in the full render its composite (or CPU
+// grade, or debug view), else the preview's linear image through the display transform
+// (exposure and Reinhard, App/State/ExportSettings.h) on the CPU.
+struct ShownPictureSource
+{
+    Renderer&           renderer;
+    const TileRenderer& tile;
+    const GpuPostChain* shownPost;   // LiveView::shownPost
+    RenderMode          shown;
+    float               headroom;    // the output's (LiveView::output.headroom)
+};
+// Reads the picture back and writes it to `path`; "" or the error.
+[[nodiscard]] std::string SaveShownPicture(const ShownPictureSource& src, const std::string& path,
+                                           const image::PictureOptions& options);
+// Paper white and peak of the desktop's HDR output, or nothing on an SDR output and in VR.
+[[nodiscard]] std::optional<HdrDisplayLevels> HdrOutputLevels(const Renderer& renderer, const LiveView& live, bool vrActive);
+// A render job's display picture beside its EXR (HeadlessRequest::picture: --format ...);
+// true when none is asked for. The picture is the full render's composite.
+[[nodiscard]] bool WriteJobPicture(const std::optional<PictureExportSettings>& picture, const ShownPictureSource& src,
+                                   const std::string& exrPath);
+// The fast screenshot (F12) into screenshots/: the display picture (`options`) and the
+// scene-linear EXR beside it, same stem; returns the toast text.
+[[nodiscard]] std::string QuickScreenshot(const ShownPictureSource& src, const image::PictureOptions& options,
                                           const std::string& metadata);
 
 } // namespace bhr

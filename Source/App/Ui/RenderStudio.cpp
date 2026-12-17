@@ -1,7 +1,9 @@
 // Render mode (R): set up, trace and grade a full-quality render.
 
 #include "App/AppUtil.h"
+#include "App/State/ExportSettings.h"
 #include "App/State/JobRunner.h"
+#include "App/State/PreviewSettings.h"
 #include "App/State/SettingRanges.h"
 #include "App/Ui/Panels.h"
 #include "App/Ui/UiCommands.h"
@@ -26,7 +28,7 @@ namespace bhr {
 // so nothing can change the picture between the render and its grade.
 // ============================================================================
 void DrawRenderStudio(const UiView& v, ShellUiState& shellUi, const ModeState& modeIn, FullQuality& fullQuality, JobRunner& jobs,
-                      BlackHoleParams& p, StartupUI& startup, const HudState& hud, PostState& post, float& ditherStrength,
+                      BlackHoleParams& p, StartupUI& startup, const HudState& hud, PostState& post, PreviewSettings& preview,
                       UiCommands& cmds)
 {
     ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -144,7 +146,7 @@ void DrawRenderStudio(const UiView& v, ShellUiState& shellUi, const ModeState& m
                 (void)cmds.Push(cmd::SetTileExposure{ev});
             ImGui::SetItemTooltip("%s", "Also the exposure of the live preview and the VR eyes when post FX are off\n"
                                         "(same Reinhard curve, without the bloom).");
-            DitherSlider(ditherStrength);
+            DitherSlider(preview.ditherStrength);
             float bloom = v.tileBloom;
             if (ImGui::SliderFloat("Bloom", &bloom, 0.0f, 4.0f))
                 (void)cmds.Push(cmd::SetTileBloom{bloom});
@@ -157,11 +159,22 @@ void DrawRenderStudio(const UiView& v, ShellUiState& shellUi, const ModeState& m
                 EnsureParentDir(path);
                 (void)cmds.Push(cmd::SaveStudioExr{path});   // reports to studioStatus
             }
-            ImGui::SetItemTooltip("Linear beauty plus the data layers; the grade below is added as a 'post' layer when it is on.\n"
-                                  "The raw render is never altered.");
+            ImGui::SetItemTooltip("Scene-linear beauty plus the data layers and the metadata. Never the grade:\n"
+                                  "that goes to the picture. The raw render is never altered.");
+            ImGui::SameLine();
+            if (ImGui::Button("Save picture"))
+            {
+                const std::string exr = ResolveOutPath(TrimPath(startup.stillOut), "renders", ".exr");
+                const std::string path = image::PicturePathBeside(exr, Sanitized(preview.picture).format);
+                EnsureParentDir(path);
+                (void)cmds.Push(cmd::SaveStudioPicture{path});   // reports to studioStatus
+            }
+            ImGui::SetItemTooltip("The picture as shown (the grade below when it is on) as a display file next to the EXR,\n"
+                                  "in the format and colour space chosen here.");
             ImGui::SameLine();
             if (ImGui::Button("New render"))
                 (void)cmds.Push(cmd::StopStudioRender{});
+            (void)DrawPictureExportControls(preview.picture, false);
             if (!shellUi.studioStatus.empty())
                 ImGui::TextWrapped("%s", shellUi.studioStatus.c_str());
 

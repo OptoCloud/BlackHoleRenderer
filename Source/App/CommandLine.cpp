@@ -133,6 +133,21 @@ AppCommandLineResult ParseAppArgs(std::span<const char* const> args, std::string
         "(standard plus the observer-frame arrival direction obsDir)")
         ->transform(CLI::CheckedTransformer(layerNames, CLI::ignore_case))
         ->option_text("none|standard|observer")->group(job);
+    std::string pictureFormat, pictureColor;
+    float paperWhite = PictureExportSettings{}.paperWhiteNits, peak = PictureExportSettings{}.peakNits;
+    auto* formatOpt = app.add_option("--format", pictureFormat,
+        "Also write the display picture (the composite: exposure, bloom, tone map) beside each EXR "
+        "as png, tiff, jxl or avif (an AVIF build only). Default: the EXR only")
+        ->option_text("png|tiff|jxl|avif")->group(job);
+    auto* colorOpt = app.add_option("--colorspace", pictureColor,
+        "Colour space of the display picture: srgb (default), display-p3, lin-rec709, lin-rec2020, "
+        "rec2020-pq, rec2020-hlg, scrgb (TIFF / JPEG XL float). Implies --format png when alone")
+        ->option_text("NAME")->group(job);
+    auto* paperOpt = app.add_option("--paper-white", paperWhite,
+        "Nits of picture white for rec2020-pq, rec2020-hlg and scrgb; the tone map rolls off to peak / paper white")
+        ->check(CLI::Range(kExportPaperWhite.lo, kExportPaperWhite.hi))->capture_default_str()->group(job);
+    auto* peakOpt = app.add_option("--peak", peak, "Peak nits of the HDR picture (mastering display)")
+        ->check(CLI::Range(kExportPeak.lo, kExportPeak.hi))->capture_default_str()->group(job);
     app.add_flag("--show-window", r.showWindow, "Show the progress window during a headless render")
         ->envname("BHR_SHOW_WINDOW")->transform(EnvFlagValue)->disable_flag_override()->group(job);
 
@@ -170,6 +185,36 @@ AppCommandLineResult ParseAppArgs(std::span<const char* const> args, std::string
     }
     if (r.headless.kind != Kind::None && r.vr != VrLaunch::Off)
         return Exit(2, {}, "--vr cannot be combined with a headless render");
+
+    if (*formatOpt || *colorOpt || *paperOpt || *peakOpt)
+    {
+        if (r.headless.kind == Kind::None)
+            return Exit(2, {}, "--format, --colorspace, --paper-white and --peak need --render-still or --render-sequence");
+        PictureExportSettings p;
+        p.hdrFollowsDisplay = false;
+        if (*formatOpt)
+        {
+            const auto f = image::ParsePictureFormat(pictureFormat);
+            if (!f)
+                return Exit(2, {}, "--format: unknown picture format '" + pictureFormat + "' (png, tiff, jxl, avif)");
+            p.format = *f;
+        }
+        if (*colorOpt)
+        {
+            const auto c = image::ParseColorSpace(pictureColor);
+            if (!c)
+                return Exit(2, {}, "--colorspace: unknown colour space '" + pictureColor
+                                       + "' (srgb, display-p3, lin-rec709, lin-rec2020, rec2020-pq, rec2020-hlg, scrgb)");
+            p.color = *c;
+        }
+        if (const std::string_view why = image::Unsupported(p.format, p.color); !why.empty())
+            return Exit(2, {}, "--format / --colorspace: " + std::string(why));
+        if (peak < paperWhite)
+            return Exit(2, {}, "--peak must be at least --paper-white");
+        p.paperWhiteNits = paperWhite;
+        p.peakNits = peak;
+        r.headless.picture = p;
+    }
 
     if (const auto size = ParseCommandLineSize(sizeArg))
     {

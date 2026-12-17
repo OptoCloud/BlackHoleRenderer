@@ -191,11 +191,22 @@ budgets are capped well below that.
 
 | File | Written by | Content |
 |---|---|---|
-| `screenshots/<stamp>_view.exr` | F12 or the Screenshot button | The scene-linear source of what is on screen now: the preview's linear image (post FX are not applied), or the full render's HDR image as far as it has got (before bloom, tone map and the CPU grade, also in a debug view). One beauty part, half-float R G B, with the metadata ([Image export](Image-Export.md)). |
-| `renders/<stamp>.exr` (or your path) | Render mode Save EXR, RENDER JOB still | Multi-layer EXR: linear beauty, an optional `post` grade layer, data layers, JSON metadata. See [Headless rendering](Headless-Rendering.md#exr-output). |
+| `screenshots/<stamp>_view.png` (or `.tif`, `.jxl`, `.avif`) | F12 or the Screenshot button | The picture on screen now, display-referred (exposure, tone map, bloom, the post FX or the CPU grade when they are shown), as a tagged display file: by default a 16-bit sRGB PNG; on an HDR output a Rec.2020 PQ picture at the display's paper white and peak. Format and colour space: Renderer page, Screenshot picture. |
+| `screenshots/<stamp>_view.exr` | F12 or the Screenshot button, next to the picture | The scene-linear source of what is on screen now: the preview's linear image (post FX are not applied), or the full render's HDR image as far as it has got (before bloom, tone map and the CPU grade, also in a debug view). One beauty part, half-float R G B, with the metadata ([Image export](Image-Export.md)). |
+| `renders/<stamp>.exr` (or your path) | Render mode Save EXR, RENDER JOB still | Multi-part EXR: scene-linear beauty, data part, metadata; never the grade. See [Image export](Image-Export.md). |
+| `renders/<stamp>.png` (or the chosen format) | Render mode Save picture | The finished render as shown (its composite, or the grade when it is on) in the format and colour space chosen under the Save buttons. |
 | `<folder>/<prefix>_NNNNN.exr` | Sequence jobs | One multi-layer EXR per frame (GUI defaults: folder `frames`, prefix `shot`). |
 
 The screenshot key and button are not available during jobs or in VR.
+
+The display picture's settings (Renderer page, "Screenshot picture", and render mode under
+Save): format (PNG 16-bit, TIFF, JPEG XL, AVIF in an AVIF build), colour space (sRGB,
+Display P3, linear Rec.709 / Rec.2020, Rec.2020 PQ, Rec.2020 HLG, scRGB; a choice the format
+cannot tag is greyed out), paper white (10..1000 nits, default 203) and peak (80..10000 nits,
+default 1000, at least the paper white) for the HDR spaces, and "HDR display: Rec.2020 PQ at
+its levels" (on: F12 on an HDR output writes PQ at the display's paper white and peak
+instead). They are saved under `export` in `user/settings.json`. Details of each format and
+tag: [Image export](Image-Export.md#display-pictures).
 
 ## Settings and session files
 
@@ -203,7 +214,7 @@ All in the working directory:
 
 | File | Content |
 |---|---|
-| `user/settings.json` | User settings: flight model settings, HUD toggles and the last Adjustments page, distance and speed units, VR governor floors and targets, distance-tier settings, preview steps and idle refine, output dither, GPU share and budgets, look sensitivity and roll rate, window choice, live post FX, display output mode, paper white, peak, UI white and dither mode. Missing or invalid values keep their defaults; numbers are clamped. |
+| `user/settings.json` | User settings: flight model settings, HUD toggles and the last Adjustments page, distance and speed units, VR governor floors and targets, distance-tier settings, preview steps and idle refine, output dither, GPU share and budgets, look sensitivity and roll rate, window choice, live post FX, display output mode, paper white, peak, UI white and dither mode, the display picture's export settings (`export.format`, `export.colorSpace`, `export.paperWhite`, `export.peakNits`, `export.hdrFollowsDisplay`). Missing or invalid values keep their defaults; numbers are clamped. |
 | `user/keybinds.json` | Key bindings, by action name. |
 | `user/last_session.json` | The scenario at the moment you left an interactive desktop session (not written by headless or VR runs, or when quitting from the main menu). CONTINUE loads it. |
 | `user/recent.json` | The last 8 scenario files used. |

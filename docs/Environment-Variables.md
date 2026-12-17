@@ -71,6 +71,7 @@ main menu replaces the scene, so for scripted runs combine them with `--no-start
 |---|---|---|
 | `BHR_SHOT` | frame number | Run without a person, wait for the full render from that frame on, write `auto_shot.exr` and exit. The window stays hidden unless `BHR_SHOW_WINDOW=1`. |
 | `BHR_SHOT_RAW` | flag | With `BHR_SHOT`: also write `auto_shot_raw.exr` with the data part and metadata. |
+| `BHR_SHOT_PICTURE` | flag | With `BHR_SHOT`: also write `auto_shot.png`, the display picture of what is shown (16-bit sRGB PNG). |
 | `BHR_SHOT_PREVIEW` | flag | With `BHR_SHOT`: capture the progressive preview instead. |
 | `BHR_TRACE_MAX_UNITS` | 0..65536 | Cap the full render's trace units per frame; below 1 means no cap. |
 | `BHR_TRACE_BATCH` | flag | Log the full render's batches. |

@@ -123,6 +123,47 @@ TEST(AppCommandLine, ExrLayout)
     EXPECT_EQ(Fail({"--render-still", "out.exr", "--data-layers", "all"}).code, 2);
 }
 
+TEST(AppCommandLine, DisplayPictureOnlyWhenAsked)
+{
+    using bhr::image::ColorSpace;
+    using bhr::image::PictureFormat;
+    CleanEnv env;
+    EXPECT_FALSE(Ok({"--render-still", "out.exr"}).headless.picture.has_value());   // EXR only by default
+    EXPECT_FALSE(Ok({"--render-sequence", "t.json"}).headless.picture.has_value());
+
+    const AppCommandLine a = Ok({"--render-still", "out.exr", "--format", "tiff"});
+    ASSERT_TRUE(a.headless.picture.has_value());
+    EXPECT_EQ(a.headless.picture->format, PictureFormat::Tiff);
+    EXPECT_EQ(a.headless.picture->color, ColorSpace::Srgb);
+    EXPECT_FALSE(a.headless.picture->hdrFollowsDisplay);
+
+    const AppCommandLine b = Ok({"--render-sequence", "t.json", "--colorspace", "rec2020-pq", "--paper-white", "250",
+                                 "--peak", "4000"});
+    ASSERT_TRUE(b.headless.picture.has_value());
+    EXPECT_EQ(b.headless.picture->format, PictureFormat::Png);   // a colour space alone means PNG
+    EXPECT_EQ(b.headless.picture->color, ColorSpace::Rec2020Pq);
+    EXPECT_FLOAT_EQ(b.headless.picture->paperWhiteNits, 250.0f);
+    EXPECT_FLOAT_EQ(b.headless.picture->peakNits, 4000.0f);
+
+    const AppCommandLine c = Ok({"--render-still", "o.exr", "--format", "jxl", "--colorspace", "scrgb"});
+    EXPECT_EQ(c.headless.picture->color, ColorSpace::ScRgb);
+}
+
+TEST(AppCommandLine, DisplayPictureErrors)
+{
+    CleanEnv env;
+    EXPECT_EQ(Fail({"--format", "png"}).code, 2);                                         // no job
+    EXPECT_EQ(Fail({"--render-still", "o.exr", "--format", "bmp"}).code, 2);
+    EXPECT_EQ(Fail({"--render-still", "o.exr", "--colorspace", "adobe-rgb"}).code, 2);
+    EXPECT_EQ(Fail({"--render-still", "o.exr", "--format", "tiff", "--colorspace", "rec2020-pq"}).code, 2);   // no PQ tag
+    EXPECT_EQ(Fail({"--render-still", "o.exr", "--colorspace", "scrgb"}).code, 2);         // PNG has no float
+    EXPECT_EQ(Fail({"--render-still", "o.exr", "--paper-white", "5"}).code, 2);             // below the range
+    EXPECT_EQ(Fail({"--render-still", "o.exr", "--peak", "20000"}).code, 2);                // above the range
+    EXPECT_EQ(Fail({"--render-still", "o.exr", "--paper-white", "500", "--peak", "300"}).code, 2);
+    if (!bhr::image::IsAvailable(bhr::image::PictureFormat::Avif))
+        EXPECT_EQ(Fail({"--render-still", "o.exr", "--format", "avif"}).code, 2);
+}
+
 TEST(AppCommandLine, Sequence)
 {
     CleanEnv env;

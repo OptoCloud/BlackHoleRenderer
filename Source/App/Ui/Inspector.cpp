@@ -53,7 +53,7 @@ void DrawGui(const UiView& view, const GuiRefs& g, UiCommands& cmds)
     if (g.shell.ui == UiState::Render)
     {
         DrawRenderStudio(view, gui.shellUi, g.mode, g.mode.fullQuality, g.jobs, g.body, gui.startup, gui.hud, g.post,
-                         g.preview.ditherStrength, cmds);
+                         g.preview, cmds);
         DrawJobOverlay(view, g.jobs, cmds);
         return;
     }
@@ -129,7 +129,13 @@ void DrawRendererGroup(const UiView& view, ModeState& mode, PreviewSettings& pre
     ImGui::SameLine();
     if (ImGui::Button(view.binds->Label("Screenshot", Action::Screenshot).c_str()))
         cmds.Push(cmd::QuickScreenshot{});
-    ImGui::SetItemTooltip("Saves what is on screen right now to screenshots/ as a linear EXR. No full render.");
+    ImGui::SetItemTooltip("Saves what is on screen right now to screenshots/: the picture as a display file and its\n"
+                          "scene-linear source as an EXR, same name. No full render.");
+    if (ImGui::TreeNode("Screenshot picture"))
+    {
+        (void)DrawPictureExportControls(preview.picture, true);
+        ImGui::TreePop();
+    }
 
     ImGui::SeparatorText("Quick render");
     {

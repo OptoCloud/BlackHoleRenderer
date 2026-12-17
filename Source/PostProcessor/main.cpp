@@ -28,6 +28,7 @@
 #include "PostProcessGpu/GpuPostChain.h"
 #include "PostProcessGpu/HeadlessGpuPost.h"
 #include "PostProcessor/CommandLine.h"
+#include "PostProcessor/PictureOutput.h"
 
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
@@ -273,47 +274,6 @@ void PrintApprox(uint32_t approx)
         fmt::print("  note: image too large for the GPU lens FFT (pyramid bloom instead)\n");
 }
 
-// True when `path` names a PNG (the graded picture goes there, never into an EXR).
-bool IsPng(const std::string& path)
-{
-    std::string ext = std::filesystem::path(path).extension().string();
-    for (char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    return ext == ".png";
-}
-
-// The EXR output is the input carried through: every part (beauty, data), every attribute and
-// the JSON block, plus what the grade was (bhr:post) and where the graded picture went. The
-// graded picture itself is display-referred and goes only to the display file (pngPath).
-bool WriteOutputs(const std::string& inPath, const std::string& exrPath, const std::string& pngPath, uint32_t w,
-                  uint32_t h, const std::vector<Half4>& graded, const PostProcessSettings& r)
-{
-    if (!exrPath.empty())
-    {
-        exr::ReadImage in;
-        if (std::string err = exr::ReadExr(inPath, in); !err.empty())
-        {
-            fmt::print(stderr, "Failed to read '{}' for the EXR copy: {}\n", inPath, err);
-            return false;
-        }
-        std::vector<exr::Part> parts = exr::PartsFrom(in);
-        parts[0].attributes.push_back({"bhr:post", PostSettingsToJson(r).dump()});
-        parts[0].attributes.push_back({"bhr:postSource", inPath});
-        if (!pngPath.empty()) parts[0].attributes.push_back({"bhr:gradedPicture", pngPath});
-        if (std::string err = exr::WriteExr(exrPath, in.width, in.height, parts); !err.empty())
-        {
-            fmt::print(stderr, "Failed to write '{}': {}\n", exrPath, err);
-            return false;
-        }
-    }
-    // The graded (display-referred) picture: an 8-bit PNG, dithered (seed: the frame; BHR_DITHER).
-    if (!pngPath.empty() && !WriteHalf4Png(pngPath, static_cast<int>(w), static_cast<int>(h), graded.data(), PngDitherFromEnv(r.frameIndex)))
-    {
-        fmt::print(stderr, "Failed to write '{}'\n", pngPath);
-        return false;
-    }
-    return true;
-}
-
 // --sequence IN OUT: every *.exr of IN in name order, history from the drivers.
 int RunSequence(const PostCommandLine& o, const char* argv0)
 {
@@ -445,8 +405,10 @@ int RunSequence(const PostCommandLine& o, const char* argv0)
                 graded.assign(be.OutputBuffer(), be.OutputBuffer() + raw.size());
             }
             const std::string stem = (fs::path(outDir) / fs::path(files[i]).stem()).string();
-            const bool exr = o.format != SequenceFormat::Png, png = o.format != SequenceFormat::Exr;
-            if (!WriteOutputs(files[i], exr ? stem + ".exr" : "", png ? stem + ".png" : "", w, h, graded, r))
+            const bool exr = o.format != SequenceFormat::Picture, pic = o.format != SequenceFormat::Exr;
+            const FrameOutputs out{.exrPath = exr ? stem + ".exr" : "",
+                                   .picturePath = pic ? stem + std::string(image::Info(o.picture.format).extension) : ""};
+            if (!WriteOutputs(files[i], out, w, h, graded, r, o.picture))
             { ++failed; break; }
             const int n = ++done;
             std::lock_guard<std::mutex> lk(printMx);
@@ -485,8 +447,9 @@ int main(int argc, char** argv)
     if (o.sequence)
         return RunSequence(o, argv[0]);
 
-    if (SamePath(inPath, outPath) || (!o.pngPath.empty() && SamePath(inPath, o.pngPath))
-        || (!o.pngPath.empty() && SamePath(outPath, o.pngPath)))
+    const std::string& side = o.pngPath.empty() ? o.pictureOut : o.pngPath;   // a second file next to the output
+    if (SamePath(inPath, outPath) || (!side.empty() && SamePath(inPath, side))
+        || (!side.empty() && side != outPath && SamePath(outPath, side)))
     {
         fmt::print(stderr, "Refusing to write over the input '{}': choose a different output path.\n",
                      inPath);
@@ -577,18 +540,20 @@ int main(int argc, char** argv)
         graded.assign(be.OutputBuffer(), be.OutputBuffer() + raw.size());
     }
 
-    // A .png output is the graded picture; an .exr output is the input carried through with its
-    // metadata, and the graded picture goes only to --png.
-    const bool outIsPng = IsPng(outPath);
-    const std::string exrOut = outIsPng ? std::string() : outPath;
-    const std::string pngOut = outIsPng ? outPath : o.pngPath;
-    if (!WriteOutputs(inPath, exrOut, pngOut, w, h, graded, r))
+    // A picture output (.png .tif .jxl .avif) is the graded picture; an .exr output is the input
+    // carried through with its metadata, and the graded picture goes to --picture (or beside it
+    // with --format) or the legacy --png.
+    if (!WriteOutputs(inPath, {.exrPath = o.exrOut, .picturePath = o.pictureOut, .pngPath = o.pngPath}, w, h, graded, r,
+                      o.picture))
         return 1;
-    if (!exrOut.empty())
-        fmt::print("Wrote {} ({}x{}): the input's parts and metadata, grade recorded in bhr:post\n", exrOut, w, h);
-    if (!pngOut.empty())
-        fmt::print("Wrote {} ({}x{}): graded picture\n", pngOut, w, h);
-    else
-        fmt::print("note: no graded picture written (an EXR never holds one): give --png PATH or a .png output\n");
+    if (!o.exrOut.empty())
+        fmt::print("Wrote {} ({}x{}): the input's parts and metadata, grade recorded in bhr:post\n", o.exrOut, w, h);
+    if (!o.pictureOut.empty())
+        fmt::print("Wrote {} ({}x{}): graded picture, {}, {}\n", o.pictureOut, w, h, image::Info(o.picture.format).label,
+                   image::Info(o.picture.color).label);
+    if (!o.pngPath.empty())
+        fmt::print("Wrote {} ({}x{}): graded picture, 8-bit PNG\n", o.pngPath, w, h);
+    if (o.pictureOut.empty() && o.pngPath.empty())
+        fmt::print("note: no graded picture written (an EXR never holds one): give --picture PATH, --format F or a picture output\n");
     return 0;
 }

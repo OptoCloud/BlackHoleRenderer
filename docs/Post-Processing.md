@@ -91,13 +91,22 @@ PostProcessor --sequence <in_dir> <out_dir> [options]
 - Reads the input's beauty (part `beauty` of a multi-part file, else the base RGB channels of
   an older single-part file) and grades it. The graded picture is display-referred, so it is
   written only as a display picture, never into an EXR ([Image export](Image-Export.md)):
-  an output ending in `.png` is the graded picture; an `.exr` output is the input carried
-  through (every part, attribute and the metadata) with the grade recorded in its header
-  (`bhr:post`, plus `bhr:postSource` and `bhr:gradedPicture`), and the graded picture goes
-  to `--png`. With an `.exr` output and no `--png` it prints a note that no picture was written.
-- The output path and `--png` must differ from the input and from each other; otherwise it refuses.
-- The PNG is 8-bit, dithered before the rounding (triangular noise of one 8-bit step, seeded
-  by `--frame`; `BHR_DITHER=0` turns it off, see [Output dither](Running.md#output-dither)).
+  an output ending in `.png`, `.tif`/`.tiff`, `.jxl` or `.avif` is the graded picture; an
+  `.exr` output is the input carried through (every part, attribute and the metadata) with
+  the grade recorded in its header (`bhr:post`, plus `bhr:postSource`, `bhr:gradedPicture`
+  and `bhr:gradedColorSpace`), and the graded picture goes to `--picture PATH`, or beside it
+  with `--format F` (`out.exr` -> `out.png`), or to the legacy `--png`. With neither it
+  prints a note that no picture was written.
+- A display picture is encoded and tagged in its colour space (`--colorspace`, default
+  sRGB; [Image export](Image-Export.md#display-pictures)), so the grade runs at gamma 1 for
+  it unless `--gamma` is given (then an extra gamma before the colour space's curve; a
+  `gamma` in an `--effects` file is overridden). For `rec2020-pq`, `rec2020-hlg` and `scrgb`
+  the tone map rolls its highlights off to `--peak` / `--paper-white`.
+- `--png PATH` is the legacy 8-bit PNG: untagged, encoded with `--gamma` (2.2), dithered
+  before the rounding (triangular noise of one 8-bit step, seeded by `--frame`;
+  `BHR_DITHER=0` turns it off, see [Output dither](Running.md#output-dither)). It cannot be
+  combined with a display picture.
+- The output path and the picture must differ from the input and from each other; otherwise it refuses.
 - `PostProcessor --help` lists every option with its description and default (generated
   from the parser); with no arguments it prints the same list and exits with code 1.
 - Options and the two paths may come in any order. A repeated option keeps its last value
@@ -112,17 +121,22 @@ Examples:
 
 ```
 PostProcessor render.exr render.png
-PostProcessor render.exr render_flat.exr --png flat.png --tonemap none --no-bloom
+PostProcessor render.exr render_hdr.jxl --colorspace rec2020-pq --paper-white 203 --peak 1000
+PostProcessor render.exr render_flat.exr --format tiff --tonemap none --no-bloom
 PostProcessor frame_00042.exr graded_00042.png --flare --grain --frame 42
 PostProcessor frame_00042.exr stressed_00042.exr --stress-from-metadata --png stressed.png
-PostProcessor --sequence frames graded --effects timeline.json --format both --jobs 4
+PostProcessor --sequence frames graded --effects timeline.json --format tiff+exr --jobs 4
 ```
 
 ### Run options
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--png PATH` | none | Write the graded picture as an 8-bit PNG, dithered (single frame only; with a `.png` output it is not needed). |
+| `--picture PATH` | none | Write the graded picture to this display file; the extension picks the format (`.png` 16-bit, `.tif`, `.jxl`, `.avif`). Single frame only; with a picture output it is not needed. |
+| `--format F` | `png` | The picture's format (`png`, `tiff`, `jxl`, `avif`): with an EXR output, the picture is written beside it. For `--sequence` see below. |
+| `--colorspace NAME` | `srgb` | The picture's colour space: `srgb`, `display-p3`, `lin-rec709`, `lin-rec2020`, `rec2020-pq`, `rec2020-hlg`, `scrgb`. A combination the format cannot tag is an error. Linear and scRGB TIFF / JPEG XL files are 32-bit float. |
+| `--paper-white N`, `--peak N` | 203, 1000 | Nits for the HDR spaces (10..1000, 80..10000; the peak at least the paper white). |
+| `--png PATH` | none | The legacy 8-bit PNG, untagged, encoded with `--gamma`, dithered (single frame only). |
 | `--gpu` | off | Grade on the GPU (Vulkan 1.3; `BHR_GPU=<name>` picks the device). Prints the grade time. |
 | `--effects FILE` | none | Load the grade from JSON (see [Settings files](#settings-files)). Every other flag overrides it, wherever it stands on the line. |
 | `--frame N` | 0 | Frame index: animates grain, stress and VHS, and picks the frame of `--drivers`. |
@@ -134,7 +148,7 @@ PostProcessor --sequence frames graded --effects timeline.json --format both --j
 |---|---|---|---|
 | `--exposure EV` | Exposure EV | 0 | Exposure in stops. |
 | `--tonemap OP` | Tonemap | `aces` | `none`, `reinhard`, `aces` or `agx`. |
-| `--gamma G` | Extra gamma | 2.2 (app: 1) | Output gamma encode; `<= 0` disables it. |
+| `--gamma G` | Extra gamma | 1 for a display picture, 2.2 for `--png` (app: 1) | Gamma encode of `--png`; for a display picture an extra gamma before the colour space's curve. `<= 0` disables it. |
 
 ### Bloom
 
@@ -280,7 +294,7 @@ must differ from `in_dir`). Each output keeps the input's file name.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--format F` | `png` | What is written per frame: `png` (the graded picture, 8-bit, dithered with the frame index as seed), `exr` (the input carried through with the grade in its header) or `both`. |
+| `--format F` | `png` | What is written per frame: a picture format (`png`, `tiff`, `jxl`, `avif`: the graded picture in `--colorspace`), `exr` (the input carried through with the grade in its header), `both` (`png` and `exr`) or `F+exr` (for example `tiff+exr`). |
 | `--first N`, `--last N` | all | Frame range (indices in name order). |
 | `--jobs N` | 1 | Frames graded at once on the CPU (1..64); each also uses the thread pool. Ignored with `--gpu`. |
 | `--drivers FILE` | none | The per-frame drivers (format below). Without it, every frame's own EXR telemetry is used, at the `job.fps` of the headers (else 24). |

@@ -5,6 +5,7 @@
 #include "App/State/Ship.h"
 #include "App/AppParts.h"
 #include "App/AppUtil.h"
+#include "App/Capture.h"
 #include "App/Presets.h"
 #include "App/Ui/UiHelpers.h"
 #include "Utils/Log.h"
@@ -91,6 +92,13 @@ void Application::ExecUiCommands()
         [&](const cmd::SaveStudioExr& c)     {
             m_gui->shellUi.studioStatus = WriteCaptureExr(c.path, BuildScreenshotMetadata()) ? "Saved " + c.path
                                                                                         : "Could not write " + c.path;
+        },
+        [&](const cmd::SaveStudioPicture& c) {
+            const image::PictureOptions o = PictureOptionsFor(m_live->set.picture);
+            const std::string err = SaveShownPicture(
+                {*m_renderer, *m_tile, m_live->shownPost, RenderMode::Full, m_live->output.headroom}, c.path, o);
+            m_gui->shellUi.studioStatus = err.empty() ? "Saved " + c.path + " (" + Describe(o) + ")"
+                                                      : "Could not write " + c.path + ": " + err;
         },
         [&](const cmd::SetAnalyticShadow& c) { m_tile->SetAnalyticMode(c.on); },
         [&](const cmd::SetTileDebugView& c)  { m_tile->SetDebugView(static_cast<TileRenderer::DebugView>(c.view)); },

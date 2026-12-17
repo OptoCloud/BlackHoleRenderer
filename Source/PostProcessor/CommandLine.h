@@ -5,6 +5,7 @@
 // option set and its help text live in CommandLine.cpp (CLI11); run
 // `PostProcessor --help` for the list.
 
+#include "Assets/ImageWrite.h"
 #include "PostProcessCore/PostEffectTypes.h"
 #include "PostProcessCore/PostSettings.h"
 
@@ -36,13 +37,24 @@ struct PostMetaStress
     }
 };
 
-enum class SequenceFormat { Png, Exr, Both };
+// --sequence: what is written per frame: the display picture (PostCommandLine::picture), the
+// input EXR carried through, or both.
+enum class SequenceFormat { Picture, Exr, Both };
 
 struct PostCommandLine
 {
     std::string         inPath, outPath;   // files, or directories with --sequence
     PostProcessSettings settings;          // the --effects file, then every flag over it
-    std::string         pngPath;           // --png
+    std::string         pngPath;           // --png: the 8-bit legacy picture (with --gamma)
+    std::string         picturePath;       // --picture
+    // Resolved for a single frame: the EXR copy-through (an output not ending in a picture
+    // extension) and the display picture (a picture output, --picture, or beside the EXR with
+    // --format); "" = not written.
+    std::string         exrOut, pictureOut;
+    // The display picture: format (from pictureOut's extension, or --format), --colorspace,
+    // --paper-white, --peak. The grade runs at gamma 1 for it (the colour space encodes)
+    // unless --gamma is given, and rolls off to peak / paper white for the HDR spaces.
+    image::PictureOptions picture;
     bool                gpu = false;       // --gpu
     bool                fovGiven = false;  // --vignette-fov given (else read from the EXR header)
     std::string         motionPrev;        // --motion-prev
@@ -50,7 +62,7 @@ struct PostCommandLine
     bool                printResolved = false;
     // --sequence
     bool                sequence = false;
-    SequenceFormat      format = SequenceFormat::Png;
+    SequenceFormat      format = SequenceFormat::Picture;
     int                 first = 0, last = -1, jobs = 1;
     bool                noMotion = false;
     PostMetaStress      meta;

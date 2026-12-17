@@ -51,9 +51,13 @@ values. A one-key timeline is a fixed camera.
 ## EXR to PNG
 
 ```
-PostProcessor out.exr graded.exr --png out.png
-PostProcessor out.exr graded.exr --png out.png --tonemap none --no-bloom
+PostProcessor out.exr out.png                               # 16-bit sRGB PNG, tagged
+PostProcessor out.exr graded.exr --picture out.tif --colorspace display-p3 --tonemap none --no-bloom
 ```
+
+Or ask the render for its plain composite beside the EXR: `--render-still out.exr --format png`
+(`--colorspace`, `--paper-white`, `--peak` for HDR pictures). Without them a render writes the
+EXR only.
 
 Output must differ from input; the input is never modified. Default tonemap is `aces`.
 `PostProcessor --help` lists all lens and camera options.

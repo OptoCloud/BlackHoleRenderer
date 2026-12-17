@@ -1,5 +1,6 @@
 #include "PostProcessor/CommandLine.h"
 
+#include "PostProcessCore/DisplayEncode.h"
 #include "Utils/CliDecimal.h"
 
 #include <CLI/CLI.hpp>
@@ -10,6 +11,7 @@
 #include <cstdlib>
 #include <limits>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <string_view>
 #include <type_traits>
@@ -70,6 +72,92 @@ void ParseFractureAxes(const std::string& v, PostMetaStress& m)
         m.axesGiven = k + 1;
         pos = end + 1;
     }
+}
+
+// --format, --picture, --colorspace and the nits into r.format, r.picture, r.exrOut and
+// r.pictureOut; "" or the error.
+std::string ResolvePicture(PostCommandLine& r, const std::string& formatArg, bool formatGiven, const std::string& colorArg,
+                           bool colorGiven, float paperWhite, float peak)
+{
+    std::optional<image::PictureFormat> picFormat;
+    bool exr = false;
+    if (formatGiven)
+    {
+        size_t start = 0;
+        while (start <= formatArg.size())
+        {
+            const size_t end = std::min(formatArg.find('+', start), formatArg.size());
+            const std::string token = formatArg.substr(start, end - start);
+            if (token == "exr")
+                exr = true;
+            else if (token == "both")
+            {
+                exr = true;
+                picFormat = image::PictureFormat::Png;
+            }
+            else if (const auto f = image::ParsePictureFormat(token))
+                picFormat = f;
+            else
+                return "--format: unknown '" + token + "' (png, tiff, jxl, avif, exr, both, or F+exr)";
+            start = end + 1;
+        }
+    }
+    if (colorGiven)
+    {
+        const auto c = image::ParseColorSpace(colorArg);
+        if (!c)
+            return "--colorspace: unknown '" + colorArg
+                   + "' (srgb, display-p3, lin-rec709, lin-rec2020, rec2020-pq, rec2020-hlg, scrgb)";
+        r.picture.color = *c;
+    }
+    if (peak < paperWhite)
+        return "--peak must be at least --paper-white";
+    r.picture.levels = {.paperWhiteNits = paperWhite, .peakNits = peak};
+    r.picture.format = picFormat.value_or(image::PictureFormat::Png);
+
+    bool writesPicture = false;
+    if (r.sequence)
+    {
+        if (!r.picturePath.empty())
+            return "--sequence: --picture does not apply; --format picks the picture written per frame";
+        r.format = exr ? (picFormat ? SequenceFormat::Both : SequenceFormat::Exr) : SequenceFormat::Picture;
+        writesPicture = r.format != SequenceFormat::Exr;
+    }
+    else
+    {
+        if (exr)
+            return "--format exr / both: --sequence only (a single frame's EXR is its output path)";
+        if (image::PictureFormatFromPath(r.outPath))
+            r.pictureOut = r.outPath;   // the output is the picture
+        else
+        {
+            r.exrOut = r.outPath;
+            if (!r.picturePath.empty())
+                r.pictureOut = r.picturePath;
+            else if (picFormat)
+                r.pictureOut = image::PicturePathBeside(r.outPath, *picFormat);
+        }
+        if (!r.pictureOut.empty())
+        {
+            const auto f = image::PictureFormatFromPath(r.pictureOut);
+            if (!f)
+                return "--picture: '" + r.pictureOut + "' has no picture extension (.png, .tif, .jxl, .avif)";
+            r.picture.format = *f;
+            if (!r.pngPath.empty())
+                return "--png is the 8-bit legacy picture; with a display picture (--picture, a picture output) "
+                       "give only one";
+            writesPicture = true;
+        }
+    }
+    if (writesPicture)
+    {
+        if (const std::string_view why = image::Unsupported(r.picture.format, r.picture.color); !why.empty())
+            return std::string(why);
+    }
+    const image::ColorSpaceInfo& ci = image::Info(r.picture.color);
+    r.picture.floatSamples = (ci.transfer == image::Transfer::Linear || ci.floatOnly)
+                             && (r.picture.format == image::PictureFormat::Tiff || r.picture.format == image::PictureFormat::Jxl);
+    return {};
 }
 
 PostCommandLineExit Exit(int code, std::string out, std::string err = {})
@@ -151,10 +239,12 @@ PostCommandLineResult ParsePostArgs(std::span<const char* const> args, const Pos
     g = "Sequence";
     app.add_flag("--sequence", r.sequence, "Grade every *.exr of the input directory into the output directory")
         ->group(g);
-    app.add_option("--format", r.format, "What is written per frame (name.png/.exr)")
-        ->transform(Choice<SequenceFormat>({
-            {"png", SequenceFormat::Png}, {"exr", SequenceFormat::Exr}, {"both", SequenceFormat::Both}}))
-        ->default_str("png")->group(g);
+    std::string formatArg;
+    auto* formatOpt = app.add_option("--format", formatArg,
+        "The display picture's format: png (16-bit), tiff, jxl or avif (an AVIF build only). --sequence: what "
+        "is written per frame, a picture format, exr (the input carried through) or both (png+exr), or "
+        "F+exr. A single frame: writes the picture beside an EXR output")
+        ->option_text("F")->default_str("png")->group(g);
     app.add_option("--first", r.first, "First frame (default 0; negative is 0)")
         ->transform(CLI::Bound(0, std::numeric_limits<int>::max()))->option_text("N")->group(g);
     app.add_option("--last", r.last, "Last frame (default: the last one)")->option_text("N")->group(g);
@@ -169,8 +259,23 @@ PostCommandLineResult ParsePostArgs(std::span<const char* const> args, const Pos
             {"none", TonemapOperator::None}, {"reinhard", TonemapOperator::Reinhard},
             {"aces", TonemapOperator::ACES}, {"agx", TonemapOperator::AgX}}))
         ->default_str("aces")->group(g);
-    app.add_option("--png", r.pngPath, "Also write an 8-bit PNG of the graded layer")->option_text("PATH")->group(g);
-    app.add_option("--gamma", s.gamma, "Output gamma encode, <=0 to disable")->capture_default_str()->group(g);
+    app.add_option("--picture", r.picturePath,
+        "Also write the graded picture to this display file (.png, .tif, .jxl, .avif); an output path with "
+        "one of those extensions is the picture itself")->option_text("PATH")->group(g);
+    std::string colorArg;
+    auto* colorOpt = app.add_option("--colorspace", colorArg,
+        "The picture's colour space: srgb (default), display-p3, lin-rec709, lin-rec2020, rec2020-pq, "
+        "rec2020-hlg, scrgb (TIFF / JPEG XL float)")->option_text("NAME")->group(g);
+    float paperWhite = 203.0f, peak = 1000.0f;
+    app.add_option("--paper-white", paperWhite, "Nits of picture white for rec2020-pq, rec2020-hlg and scrgb")
+        ->check(CLI::Range(10.0, 1000.0))->capture_default_str()->group(g);
+    app.add_option("--peak", peak, "Peak nits of an HDR picture; the tone map rolls off to peak / paper white")
+        ->check(CLI::Range(80.0, 10000.0))->capture_default_str()->group(g);
+    app.add_option("--png", r.pngPath, "Also write an 8-bit PNG of the graded layer, gamma-encoded with --gamma "
+        "(legacy; --picture writes a tagged 16-bit PNG)")->option_text("PATH")->group(g);
+    auto* gammaOpt = app.add_option("--gamma", s.gamma,
+        "Gamma encode of --png, <=0 to disable; for a display picture an extra gamma before the colour "
+        "space's curve (1 unless given)")->capture_default_str()->group(g);
     app.add_flag("--gpu", r.gpu,
         "Grade on the GPU (the live chain; Vulkan 1.3, BHR_GPU=<name> picks the device). The CPU grade "
         "(default) is the export reference: the GPU matches it to about one half-float step, except auto "
@@ -397,6 +502,15 @@ PostCommandLineResult ParsePostArgs(std::span<const char* const> args, const Pos
         return Exit(1, {}, "--sequence: per-frame flags (--radiation, --tidal-ca, --thermal, --frame, --radiation-dose,\n"
                            "--tidal-peak, --fracture-axes, --motion-prev, --png) do not apply; use a drivers file");
     }
+    if (std::string err = ResolvePicture(r, formatArg, formatOpt->count() > 0, colorArg, colorOpt->count() > 0, paperWhite, peak); !err.empty())
+        return Exit(1, {}, std::move(err));
+    // A display picture is encoded by its colour space: the grade's own gamma is neutral unless
+    // asked for, and an HDR space gets the highlights up to its peak.
+    const bool picture = r.sequence ? r.format != SequenceFormat::Exr : !r.pictureOut.empty();
+    if (picture && gammaOpt->count() == 0)
+        s.gamma = 1.0f;
+    if (picture && image::Info(r.picture.color).hdr)
+        s.displayHeadroom = DisplayHeadroom(peak, paperWhite);
     return r;
 }
 

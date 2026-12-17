@@ -75,6 +75,12 @@ bool Application::Frame(bool poll, const ShotRequest& shot, FrameClock& clock)
         m_tile->SetDisplayHeadroom(m_live->output.headroom);
         m_post.settings.displayHeadroom = m_live->output.headroom;
     }
+    else if (m_jobs.headless.picture)
+    {
+        // A headless picture in an HDR colour space (--colorspace rec2020-pq ...): the
+        // composite rolls off to its peak / paper white. The EXR is not affected.
+        m_tile->SetDisplayHeadroom(PictureHeadroom(PictureOptionsFor(*m_jobs.headless.picture)));
+    }
 
     // VR owns the whole frame (its own pacing, per-eye renderers, submission).
     if (m_vr->IsActive())
@@ -93,6 +99,9 @@ bool Application::Frame(bool poll, const ShotRequest& shot, FrameClock& clock)
         (void)SaveShownView(*m_renderer, *m_tile, m_mode.lastEffectiveMode, "auto_shot.exr", BuildScreenshotMetadata());
         if (EnvFlag("BHR_SHOT_RAW"))
             WriteCaptureExr("auto_shot_raw.exr", BuildScreenshotMetadata());
+        if (EnvFlag("BHR_SHOT_PICTURE"))   // the display picture F12 would write (default settings)
+            (void)SaveShownPicture({*m_renderer, *m_tile, m_live->shownPost, m_mode.lastEffectiveMode, m_live->output.headroom},
+                                   "auto_shot.png", PictureOptionsFor(PictureExportSettings{}));
         return false;
     }
     ++clock.frameNo;
@@ -215,7 +224,11 @@ void Application::EndFrameStep(const FrameView& view, const FrameClock& clock)
     if (m_quickShotPending)             // after submit, like every readback
     {
         m_quickShotPending = false;
-        ShowToast(QuickScreenshot(*m_renderer, *m_tile, view.effective, BuildScreenshotMetadata()), 3.5);
+        // The display picture (the export settings; Rec.2020 PQ on an HDR output) and the linear EXR.
+        const image::PictureOptions picture =
+            PictureOptionsFor(m_live->set.picture, HdrOutputLevels(*m_renderer, *m_live, m_vr->IsActive()));
+        ShowToast(QuickScreenshot({*m_renderer, *m_tile, m_live->shownPost, view.effective, m_live->output.headroom},
+                                  picture, BuildScreenshotMetadata()), 5.0);
     }
     // Render job: frame finished -> write it, advance / finish (reads back
     // with the device idle, like the capture).
