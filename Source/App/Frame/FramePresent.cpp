@@ -11,7 +11,6 @@
 #include "App/State/PostState.h"
 #include "Renderer/Renderer.h"
 
-#include <cstring>
 #include "PostProcessCore/OutputDither.h"
 
 #include <cstdint>
@@ -79,16 +78,11 @@ void CpuGradeStep(const CpuGradeCtx& c, const FrameView& view, uint64_t frameNo)
         && post.cpu.Width() == view.width && post.cpu.Height() == view.height)
     {
         const uint32_t w = view.width, h = view.height;
-        auto linear = c.renderer.ReadbackImageRGBA16F(c.tile.GetHdrColorImage(), w, h);
-        if (linear.empty())     // readback failed: keep the buffer's previous content
-            linear.assign(static_cast<size_t>(w) * h * 4, 0);
-        std::memcpy(post.cpu.InputBuffer(), linear.data(),
-                    static_cast<size_t>(w) * h * 4 * sizeof(uint16_t));
-        post.resolved.frameIndex = static_cast<uint32_t>(frameNo);
-        post.cpu.Grade(post.resolved);
-        c.renderer.UploadStorageImageRGBA16F(
-            reinterpret_cast<const uint16_t*>(post.cpu.OutputBuffer()), w, h);
-        post.dirty = false;
+        const auto linear = c.renderer.ReadbackImageRGBA16F(c.tile.GetHdrColorImage(), w, h);
+        // A failed readback grades nothing and leaves post.dirty set: retried next frame.
+        if (GradeReadback(post, linear, static_cast<uint32_t>(frameNo)))
+            c.renderer.UploadStorageImageRGBA16F(
+                reinterpret_cast<const uint16_t*>(post.cpu.OutputBuffer()), w, h);
     }
 }
 

@@ -69,4 +69,16 @@ bool ResolvePost(PostState& s, bool fromTimeline, double sampleTime, uint32_t fr
     return changed;
 }
 
+bool GradeReadback(PostState& s, std::span<const uint16_t> linear, uint32_t frameIndex)
+{
+    const size_t halves = static_cast<size_t>(s.cpu.Width()) * s.cpu.Height() * 4;
+    if (halves == 0 || linear.size() != halves)
+        return false;
+    std::memcpy(s.cpu.InputBuffer(), linear.data(), halves * sizeof(uint16_t));
+    s.resolved.frameIndex = frameIndex;
+    s.cpu.Grade(s.resolved);
+    s.dirty = false;
+    return true;
+}
+
 } // namespace bhr

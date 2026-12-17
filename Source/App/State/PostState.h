@@ -8,6 +8,7 @@
 #include "PostProcessCore/PostSettings.h"
 
 #include <cstdint>
+#include <span>
 
 namespace bhr {
 
@@ -53,5 +54,11 @@ void EnsurePostTrack(PostState& s, const Timeline& tl, const BlackHoleParams& pa
 // Sets s.dirty (the CPU grade follows the drivers too) and returns true when the resolved
 // settings changed, the per-frame frameIndex aside.
 bool ResolvePost(PostState& s, bool fromTimeline, double sampleTime, uint32_t frameNo);
+
+// The CPU grade of a converged frame read back as linear RGBA16F (4 halves per pixel) into
+// s.cpu at frameIndex; clears s.dirty. False when the readback is not a whole frame of
+// s.cpu's size (empty: the readback failed): nothing is graded and s.dirty stays set, so the
+// next frame tries again.
+[[nodiscard]] bool GradeReadback(PostState& s, std::span<const uint16_t> linear, uint32_t frameIndex);
 
 } // namespace bhr

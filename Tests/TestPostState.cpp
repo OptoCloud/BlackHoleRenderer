@@ -5,6 +5,8 @@
 
 #include <gtest/gtest.h>
 
+#include <vector>
+
 using namespace bhr;
 
 namespace {
@@ -72,4 +74,28 @@ TEST(PostState, TrackIsRebuiltOnlyWhenTheTimelineChanges)
     EnsurePostTrack(s, tl, BlackHoleParams{});
     EXPECT_NE(s.trackKey, key);
     EXPECT_EQ(static_cast<int>(s.track.frames.size()), tl.FrameCount());
+}
+
+// A failed readback (empty) must not grade a black frame and mark it clean: nothing is
+// graded, the output keeps the previous grade and dirty stays set so the next frame retries.
+TEST(PostState, FailedReadbackGradesNothingAndStaysDirty)
+{
+    PostState s;
+    ASSERT_TRUE(s.cpu.Init(4, 2));
+    std::vector<uint16_t> lit(4 * 2 * 4, 0x3C00);          // 1.0 everywhere
+    ASSERT_TRUE(GradeReadback(s, lit, 7));
+    EXPECT_FALSE(s.dirty);
+    const std::vector<geo::Half4> graded(s.cpu.OutputBuffer(), s.cpu.OutputBuffer() + 8);
+    ASSERT_NE(graded[0].x, 0);                             // a lit frame grades to non-black
+
+    s.dirty = true;                                        // a new convergence
+    EXPECT_FALSE(GradeReadback(s, {}, 8));                 // the readback failed
+    EXPECT_TRUE(s.dirty);
+    EXPECT_EQ(s.resolved.frameIndex, 7u);
+    for (size_t i = 0; i < graded.size(); ++i)
+        EXPECT_EQ(s.cpu.OutputBuffer()[i].x, graded[i].x) << i;
+
+    std::vector<uint16_t> partial(lit.size() - 4, 0);      // not a whole frame: refused too
+    EXPECT_FALSE(GradeReadback(s, partial, 9));
+    EXPECT_TRUE(s.dirty);
 }
