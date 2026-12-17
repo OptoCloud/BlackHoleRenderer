@@ -1,10 +1,12 @@
 // TestGpuWeakField.cpp - the shipped far-field bending (Shaders/BlackHole/WeakFieldKerr.hlsli,
 // run through the TEST_WEAKFIELD kernel) against the same source compiled as C++ in float
 // (Tests/TestWeakFieldKerr.cpp checks that port against the double precision integrator).
-// Device from Tests/GpuHarness.h; every dispatch is a few hundred rays of a closed form.
+// Also the escape-sphere tail and the far-field shortcut against the integrator. Device from
+// Tests/GpuHarness.h; every dispatch is at most a few hundred rays.
 
 #include "GpuHarness.h"
 
+#include "BlackHole/WeakFieldAuto.hlsli"
 #include "BlackHole/WeakFieldKerr.hlsli"
 #include "Physics/Geodesic.h"
 #include "Physics/KerrSchild.h"
@@ -334,4 +336,116 @@ TEST(GpuShadersF32, EscapeTailCarriesTheSpin)
 {
     REQUIRE_GPU();
     CheckSpinTail(true);
+}
+
+// ---- The far-field shortcut (Shaders/BlackHole/WeakField.hlsl) against the integrator ----
+
+// The closed-form shortcut, started from the photon's own coordinate velocity
+// (so the infalling observer's aberration is in it), against the full integrator.
+// Its error must stay inside the envelope WeakFieldAutoB inverts (WeakFieldModelError).
+// f32: the shortcut in the single-precision build from an fp32 camera ray (what the VR /
+// preview split in GenerateSamples does), still against the fp64 integrator, within the
+// same budgets.
+
+namespace {
+
+void CheckWeakFieldShortcut(bool f32)
+{
+    const double M = 1.0;
+    struct Case { double D, b, a, tilt, back; };
+    std::vector<Case> cases;
+    for (double D : {300.0, 2000.0, 20000.0})
+        for (double a : {0.0, 0.9, -0.6})
+            for (double b : {16.0, 22.0, 30.0, 60.0, 120.0, 250.0, 600.0, 1500.0})
+            {
+                if (b > 0.5 * D) continue;
+                cases.push_back({D, b, a, 0.0, 0.0});
+                cases.push_back({D, b, a, 0.7, 0.0});        // out of the equatorial plane
+                cases.push_back({D, b, a, 1.45, 0.0});       // over the pole (the spin axis)
+            }
+    for (double a : {0.9, -0.9})                              // a near camera, where the textbook
+        for (double b : {40.0, 80.0})                         // infinite-distance term is off by a / r0^2
+        {
+            cases.push_back({100.0, b, a, 0.0, 0.0});
+            cases.push_back({100.0, b, a, 1.0, 0.0});
+        }
+    for (double D : {300.0, 20000.0})
+        cases.push_back({D, 0.0, 0.9, 0.3, 1.0});            // heading away from the hole
+    std::vector<In> cam;
+    for (const Case& c : cases)
+    {
+        // Camera on -x looking past the hole at impact parameter b, the offset tilted
+        // by `tilt` out of the plane; `back` turns the ray to point away and sideways.
+        double dx = c.D, dy = c.b * std::cos(c.tilt), dz = c.b * std::sin(c.tilt);
+        if (c.back > 0.0) { dx = -c.D; dy = 0.6 * c.D; dz = 0.3 * c.D; }
+        const double l = std::sqrt(dx * dx + dy * dy + dz * dz);
+        cam.push_back(CamIn(-c.D, 0.0, 0.0, M, (float) (dx / l), (float) (dy / l), (float) (dz / l), c.a));
+    }
+    const auto rays = GpuContext::Get().Run(TEST_CAMRAY, cam);
+    const auto raysShortcut = f32 ? GpuContext::Get().Run(TEST_CAMRAY, cam, true) : rays;
+    std::vector<In> wf, integ;
+    for (size_t i = 0; i < cam.size(); ++i)
+    {
+        const double a = cam[i].v[1][3];
+        In w;
+        w.v[0] = cam[i].v[0];
+        w.v[1] = raysShortcut[i].v[0];
+        w.v[2] = {a, 0, 0, 0};
+        wf.push_back(w);
+        In c;
+        c.v[0] = cam[i].v[0];
+        c.v[1] = rays[i].v[0];
+        c.v[2] = {a, Horizon(M, a), cases[i].D * 1.0000001, 0.5};
+        c.v[3] = {40000.0, 0, 0, 0};
+        integ.push_back(c);
+    }
+    const auto shortcut = GpuContext::Get().Run(TEST_WEAKFIELD, wf, f32);
+    // One dispatch per distance keeps each under the GPU watchdog.
+    std::vector<Out> out(integ.size());
+    for (double D : {100.0, 300.0, 2000.0, 20000.0})
+    {
+        std::vector<In> part; std::vector<size_t> idx;
+        for (size_t i = 0; i < integ.size(); ++i)
+            if (cases[i].D == D) { part.push_back(integ[i]); idx.push_back(i); }
+        const auto o = GpuContext::Get().Run(TEST_INTEGRATE, part);
+        for (size_t k = 0; k < idx.size(); ++k) out[idx[k]] = o[k];
+    }
+
+    for (size_t i = 0; i < cases.size(); ++i)
+    {
+        const Case& c = cases[i];
+        ASSERT_EQ(static_cast<int>(out[i].v[0][0]), KS_ESCAPED) << "case " << i;
+        const double err = AngleBetween(shortcut[i].v[0], out[i].v[1]);
+        const double bend = AngleBetween(shortcut[i].v[1], out[i].v[1]);
+        const double bTrue = c.D * c.b / std::hypot(c.D, c.b);   // the closest approach of the aimed line
+        const double modelErr = c.b > 0.0 ? bhr::WeakFieldModelError(static_cast<float>(c.a), static_cast<float>(bTrue), static_cast<float>(c.D)) : 0.0;
+        fmt::print("[ {} ] D={:6.0f} b={:6.1f} a={:.1f} tilt={:.1f}{}: bend {:.3e}, shortcut error {:.2e} (model envelope {:.1e})\n",
+                    f32 ? "f32 weak" : "weak    ", c.D, c.b, c.a, c.tilt, c.back > 0.0 ? " away" : "", bend, err, modelErr);
+        // Budget: the model envelope at the ray's true closest approach, the integrator's (M / D)^2
+        // tail (it agrees with the CPU one to 1e-7: EscapeDirectionReferenceAccuracy), and float
+        // rounding: 24 ulp of 1 (2^-24) for the float direction in, about 20 roundings of the three
+        // Schwarzschild evaluations and spin terms, and the float vector out (measured: 16), plus
+        // the aimed line moving by D times the direction's rounding: 6e-8 (D / b) (4 M / b).
+        // At D = 100 the spin term (5.6e-4 at b = 80) stays above it: a wrong-signed spin fails.
+        const double rounding = 24.0 * std::ldexp(1.0, -24) + 1.5 * 6e-8 * (c.D / c.b) * (4.0 * M / c.b + 1e-3);
+        if (c.back > 0.0)
+            EXPECT_LT(err, 1e-5) << "case " << i;
+        else
+            EXPECT_LT(err, modelErr + 2.0 * (M * M) / (c.D * c.D) + rounding) << "case " << i;
+    }
+}
+
+} // namespace
+
+TEST(GpuShaders, WeakFieldShortcutMatchesIntegrator)
+{
+    REQUIRE_GPU();
+    CheckWeakFieldShortcut(false);
+}
+
+// The VR / preview far-field shortcut (fp32) against the fp64 integrator.
+TEST(GpuShadersF32, WeakFieldShortcutMatchesIntegrator)
+{
+    REQUIRE_GPU();
+    CheckWeakFieldShortcut(true);
 }

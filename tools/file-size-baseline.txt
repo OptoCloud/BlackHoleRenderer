@@ -8,5 +8,5 @@ Source/ParticleBackend/CudaParticleBackend.cu	949
 Source/PostProcessBackend/CpuPostProcessBackend.cpp	633
 Source/PostProcessCore/LensFlareModel.cpp	654
 Source/Trace/TileRenderer.cpp	865
-Tests/TestGpuShaders.cpp	1744
+Tests/TestGpuShaders.cpp	1628
 Tests/TestPostProcess.cpp	1238
