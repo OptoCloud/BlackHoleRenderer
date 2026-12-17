@@ -77,8 +77,10 @@ Every point of light is a star at a position in space:
   `BlackHoleParams.h`, scaled by the night-sky exposure; a magnified or finer pixel draws
   farther). At the realistic exposure (-22) almost every star is then glow, and the walk
   through the grid is skipped, which saves about a quarter of the starfield's GPU time per
-  ray. Stars culled this way are still in the glow. The cut uses the unshifted brightness, so
-  stars brightened by the camera's Doppler shift ahead are not drawn farther.
+  ray. Stars culled this way are still in the glow. Each band's draw distance uses its
+  brightest shifted member, so a fast camera can see individual stars farther ahead.
+  Behind it the distance shrinks. Once even the hottest star is past the visible
+  spectrum's Wien cutoff, the renderer skips the starfield and dust march.
 - Past the reach, as many of the far stars as a fine direction lattice can hold are drawn as
   points (each at a distance drawn from where they lie along the ray), the rest are glow. How
   many a lattice cell carries depends on where the camera is, so a star there fades in and
@@ -119,7 +121,11 @@ button. `BHR_NO_NEAR_STARS=1` turns the generated near stars off.
 A fast camera sees the sky aberrated and Doppler shifted. The traced views do it through
 the camera's tetrad; the far "sky only" pass applies special-relativistic aberration, the
 frequency ratio and a footprint that grows with it (`Shaders/FlatSpace/SkyAberration.hlsli`,
-stable to a Lorentz factor of 1e12).
+stable to a Lorentz factor of 1e12). The frequency ratio shifts each star's temperature
+before its light is added to the pixel. The physical radius stays fixed. The unresolved
+glow uses the same shift, averaging over the main sequence and giants separately.
+Dust opacity scales inversely with emitted wavelength, an approximation outside the
+visible band.
 
 All of these are scene parameters (`starfieldSeed`,
 `starfieldGlowGain`, `starfieldDustGain`, `starfieldReach`, `starfieldPcX/Y/Z` in

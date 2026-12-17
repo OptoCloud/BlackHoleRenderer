@@ -256,13 +256,13 @@ void main(uint3 id : SV_DispatchThreadID)
     }
     else if (pushConsts.test == TEST_NEARSTAR)
     {
-        // in0 = (ray direction, footprint rad), in1 = (observer pc, seed), in2 = (near radius pc,
+        // in0 = (ray direction, footprint rad), in1 = (observer pc, shift), in2 = (near radius pc,
         // bins per face side, buffer address low, high), in3 = (the displacement of the observer from
         // where the stars were built (pc), drift bound rad). No dust, no glow. o0 = (rgb, 0).
         float4 nearStars = float4((float) in2.x, (float) in2.y, asfloat((uint) in2.z), asfloat((uint) in2.w));
         float3 c = StarfieldSky((float3) in1.xyz, normalize((float3) in0.xyz), (float) in0.w,
-                                float4(1.0, 1.0, (float) in1.w, 1.0), float4(0.0, 0.0, 6.0, 0.0), nearStars,
-                                (float4) in3);
+                                float4(1.0, 1.0, 1.0, 1.0), float4(0.0, 0.0, 6.0, 0.0), nearStars,
+                                (float4) in3, (float) in1.w);
         o0 = double4((double3) c, 0.0);
     }
     else if (pushConsts.test == TEST_STARKERNEL)
@@ -335,7 +335,7 @@ void main(uint3 id : SV_DispatchThreadID)
     else if (pushConsts.test == TEST_STARPATCH)
     {
         // in0 = (centre direction, footprint rad), in1 = (observer pc, seed),
-        // in2 = (vis, reach cells, glow gain, dust gain), in3.x = grid spacing (rad).
+        // in2 = (vis, reach cells, glow gain, dust gain), in3.xy = grid spacing (rad), optional shift.
         // o0 = (sum of the radiance over a 16 x 16 grid around the centre, rgb; sum of luma^2).
         float3 d0 = normalize((float3) in0.xyz);
         float3 e1 = normalize(cross(d0, abs(d0.z) < 0.9 ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0)));
@@ -348,7 +348,8 @@ void main(uint3 id : SV_DispatchThreadID)
         [loop] for (int j = 0; j < 256; ++j)
         {
             float3 dir = normalize(d0 + h * ((float(j % 16) - 7.5) * e1 + (float(j / 16) - 7.5) * e2));
-            float3 c   = StarfieldSky((float3) in1.xyz, dir, (float) in0.w, p0, p1, float4(0.0, 0.0, 0.0, 0.0));
+            float3 c   = StarfieldSky((float3) in1.xyz, dir, (float) in0.w, p0, p1, float4(0, 0, 0, 0),
+                                      float4(0, 0, 0, 0), in3.y > 0.0 ? (float) in3.y : 1.0);
             float  l   = dot(c, float3(0.2126, 0.7152, 0.0722));
             s  += c;
             s2 += l * l;

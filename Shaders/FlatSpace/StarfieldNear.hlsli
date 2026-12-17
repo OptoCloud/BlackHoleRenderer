@@ -7,7 +7,7 @@
 // Those in this ray's bin and the bins within its footprint (3 x 3 samples a footprint apart,
 // each bin visited once). tauV = the dust march's optical depths, logRatio its log step.
 void SfAddNearStars(inout float3 sum, float3 dir, SfKernel K, float4 nearStars, float4 nearShift,
-                    float logRatio, float tauV[SF_MARCH + 1])
+                    float logRatio, float tauV[SF_MARCH + 1], float shift)
 {
     if (!(nearStars.x > 0.0))
         return;
@@ -54,7 +54,7 @@ void SfAddNearStars(inout float3 sum, float3 dir, SfKernel K, float4 nearStars, 
                 float fi  = clamp(log(max(d, SF_D0) / SF_D0) / logRatio, 0.0, float(SF_MARCH));
                 int   i0  = min(int(fi), SF_MARCH - 1);
                 float tau = lerp(tauV[i0], tauV[i0 + 1], fi - float(i0));
-                float3 B  = SfDiscRadiance(Tk) * exp(-tau * float3(0.75, 1.0, 1.32));
+                float3 B  = SfDiscRadiance(Tk * shift) * exp(-tau * float3(0.75, 1.0, 1.32));
                 SfAddStar(K, sum, w / d, theta, angR, B);
             }
         }

@@ -19,7 +19,7 @@
 #include "TetradKS.hlsl"
 #include "Disk.hlsl"
 #include "../FlatSpace/SkyModel.hlsli"
-#include "TransportCommon.hlsl"     // SampleSkyKS: the same sky as the tracer
+#include "TransportCommon.hlsl"     // SampleSkyShiftedKS: the same sky as the tracer
 
 struct PushTile
 {
@@ -87,15 +87,14 @@ void main(uint3 id : SV_DispatchThreadID)
     float  skyLod = SkyPixelLod(SkyCubemap, float2(globalPixel) + 0.5, res, camera.invViewProj);
     float  skyRad = 0.5 * length(ReconstructWorldRayF(float2(globalPixel) + float2(1.5, 0.5), res, camera.invViewProj)
                                  - ReconstructWorldRayF(float2(globalPixel) + 0.5, res, camera.invViewProj));
-    float3 sky = SampleSkyKS(SkyCubemap, SkySampler, rayDir, skyRad, skyLod, bh);
 
     // Camera ray -> covariant momentum; normalize to future-directed (E > 0).
     // The same observer as the numerical tracer (hover blend and flight velocity), or the
     // analytic shadow would be drawn for a different camera.
     double4 P0 = GenerateCameraRayObsKS(startBH, rayDir, M, a, (double) bh.diskLook3.y,
                                         (double4) bh.camVel, (double) bh.diskLook3.z);
-    if (BH_DiskDebug(bh) != 2)
-        sky = SkyDopplerKS(sky, P0[0] > 0.0 ? (float) (1.0 / P0[0]) : 0.0, bh.diskLook3.w);
+    SkyFootprintKS((float) P0.x, skyRad, skyLod);
+    float3 sky = SampleSkyShiftedKS(SkyCubemap, SkySampler, rayDir, skyRad, skyLod, bh, (float) P0.x);
     double E = -P0[0];
     if (E < 0.0) { P0 = -P0; E = -P0[0]; }
 

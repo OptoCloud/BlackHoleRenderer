@@ -101,11 +101,12 @@ void main(uint3 id : SV_DispatchThreadID)
         float3 dx    = ReconstructWorldRay(id.xy + uint2(1, 0), float2(pc.width, pc.height), camera.invViewProj) - camDir;
         // A pixel covers g times the sky's angle in the rest frame (aberration squeezes the sky
         // ahead into few pixels): the footprint grows with it, so stars blend into glow there.
-        float  skyRad = min(0.5 * length(dx) * skyG, 3.0);
+        float  skyRad = SkyRadiusKS(0.5 * length(dx), skyG);
+        float strength = BH_DiskDebug(bh) == 2 ? 0.0 : bh.diskLook3.w;
         float3 stars = StarfieldSky(bh.starfieldOrigin.xyz, rayDir, skyRad, bh.starfield0, bh.starfield1, bh.starfieldNear,
-                              bh.starfieldNearShift)
-                     + SkySun(rayDir, skyRad, bh.sunDirSize, bh.sunColor);
-        OutputImage[id.xy] = float4(SkyDopplerKS(stars + glow, skyG, bh.diskLook3.w), 1.0);
+                                     bh.starfieldNearShift, SkyShiftKS(skyG, strength));
+        float3 other = SkySun(rayDir, skyRad, bh.sunDirSize, bh.sunColor) + glow;
+        OutputImage[id.xy] = float4(SkyLimitKS(stars + SkyDopplerKS(other, skyG, strength)), 1.0);
         return;
     }
 

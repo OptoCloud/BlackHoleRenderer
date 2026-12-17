@@ -47,13 +47,13 @@ void main(uint3 id : SV_DispatchThreadID)
     if (pc.gamma > 1.0)
         rayDir = SkyAberrate(camDir, vel, pc.gamma, 1.0, skyG);
     float3 dx     = PixelDir(px + float2(1.0, 0.0)) - camDir;
-    float  skyRad = min(0.5 * length(dx) * skyG, 3.0);
+    float  skyRad = SkyRadiusKS(0.5 * length(dx), skyG);
 
     float3 origin = pc.originMode == 1 ? SkyCentre() * 8100.0 : (pc.originMode == 2 ? SkyPole() * 20000.0 : float3(0.0, 0.0, 0.0));
     float3 c = float3(0.0, 0.0, 0.0);
 #ifndef SKYCOST_EMPTY
     c = StarfieldSky(origin, rayDir, skyRad, float4(1.0, 1.0, float(pc.seed), 1.0),
-                     float4(1.0, 1.0, 6.0, sqrt(1.0 / 1.0e-3)), pc.nearStars);
+                     float4(1.0, 1.0, 6.0, sqrt(1.0 / 1.0e-3)), pc.nearStars, float4(0, 0, 0, 0), skyG);
 #else
     c = rayDir * skyRad;
 #endif

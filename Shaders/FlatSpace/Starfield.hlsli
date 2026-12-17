@@ -37,6 +37,7 @@
 #define FLATSPACE_STARFIELD_HLSLI
 
 #include "SkyModel.hlsli"
+#include "../BlackHole/SkyDoppler.hlsli"
 
 #define SF_BANDS   14
 #define SF_MARCH   28
@@ -113,7 +114,7 @@ float3 SfDiscRadiance(float T)
     else b = (138.5177312231 * log(t - 10.0) - 305.0447927307) / 255.0;
     float3 hue = saturate(float3(r, g, b));
     float  lum = max(dot(hue, float3(0.2126, 0.7152, 0.0722)), 1e-4);
-    float  v   = (exp(26160.0 / 5772.0) - 1.0) / (exp(min(26160.0 / T, 80.0)) - 1.0);
+    float  v   = (exp(26160.0 / 5772.0) - 1.0) / SkyExpm1(min(26160.0 / T, 80.0));
     return hue * (600.0 * v / lum);
 }
 
@@ -123,6 +124,8 @@ float SfRadiusPc(float L, float T)
     float s = 5772.0 / T;
     return 2.2546e-8 * sqrt(L) * s * s;
 }
+
+#include "StarfieldShift.hlsli"
 
 // Galaxy frame: x = position relative to the hole (pc). Returns the star density
 // relative to the hole's neighbourhood (1 here) and the dust density (1 = the local
@@ -329,8 +332,11 @@ uint NearStarBin(float3 d, int bins)
 // footprint = the ray's footprint radius on the sky (rad): it splits the far stars between
 // points and glow. K = how a point star lands in the image (SfKernel).
 float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, float4 params0, float4 params1,
-                     float4 nearStars, float4 nearShift = float4(0.0, 0.0, 0.0, 0.0))
+                     float4 nearStars, float4 nearShift = float4(0.0, 0.0, 0.0, 0.0), float shift = 1.0)
 {
+    // Even the hottest star (35000 * 2^0.12 K, near stars <= 35000 * 1.05)
+    // is past the V-band Wien cutoff. Skip the dust march and all star lookups.
+    if (!(shift > 26160.0 / (80.0 * 40000.0))) return 0.0;
     float  gain   = params0.y;
     uint   seed   = (uint) params0.z;
     float  cells  = max(params1.z, 1.0);
@@ -345,6 +351,7 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
     float  gdd[SF_MARCH];                           // star density x length of each segment (pc)
     float3 ext[SF_MARCH];                           // dust transmission to its middle (R, V, B)
     float  dmid[SF_MARCH];
+    float3 fullColumn = 0.0;
     tauV[0] = 0.0;
     float d0 = SF_D0;
     [loop] for (int i = 0; i < SF_MARCH; ++i)
@@ -352,12 +359,13 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
         float d1  = d0 * ratio;
         float dm  = sqrt(d0 * d1);
         float2 g  = SfGalaxy(o + dir * dm);
-        float dust = g.y * SfDustPatch(o + dir * dm, seed) * params1.x;
+        float dust = g.y * SfDustPatch(o + dir * dm, seed) * params1.x / shift;  // opacity ~ 1 / emitted wavelength
         float dtau = 0.92e-3 * dust * (d1 - d0);       // 1 mag/kpc in V at density 1
         float tauMid = tauV[i] + 0.5 * dtau;
         float3 T  = exp(-tauMid * float3(0.75, 1.0, 1.32));   // A_R, A_V, A_B
         gdd[i]  = g.x * (d1 - d0);
         ext[i]  = T;
+        fullColumn += gdd[i] * T;
         dmid[i] = dm;
         tauV[i + 1] = tauV[i] + dtau;
         d0 = d1;
@@ -387,14 +395,23 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
         // so its far lattice points are invisible too and are left in the glow (which carries
         // their light): without this the whole line of sight counts as "beyond reach" and the
         // lattice below is evaluated for every faint band.
-        float reachVis = vis > 0.0 ? kSfA[k] * vis / K.sigVis : 1e30;
+        float3 Jk;
+        float A;
+        SfBandLight(k, shift, Jk, A);
+        float reachVis = vis > 0.0 ? A * vis / K.sigVis : 1e30;
         bool  visLimited = reachVis < reachCap;
         reach = min(reachCap, reachVis);
         bool  walk  = reach >= 0.5 * C;
+        // No resolved stars of either kind: the whole column is glow. All
+        // such bands share the same integral, already accumulated above.
+        if (!walk && visLimited)
+        {
+            sum += Jk * n * fullColumn * params1.y;
+            continue;
+        }
         if (!walk) reach = 0.0;
         float Lk    = kSfL[k];
         float T0    = kSfT[k];
-        float3 Jk   = kSfJ[k];                              // mean flux of the band's stars at 1 pc
 
         // Far stars: the band's stars beyond what is drawn one by one in 3D (complementary
         // fade). Along this ray they number N = n * integral(w rho d^2 dd) per steradian and
@@ -470,7 +487,7 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
                 float  T  = gi ? kSfGiantT[k] : T0 * pow(L / Lk, 0.12);
                 float  R  = SfRadiusPc(L, T);
                 float  flux = 0.8 * 3.14159265 * (R / dist) * (R / dist);
-                sum += SfDiscRadiance(T) * ext[j] * (flux * SfStarWeight(KL, dd, 0.0) * aw * resolved * params1.y);
+                sum += SfDiscRadiance(T * shift) * ext[j] * (flux * SfStarWeight(KL, dd, 0.0) * aw * resolved * params1.y);
             }
         }
 
@@ -522,7 +539,7 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
                     int   i0  = min(int(fi), SF_MARCH - 1);
                     float tau = lerp(tauV[i0], tauV[i0 + 1], fi - float(i0));
                     float3 ext = exp(-tau * float3(0.75, 1.0, 1.32));
-                    float3 B   = SfDiscRadiance(T) * ext * fade;
+                    float3 B   = SfDiscRadiance(T * shift) * ext * fade;
                     SfAddStar(K, sum, (v - t * dir) / d, theta, angR, B);
                 }
             }
@@ -546,7 +563,7 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
     }
     // The generated stars near the camera (StarfieldNear.hlsli).
 #ifndef SF_COST_NO_NEAR       // cost measurement only, see SF_COST_NO_BANDS
-    SfAddNearStars(sum, dir, K, nearStars, nearShift, logRatio, tauV);
+    SfAddNearStars(sum, dir, K, nearStars, nearShift, logRatio, tauV, shift);
 #endif
     return sum * gain;
 }
@@ -554,10 +571,10 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
 // The sky along one ray: every star seen through an isotropic Gaussian of the ray's
 // footprint (sigma = SF_PSF x footprint) around dir.
 float3 StarfieldSky(float3 originPc, float3 dir, float footprint, float4 params0, float4 params1, float4 nearStars,
-                    float4 nearShift = float4(0.0, 0.0, 0.0, 0.0))
+                    float4 nearShift = float4(0.0, 0.0, 0.0, 0.0), float shift = 1.0)
 {
     return StarfieldSkyK(originPc, dir, footprint, SfKernelPoint(dir, max(SF_PSF * footprint, 1e-9)), params0,
-                         params1, nearStars, nearShift);
+                         params1, nearStars, nearShift, shift);
 }
 
 #endif // FLATSPACE_STARFIELD_HLSLI

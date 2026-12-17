@@ -213,3 +213,62 @@ TEST(GpuShaders, NearStarsSeenFromAShiftedObserver)
         }
     }
 }
+
+// At the centre of a resolved disc there is no limb darkening or background.
+// Normalising the hue to unit luminance leaves just the V-band Planck ratio.
+TEST(GpuShaders, StarfieldShiftsThePhotosphereAtFixedRadius)
+{
+    REQUIRE_GPU();
+    const auto packed = Pack({{Unit(1, 0, 0), 1e-6, 1.0, true}}, 5772.0);
+    auto& gpu = GpuContext::Get();
+    auto buf = gpu.MakeAddressBuffer(packed.ByteSize());
+    if (!buf.address) GTEST_SKIP() << "no bufferDeviceAddress";
+    packed.Write(buf.mapped);
+    std::vector<In> in;
+    for (double g : {0.1, 0.5, 1.0, 2.0, 10.0})
+    {
+        In c;
+        c.v[0] = {1, 0, 0, 1e-3};
+        c.v[1] = {0, 0, 0, g};
+        c.v[2] = {20, static_cast<double>(packed.bins), static_cast<double>(buf.address & 0xffffffffull),
+                  static_cast<double>(buf.address >> 32)};
+        in.push_back(c);
+    }
+    const auto out = gpu.Run(TEST_NEARSTAR, in);
+    gpu.Free(buf);
+    ASSERT_EQ(out.size(), in.size());
+    for (size_t i = 0; i < in.size(); ++i)
+    {
+        const double g = in[i].v[1][3], x = 26160.0 / 5772.0;
+        const double expected = 600 * std::expm1(x) / std::expm1(x / g);
+        const auto& rgb = out[i].v[0];
+        // The float exponent reaches 45, amplifying roundoff in T by up to 45x.
+        EXPECT_NEAR(0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2], expected, 2e-5 * expected) << g;
+    }
+}
+
+TEST(GpuShaders, StarfieldShiftedCullPreservesPatchLight)
+{
+    REQUIRE_GPU();
+    constexpr double floor = 1e-3;
+    std::vector<In> in;
+    for (double g : {0.005, 0.05, 0.1, 0.5, 2.0, 10.0})
+        for (double vis : {0.0, std::sqrt(1.0 / floor)})
+        {
+            In c;
+            c.v[0] = {1, 0, 0, 0.0005 * g};
+            c.v[1] = {3, -2, 1, 1};
+            c.v[2] = {vis, 6, 1, 1};
+            c.v[3] = {0.001 * g, g, 0, 0};
+            in.push_back(c);
+        }
+    const auto out = GpuContext::Get().Run(TEST_STARPATCH, in);
+    ASSERT_EQ(out.size(), in.size());
+    for (size_t i = 0; i < in.size(); i += 2)
+        for (size_t channel = 0; channel < 3; ++channel)
+        {
+            const double reference = out[i].v[0][channel] / 256;
+            if (i == 0) EXPECT_EQ(reference, 0.0);
+            EXPECT_NEAR(reference, out[i + 1].v[0][channel] / 256, floor) << in[i].v[3][1];
+        }
+}
