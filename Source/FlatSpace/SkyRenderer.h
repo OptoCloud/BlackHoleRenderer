@@ -29,7 +29,7 @@ public:
     void Init(VkDevice device, VmaAllocator allocator, VkQueue queue, uint32_t queueFamily,
               uint32_t faceSize = kStubFaceSize);
 
-    /// Load cubemap from an equirectangular panorama file (hdr/jpg/png/exr —
+    /// Load cubemap from an equirectangular panorama file (hdr/jpg/png/exr -
     /// see ImageLoader for per-format handling).
     void InitFromFile(VkDevice device, VmaAllocator allocator,
                       VkQueue queue, uint32_t queueFamily,
@@ -97,7 +97,7 @@ private:
                                     const std::string& hdrPath);
 
     // Uploads 6 pre-loaded, linear RGBA-float faces directly into the
-    // cubemap's array layers (no compute conversion pass needed — the
+    // cubemap's array layers (no compute conversion pass needed - the
     // source images are already cube faces). `faceRGBA[i]` must hold
     // exactly faceSize*faceSize*4 floats.
     void UploadCubeFaces(VkDevice device, VmaAllocator allocator,

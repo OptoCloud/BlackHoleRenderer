@@ -150,7 +150,7 @@ void GenerateScene(SceneType type, const SceneParams& p, int w, int h,
         }
         case SceneType::MultiLight:
         {
-            // A few saturated colored sources at fixed spots — check per-source
+            // A few saturated colored sources at fixed spots - check per-source
             // color preservation and multi-emitter compositing.
             struct L { Vec2 uv; Vec3 c; };
             const L set[] = {
@@ -170,7 +170,7 @@ void GenerateScene(SceneType type, const SceneParams& p, int w, int h,
         case SceneType::Ramp:
         {
             // Horizontal radiance ramp from near-black to several stops over white.
-            // No discrete source — tests bright-pass threshold + veiling response.
+            // No discrete source - tests bright-pass threshold + veiling response.
             for (int y = 0; y < h; ++y)
                 for (int x = 0; x < w; ++x)
                 {

@@ -1,7 +1,7 @@
-// FlareLab — standalone interactive lens-flare iteration tool.
+// FlareLab - standalone interactive lens-flare iteration tool.
 //
 // Why this exists: tuning
-// flare against the full black-hole renderer is slow — you must converge a
+// flare against the full black-hole renderer is slow - you must converge a
 // geodesic trace before you see a grade. FlareLab branches flare testing into
 // its own program: it generates a synthetic linear-HDR test scene on the CPU
 // (point grid / offscreen sun / extended disk / plume / multi-light / ramp,
@@ -14,7 +14,7 @@
 // same low-level wrappers the Renderer is built from (VulkanContext / Device /
 // Swapchain / FrameResources / Image, through LabHost), so the frame mechanics match the proven
 // path exactly, minus the sky pipeline. The flare math is the same shared code
-// the in-app renderer and the PostProcessor CLI use — FlareLab is just a third
+// the in-app renderer and the PostProcessor CLI use - FlareLab is just a third
 // front-end onto PostProcessCore.
 
 #include "Assets/ImageWriter.h"
@@ -64,7 +64,7 @@ private:
 
     void Init()
     {
-        InitHost("FlareLab — lens-flare iteration", 1280, 720);
+        InitHost("FlareLab - lens-flare iteration", 1280, 720);
 
         auto ext = m_swapchain.GetExtent();
         m_post.Init(ext.width, ext.height);

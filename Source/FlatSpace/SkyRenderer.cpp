@@ -34,7 +34,7 @@ void SkyRenderer::Init(VkDevice device, VmaAllocator allocator,
     CreateSampler(device);
     CleanupPipelines(device);
 
-    // Free star buffer after generation — not needed at runtime
+    // Free star buffer after generation - not needed at runtime
     m_starBuffer.Destroy(allocator);
 
     LOG_INFO("SkyRenderer: cubemap ready (GPU generated).");
@@ -224,7 +224,7 @@ void SkyRenderer::DispatchGeneration(VkDevice device, VkQueue queue, uint32_t qu
     VkMemoryBarrier memBarrier{};
     memBarrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
 
-    // Pass 1: Background fill — dispatch per face
+    // Pass 1: Background fill - dispatch per face
     m_bgPass.Bind(cmd, &m_bgDS, 1);
 
     for (uint32_t face = 0; face < 6; face++)
@@ -240,7 +240,7 @@ void SkyRenderer::DispatchGeneration(VkDevice device, VkQueue queue, uint32_t qu
     vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                          0, 1, &memBarrier, 0, nullptr, 0, nullptr);
 
-    // Pass 2: Star splatting — 1 thread per star (star-centric, fast!)
+    // Pass 2: Star splatting - 1 thread per star (star-centric, fast!)
     m_genPass.Bind(cmd, &m_genDS, 1);
 
     {
@@ -262,7 +262,7 @@ void SkyRenderer::DispatchGeneration(VkDevice device, VkQueue queue, uint32_t qu
     vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                          0, 1, &memBarrier, 0, nullptr, 0, nullptr);
 
-    // Pass 3: Post-process (bloom + color grade) — dispatch per face
+    // Pass 3: Post-process (bloom + color grade) - dispatch per face
     m_ppPass.Bind(cmd, &m_ppDS, 1);
 
     for (uint32_t face = 0; face < 6; face++)
@@ -386,7 +386,7 @@ void SkyRenderer::DispatchEquirectConversion(VkDevice device, VmaAllocator alloc
                                               VkQueue queue, uint32_t queueFamily,
                                               const std::string& hdrPath)
 {
-    // Load equirect panorama (hdr/jpg/png/exr — ImageLoader handles sRGB
+    // Load equirect panorama (hdr/jpg/png/exr - ImageLoader handles sRGB
     // decode for LDR sources and always returns linear float RGBA).
     auto hdrImage = ImageLoader::Load(hdrPath);
 
@@ -738,7 +738,7 @@ void SkyRenderer::UploadCubeFaces(VkDevice device, VmaAllocator allocator,
                          0, 0, nullptr, 0, nullptr, 1, &toDst);
 
     // layerCount > 1 with a packed source buffer copies `layerCount`
-    // consecutive layers from consecutive faceSize*faceSize-texel blocks —
+    // consecutive layers from consecutive faceSize*faceSize-texel blocks -
     // exactly the layout `half` was packed in above, so one copy does all 6.
     VkBufferImageCopy region{};
     region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;

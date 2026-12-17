@@ -1,6 +1,6 @@
-# FlareLab — standalone interactive lens-flare iteration tool. Composes the
+# FlareLab - standalone interactive lens-flare iteration tool. Composes the
 # Renderer's low-level Vulkan wrappers (VulkanContext/Device/Swapchain/
-# FrameResources/Image/Buffer — pulled from the Renderer lib WITHOUT constructing
+# FrameResources/Image/Buffer - pulled from the Renderer lib WITHOUT constructing
 # the full Renderer, so its 8k-per-face sky cubemap is never allocated) plus the shared
 # PostProcessCore grade via the CPU backend. Synthetic HDR scenes only; no file IO.
 add_executable(FlareLab
