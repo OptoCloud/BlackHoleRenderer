@@ -151,3 +151,18 @@ TEST(UiShell, AnyKeySequenceStaysConsistent)
         EXPECT_EQ(OnEsc(OnEsc(PauseSub(code % 4 + 1))).ui, UiState::Fly);   // a submenu: two
     }
 }
+
+// The last session is the desktop's: written only from an interactive desktop session that
+// entered the render, after the settings were read. A VR run asks before VR shuts down (the
+// shutdown order once cleared the flag first and every VR run overwrote the desktop session).
+TEST(UiShell, OnlyAnInteractiveDesktopSessionSavesTheSession)
+{
+    for (const State& s : {Fly(), PauseMain(), Adjust(), Render()})
+    {
+        EXPECT_TRUE(SavesSession(s, false, false, true));
+        EXPECT_FALSE(SavesSession(s, true, false, true));    // headless job, BHR_SHOT
+        EXPECT_FALSE(SavesSession(s, false, true, true));    // VR run
+        EXPECT_FALSE(SavesSession(s, false, false, false));  // start-up failed before the load
+    }
+    EXPECT_FALSE(SavesSession(Startup(), false, false, true));   // quit from the main menu
+}

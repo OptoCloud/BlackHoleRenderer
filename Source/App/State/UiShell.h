@@ -67,4 +67,13 @@ bool TimelineDockVisible(const OverlayInputs& in);      // the transport dock (l
 // The pause bar is on the left, the adjustments on the right.
 inline bool SideBarOnLeft(const State& s) { return s.kind == MenuKind::Pause; }
 
+// Whether the last session (what "continue" on the main menu loads) is written: only an
+// interactive desktop session that entered the render, after the user's settings were read
+// (a start-up that failed before that has nothing to keep). Never a scripted run and never a
+// VR run: the caller asks whether VR is active before it shuts VR down.
+inline bool SavesSession(const State& s, bool scripted, bool vrActive, bool settingsLoaded)
+{
+    return s.ui != UiState::Startup && !scripted && !vrActive && settingsLoaded;
+}
+
 } // namespace bhr::shell

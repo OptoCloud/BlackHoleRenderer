@@ -336,9 +336,9 @@ void Application::AddRecent(const std::string& path)
 
 void Application::SaveSession()
 {
-    // Only interactive desktop sessions that actually entered the render: a headless
-    // job, a VR run or quitting from the main menu must not overwrite it.
-    if (m_shell.ui == UiState::Startup || Scripted() || m_vr->IsActive())
+    // Only interactive desktop sessions that actually entered the render: a headless job, a
+    // VR run, quitting from the main menu or a failed start-up must not overwrite it.
+    if (!shell::SavesSession(m_shell, Scripted(), m_vr->IsActive(), m_settings.file.Loaded()))
         return;
     std::string err;
     if (!SaveScenario(kLastSession, err))

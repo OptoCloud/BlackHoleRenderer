@@ -1141,10 +1141,10 @@ void Application::UpdateTimelinePlayback()
 
 void Application::Shutdown()
 {
+    SaveSession();   // before ShutdownVR: a VR run is skipped by m_vr->IsActive(), which it clears
+    SaveSettings();
     ShutdownVR();
     if (s_scrollApp == this) s_scrollApp = nullptr;
-    SaveSession();
-    SaveSettings();
     if (m_live->livePostReady)
     {
         vkDeviceWaitIdle(m_renderer->GetDevice());
