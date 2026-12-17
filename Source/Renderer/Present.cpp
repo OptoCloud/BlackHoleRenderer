@@ -11,6 +11,21 @@
 
 namespace bhr {
 
+namespace {
+
+// Writes into the present target wait for: the acquire semaphore (waited at
+// COLOR_ATTACHMENT_OUTPUT), the colour writes of ImGui, earlier transfers and compute reads.
+constexpr VkPipelineStageFlags2 kPresentTargetSrcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
+                                                       | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT
+                                                       | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+constexpr VkAccessFlags2 kPresentTargetSrcAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
+                                                 | VK_ACCESS_2_TRANSFER_WRITE_BIT;
+// ImGui loads the attachment (LOAD_OP_LOAD) before it draws over it.
+constexpr VkAccessFlags2 kColorAttachmentLoadStore = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT
+                                                   | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+
+} // namespace
+
 void Renderer::BlitToSwapchain()
 {
     auto cmd        = GetCurrentCmd();
@@ -149,9 +164,13 @@ bool Renderer::PresentCpuFrame(const std::function<void(std::vector<uint32_t>&, 
 
     auto cmd = GetCurrentCmd();
     auto swapImage = deep ? m_encode.UiImage() : m_swapchain.GetImage(m_imageIndex);
+    // Source stage = the stage the acquire semaphore is waited at (EndFrame), so the copy
+    // waits for the presentation engine to release the image; for the UI layer it also
+    // orders the copy after BeginFrame's clear.
     TransitionImage(cmd, swapImage, deep ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+                    kPresentTargetSrcStage, kPresentTargetSrcAccess,
+                    VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     VkBufferImageCopy region{};
     region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     region.imageSubresource.layerCount = 1;
@@ -159,7 +178,7 @@ bool Renderer::PresentCpuFrame(const std::function<void(std::vector<uint32_t>&, 
     vkCmdCopyBufferToImage(cmd, staging.GetBuffer(), swapImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
     TransitionImage(cmd, swapImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                     VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, kColorAttachmentLoadStore);
     EndFrame();
     WaitQueueIdle();
     staging.Destroy(m_allocator);
@@ -173,11 +192,15 @@ VkImage Renderer::PresentImage() const
 
 // The swapchain image is discarded and made a blit target. The compose image of a deep
 // swapchain already is one (OutputEncodePass::BeginFrame), and its contents are discarded too.
+// The source scope starts at the stage the acquire semaphore is waited at
+// (COLOR_ATTACHMENT_OUTPUT, EndFrame), as in OutputEncodePass::Record: a TOP_OF_PIPE source
+// would let the blit run before the presentation engine released the image. Transfer and
+// compute are in it too: an earlier blit of this frame and last frame's encode pass.
 void Renderer::PresentTargetIn(VkCommandBuffer cmd)
 {
     TransitionImage(cmd, PresentImage(),
                     VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
+                    kPresentTargetSrcStage, kPresentTargetSrcAccess,
                     VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
 }
 
@@ -190,7 +213,7 @@ void Renderer::PresentTargetOut(VkCommandBuffer cmd)
     TransitionImage(cmd, PresentImage(),
                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                     VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, kColorAttachmentLoadStore);
 }
 
 } // namespace bhr
