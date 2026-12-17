@@ -31,7 +31,7 @@ float SrgbToLinear(float c)
     return (c <= 0.04045f) ? (c / 12.92f) : std::pow((c + 0.055f) / 1.055f, 2.4f);
 }
 
-// Radiance .hdr — already linear, stb's float loader is correct as-is.
+// Radiance .hdr - already linear, stb's float loader is correct as-is.
 HdrImage LoadRadianceHdr(const std::string& path)
 {
     int w, h, channels;
@@ -55,7 +55,7 @@ HdrImage LoadRadianceHdr(const std::string& path)
     return img;
 }
 
-// 8-bit LDR (jpg/png) — stb hands back raw 0..255 samples with no notion of
+// 8-bit LDR (jpg/png) - stb hands back raw 0..255 samples with no notion of
 // color space, so the sRGB->linear decode has to happen here explicitly.
 // Skipping it (e.g. by reusing stbi_loadf, which just divides by 255) leaves
 // the image looking flat/too-dark once it's treated as linear downstream.
@@ -84,7 +84,7 @@ HdrImage LoadLdrWithSrgbDecode(const std::string& path)
     return img;
 }
 
-// OpenEXR — already linear. Imf::Rgba stores `half`, which implicitly
+// OpenEXR - already linear. Imf::Rgba stores `half`, which implicitly
 // converts to float, so no manual bit-twiddling is needed.
 HdrImage LoadExr(const std::string& path)
 {

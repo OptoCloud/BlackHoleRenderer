@@ -11,7 +11,7 @@
 namespace bhr {
 
 // --------------------------------------------------------------------------
-// BlackHoleParams — CPU representation of a single black hole.
+// BlackHoleParams - CPU representation of a single black hole.
 //
 // Used in two ways:
 //   1. As a plain host struct for ImGui editing and presets.
@@ -167,7 +167,7 @@ struct BlackHoleParams
     double stepSize = 0.5;                   // initial affine-parameter step (units of M)
     int    ssaaSamples = 16;                 // MAX supersamples/pixel on detected edges
                                              // (adaptive: flat areas use a small baseline,
-                                             // feature edges escalate up to this — tile/final path)
+                                             // feature edges escalate up to this - tile/final path)
 
     // Sky source for escaped rays. true = the generated sky: the physical starfield
     // (Shaders/FlatSpace/Starfield.hlsli), evaluated per ray, resolution independent, stars stay
@@ -211,7 +211,7 @@ struct BlackHoleParams
 };
 
 // --------------------------------------------------------------------------
-// GpuBlackHole — std430/std140 compatible layout uploaded to the shader.
+// GpuBlackHole - std430/std140 compatible layout uploaded to the shader.
 // Keep fields aligned to vec4 boundaries.
 // --------------------------------------------------------------------------
 struct GpuBlackHole

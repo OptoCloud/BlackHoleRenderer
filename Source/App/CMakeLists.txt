@@ -83,7 +83,7 @@ target_link_libraries(BlackHoleRenderer PRIVATE
     VR                 # SteamVR (OpenVR) headset support
     PostProcessBackend # the CPU post-process (export reference)
     PostProcessGpu     # the same grade on the GPU (live preview, VR)
-    nfd::nfd            # nativefiledialog-extended — native cross-platform file dialogs
+    nfd::nfd            # nativefiledialog-extended - native cross-platform file dialogs
 )
 
 bhr_copy_shaders(BlackHoleRenderer)

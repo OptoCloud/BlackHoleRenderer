@@ -1,6 +1,6 @@
 #pragma once
 
-// Assets/ExrWriter.h — multi-layer OpenEXR writer (clean export,
+// Assets/ExrWriter.h - multi-layer OpenEXR writer (clean export,
 // extended to layers for post-processing). Writes a single
 // scanline EXR whose channels are grouped into named layers via dotted channel
 // names ("raw.R", "post.R", "closestR.Y", ...), the convention Blender/Nuke etc.
