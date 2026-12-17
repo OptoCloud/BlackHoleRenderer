@@ -12,7 +12,7 @@ namespace bhr {
 namespace {
 
 // Pool-size ratios relative to maxSets. Matches the shapes the project's
-// shaders actually use — tweak as we add new descriptor kinds.
+// shaders actually use - tweak as we add new descriptor kinds.
 constexpr std::array<std::pair<VkDescriptorType, float>, 6> kPoolRatios = {{
     { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,          4.0f },
     { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,         4.0f },
@@ -134,7 +134,7 @@ VkDescriptorSet DescriptorAllocator::Allocate(VkDevice device, VkDescriptorSetLa
         return set;
     }
 
-    // Unrecoverable — throw through VkCheckFail for a consistent message.
+    // Unrecoverable - throw through VkCheckFail for a consistent message.
     ::bhr::VkCheckFail("vkAllocateDescriptorSets", r, __FILE__, __LINE__);
 }
 

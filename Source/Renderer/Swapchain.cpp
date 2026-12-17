@@ -18,7 +18,7 @@ void Swapchain::Init(VulkanContext& context, Device& device, uint32_t width, uin
 {
     // Hard cap the render/display resolution. Every downstream render target
     // (storage images, tonemap, post) is sized from
-    // this extent, so capping here bounds all of them — an 8192^2 frame with the
+    // this extent, so capping here bounds all of them - an 8192^2 frame with the
     // debug layers is already ~3 GB of buffers; nothing should exceed it.
     constexpr uint32_t kMaxRenderDim = 8192;
     width  = std::min(width,  kMaxRenderDim);

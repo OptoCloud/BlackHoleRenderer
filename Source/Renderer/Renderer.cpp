@@ -43,7 +43,7 @@ void Renderer::Init(Window& window, const InitOptions& options)
     m_swapchain.Init(m_context, m_device, window.GetWidth(), window.GetHeight());
     m_uiFormat = m_swapchain.GetFormat();   // the GUI's format for the run (Swapchain::kSdr8)
     m_frameResources.Init(m_device.GetDevice(), m_device.GetGraphicsQueueFamily());
-    // Initial pool. Grows 2x on demand, so this is just a hint — it's
+    // Initial pool. Grows 2x on demand, so this is just a hint - it's
     // better to slightly over-estimate so steady-state doesn't thrash.
     m_descriptorAllocator.Init(m_device.GetDevice(), 32);
     m_pipelineCache.Init(m_device.GetDevice(), "pipeline_cache.bin");

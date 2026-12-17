@@ -9,7 +9,7 @@
 namespace bhr {
 
 // --------------------------------------------------------------------------
-// SpirvReflect — extract descriptor set layouts + push constants from a
+// SpirvReflect - extract descriptor set layouts + push constants from a
 // compiled SPIR-V binary using SPIRV-Reflect.
 //
 // Every pipeline creation used to carry ~100-150 lines of hand-maintained
@@ -20,7 +20,7 @@ namespace bhr {
 //
 // The returned layouts/ranges are suitable for direct use with
 // vkCreateDescriptorSetLayout / vkCreatePipelineLayout. Ownership of the
-// VkDescriptorSetLayout handles transfers to the caller — destroy them in
+// VkDescriptorSetLayout handles transfers to the caller - destroy them in
 // your renderer's Shutdown() as usual.
 // --------------------------------------------------------------------------
 

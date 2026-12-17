@@ -8,7 +8,7 @@
 namespace bhr {
 
 // Decode a VkResult to a short human-readable name for error messages.
-// Not exhaustive — covers the common failure modes.
+// Not exhaustive - covers the common failure modes.
 inline const char* VkResultName(VkResult r)
 {
     switch (r)

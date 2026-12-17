@@ -92,7 +92,7 @@ ReflectedShader ReflectSpirvBytes(const void* data, size_t sizeBytes)
             lb.binding         = b->binding;
             lb.descriptorType  = static_cast<VkDescriptorType>(b->descriptor_type);
             lb.descriptorCount = 1;
-            // Arrays of descriptors — sum all dimensions.
+            // Arrays of descriptors - sum all dimensions.
             for (uint32_t d = 0; d < b->array.dims_count; ++d)
                 lb.descriptorCount *= b->array.dims[d];
             lb.stageFlags      = out.stage;

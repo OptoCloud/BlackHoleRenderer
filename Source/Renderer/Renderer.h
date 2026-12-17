@@ -102,7 +102,7 @@ public:
     std::vector<uint16_t> ReadbackStorageImageRGBA16F(uint32_t& outWidth, uint32_t& outHeight);
 
     // CPU post-process plumbing (CPU path). Both block (device
-    // idle) — used once per convergence, not per frame.
+    // idle) - used once per convergence, not per frame.
     //   ReadbackImageRGBA16F: copy an arbitrary GENERAL-layout RGBA16F image
     //     (e.g. TileRenderer's linear hdrColor) to host as packed uint16 halfs.
     //   UploadStorageImageRGBA16F: upload host uint16 halfs into the display
@@ -114,7 +114,7 @@ public:
     std::vector<uint16_t> RenderAndReadbackRGBA16F(VkImage image, uint32_t w, uint32_t h,
                                                    const std::function<void(VkCommandBuffer)>& render);
     // Raw 32-bit-per-pixel readback (GENERAL layout) for R32_UINT / R32_SFLOAT
-    // aux images — the returned uint32 words are the raw bits (reinterpret as
+    // aux images - the returned uint32 words are the raw bits (reinterpret as
     // float for R32F). Used by the multi-layer EXR capture.
     std::vector<uint32_t> ReadbackImageR32(VkImage image, uint32_t w, uint32_t h);
     // Several GENERAL-layout images of one size, copied in ONE submission with one
@@ -182,7 +182,7 @@ public:
         return OutputIsDeep() ? m_encode.UiView() : m_swapchain.GetImageView(m_imageIndex);
     }
 
-    // Shared compute render target — the final HDR output that BlitToSwapchain
+    // Shared compute render target - the final HDR output that BlitToSwapchain
     // reads from. External passes (SparseRenderer) write into this.
     VkImage          GetStorageImage() const     { return m_storageImage.GetImage(); }
     VkImageView      GetStorageImageView() const { return m_storageImage.GetView(); }

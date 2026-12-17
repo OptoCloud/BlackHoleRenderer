@@ -8,7 +8,7 @@
 namespace bhr {
 
 // --------------------------------------------------------------------------
-// DescriptorAllocator — growable pool-of-pools.
+// DescriptorAllocator - growable pool-of-pools.
 //
 // Starts with a single pool sized for `initialMaxSets`. Allocation attempts
 // it first; on VK_ERROR_OUT_OF_POOL_MEMORY / VK_ERROR_FRAGMENTED_POOL the
@@ -36,7 +36,7 @@ public:
 
     VkDescriptorSet Allocate(VkDevice device, VkDescriptorSetLayout layout);
 
-    // Diagnostics — how many pools have been created and how big the last
+    // Diagnostics - how many pools have been created and how big the last
     // one is. Handy for ImGui overlays.
     [[nodiscard]] uint32_t GetPoolCount()      const { return static_cast<uint32_t>(m_ready.size() + m_used.size() + (m_current ? 1u : 0u)); }
     [[nodiscard]] uint32_t GetCurrentMaxSets() const { return m_currentMaxSets; }

@@ -6,7 +6,7 @@
 namespace bhr {
 
 // --------------------------------------------------------------------------
-// PipelineCache — wraps VkPipelineCache with disk persistence.
+// PipelineCache - wraps VkPipelineCache with disk persistence.
 //
 // On Init(), tries to load an existing cache file from the given path. If
 // the file exists and the driver's own header validation passes, the cache
@@ -22,7 +22,7 @@ public:
     PipelineCache();
     ~PipelineCache();
 
-    // cachePath is optional — pass an empty path to skip disk persistence.
+    // cachePath is optional - pass an empty path to skip disk persistence.
     void Init(VkDevice device, const std::filesystem::path& cachePath = {});
     void Shutdown(VkDevice device);
 

@@ -32,7 +32,7 @@ public:
     uint32_t         GetGraphicsQueueFamily() const { return m_graphicsQueueFamily; }
 
     // 16-byte VkPhysicalDeviceIDProperties::deviceUUID, queried at Init() time
-    // — used by ParticleBackend/DeviceMatch (ParticleLab) to find the CUDA device that
+    // - used by ParticleBackend/DeviceMatch (ParticleLab) to find the CUDA device that
     // corresponds to this same physical GPU (a CUDA
     // backend needs interop with whichever GPU Vulkan picked, and device
     // index 0 is not guaranteed to mean the same thing in both APIs).

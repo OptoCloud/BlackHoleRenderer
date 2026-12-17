@@ -32,9 +32,9 @@ void PipelineCache::Init(VkDevice device, const std::filesystem::path& cachePath
     VkResult r = vkCreatePipelineCache(device, &info, nullptr, &m_cache);
     if (r != VK_SUCCESS)
     {
-        // The driver rejected the on-disk data (header validation) — retry
+        // The driver rejected the on-disk data (header validation) - retry
         // with an empty cache so we don't crash the app.
-        LOG_WARN("PipelineCache: vkCreatePipelineCache with disk data returned {} — retrying empty", VkResultName(r));
+        LOG_WARN("PipelineCache: vkCreatePipelineCache with disk data returned {} - retrying empty", VkResultName(r));
         info.initialDataSize = 0;
         info.pInitialData    = nullptr;
         VK_CHECK(vkCreatePipelineCache(device, &info, nullptr, &m_cache));
