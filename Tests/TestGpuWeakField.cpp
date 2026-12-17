@@ -383,6 +383,10 @@ void CheckWeakFieldShortcut(bool f32)
     }
     const auto rays = GpuContext::Get().Run(TEST_CAMRAY, cam);
     const auto raysShortcut = f32 ? GpuContext::Get().Run(TEST_CAMRAY, cam, true) : rays;
+    // The integrator is stopped where the camera is, and its closed-form tail is first order in M / R.
+    // At D = 100 that (M / D)^2 remainder (1e-4) would hide the finite-distance spin term of the
+    // shortcut (a / r0^2, 9e-5), so those rays are traced out to 6000 M instead (remainder 3e-8).
+    auto refRadius = [](double D) { return D < 150.0 ? 6000.0 : D * 1.0000001; };
     std::vector<In> wf, integ;
     for (size_t i = 0; i < cam.size(); ++i)
     {
@@ -395,7 +399,7 @@ void CheckWeakFieldShortcut(bool f32)
         In c;
         c.v[0] = cam[i].v[0];
         c.v[1] = rays[i].v[0];
-        c.v[2] = {a, Horizon(M, a), cases[i].D * 1.0000001, 0.5};
+        c.v[2] = {a, Horizon(M, a), refRadius(cases[i].D), 0.5};
         c.v[3] = {40000.0, 0, 0, 0};
         integ.push_back(c);
     }
@@ -426,12 +430,14 @@ void CheckWeakFieldShortcut(bool f32)
         // rounding: 24 ulp of 1 (2^-24) for the float direction in, about 20 roundings of the three
         // Schwarzschild evaluations and spin terms, and the float vector out (measured: 16), plus
         // the aimed line moving by D times the direction's rounding: 6e-8 (D / b) (4 M / b).
-        // At D = 100 the spin term (5.6e-4 at b = 80) stays above it: a wrong-signed spin fails.
+        // At D = 100 the reference runs out to 6000 M (above), so the budget there is the envelope
+        // plus rounding: measured errors are 6e-7 .. 2.5e-5, and dropping the finite-distance a / r0^2
+        // term (about 9e-5) or flipping the spin's sign fails at b = 80 (envelope 1.5e-5).
         const double rounding = 24.0 * std::ldexp(1.0, -24) + 1.5 * 6e-8 * (c.D / c.b) * (4.0 * M / c.b + 1e-3);
         if (c.back > 0.0)
             EXPECT_LT(err, 1e-5) << "case " << i;
         else
-            EXPECT_LT(err, modelErr + 2.0 * (M * M) / (c.D * c.D) + rounding) << "case " << i;
+            EXPECT_LT(err, modelErr + 2.0 * (M * M) / (refRadius(c.D) * refRadius(c.D)) + rounding) << "case " << i;
     }
 }
 
