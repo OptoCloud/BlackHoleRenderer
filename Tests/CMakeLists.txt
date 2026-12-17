@@ -36,6 +36,7 @@ add_executable(BlackHoleTests
     TestFlightModel.cpp
     TestUnits.cpp
     TestUserSettings.cpp
+    TestExportSettings.cpp
     # App GUI helpers that need no window, and the post block of settings and scenarios.
     TestUiFormat.cpp
     # Every saved field of the params and post JSON round-trips; missing keys keep defaults.

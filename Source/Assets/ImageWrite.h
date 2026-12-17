@@ -43,6 +43,9 @@ struct PictureFormatInfo
 [[nodiscard]] std::optional<PictureFormat> ParsePictureFormat(std::string_view key);
 // From a file name's extension (.png, .tif, .tiff, .jxl, .avif; case-insensitive).
 [[nodiscard]] std::optional<PictureFormat> PictureFormatFromPath(const std::filesystem::path& path);
+// The picture beside an EXR: the same folder and stem, the format's extension
+// ("shots/a_view.exr" -> "shots/a_view.png"). A path not ending in ".exr" gets the extension added.
+[[nodiscard]] std::string PicturePathBeside(const std::string& exrPath, PictureFormat f);
 // Whether this build can write the format (AVIF needs BHR_EXPORT_AVIF).
 [[nodiscard]] bool IsAvailable(PictureFormat f);
 // Empty when the format can carry the colour space with a real tag, else the reason.

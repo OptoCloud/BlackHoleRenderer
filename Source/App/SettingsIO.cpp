@@ -40,7 +40,7 @@ namespace {
 // PostProcessCore/PostSettingsJson's visitor). Never rename a key: add oldPath instead.
 std::vector<settings::Row> SettingsTable(const SettingsRefs& r, SettingProxies& px)
 {
-    return {
+    std::vector<settings::Row> rows = {
         {"flight", "on", &r.flight.on},            {"flight", "gravity", &r.flight.gravity},
         {"flight", "stabilize", &r.flight.stabilize}, {"flight", "shipView", &r.flight.shipView},
         {"flight", "thrust", &r.flight.thrust, 0.0005, 2.0},
@@ -91,6 +91,8 @@ std::vector<settings::Row> SettingsTable(const SettingsRefs& r, SettingProxies& 
         {"timeline", "recordInterval", &r.player.recordInterval, 0.02, 10.0},
         {"window", "display", &r.startup.display, 0, 64},
     };
+    AppendPictureExportRows(rows, r.preview.picture, px.picture);   // "export"
+    return rows;
 }
 
 // Values that are not plain variables go through the proxies: copied out before a save ...
@@ -102,6 +104,7 @@ void SettingsGather(const SettingsRefs& r, SettingProxies& px)
     px.lookSensitivity = r.camera.GetLookSensitivity();
     px.displayMode     = std::string(ToString(r.preview.display.mode));
     px.ditherMode      = std::string(ToString(r.preview.display.dither));
+    GatherPictureExport(r.preview.picture, px.picture);
 }
 
 // ... and back after a load.
@@ -118,6 +121,7 @@ void SettingsScatter(const SettingsRefs& r, const SettingProxies& px)
     // An unknown name (a hand edit, a newer version) keeps the current value.
     r.preview.display.mode   = ParseOutputModeSetting(px.displayMode).value_or(r.preview.display.mode);
     r.preview.display.dither = ParseDitherMode(px.ditherMode).value_or(r.preview.display.dither);
+    ScatterPictureExport(px.picture, r.preview.picture);   // also clamps the nits
 }
 
 nlohmann::json SettingsJson(SettingsStore& store, const SettingsRefs& r)

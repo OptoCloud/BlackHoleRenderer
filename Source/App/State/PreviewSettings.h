@@ -4,6 +4,7 @@
 // plain values the GUI edits without the preview tracer (App/State/LiveView.h).
 
 #include "App/State/DisplaySettings.h"
+#include "App/State/ExportSettings.h"
 
 namespace bhr {
 
@@ -16,6 +17,8 @@ struct PreviewSettings
     float ditherStrength = 1.0f;
     // The desktop window's output mode, paper white and peak (App/State/DisplaySettings.h).
     DisplaySettings display;
+    // The display picture F12 and render mode's "Save picture" write (App/State/ExportSettings.h).
+    PictureExportSettings picture;
 };
 
 } // namespace bhr

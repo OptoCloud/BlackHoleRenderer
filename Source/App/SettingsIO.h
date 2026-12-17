@@ -6,6 +6,7 @@
 // environment overrides of the traced body. A scripted run (a headless job, BHR_SHOT) neither
 // reads nor writes the file: the caller checks.
 
+#include "App/State/ExportSettings.h"
 #include "App/UserSettings.h"
 
 #include <string>
@@ -34,6 +35,7 @@ struct SettingProxies
     int    quickQuality = 0, fullQuality = 1, previewQuality = 2;
     double lookSensitivity = 0.002;
     std::string displayMode = "auto", ditherMode = "auto";   // DisplaySettings::mode, ::dither
+    PictureExportKeys picture;                                // PictureExportSettings format and colour space
 };
 
 // The settings file's own state: the file (nothing is written before it was loaded), the

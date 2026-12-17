@@ -17,12 +17,13 @@ add_library(AppCore STATIC
     State/DesktopInput.cpp
     State/Ship.cpp
     State/DisplaySettings.cpp
+    State/ExportSettings.cpp   # the display picture's export settings
     Frame/FrameView.cpp
     Ui/PlaybackStrip.cpp
     CommandLine.cpp
 )
 target_include_directories(AppCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
-target_link_libraries(AppCore PUBLIC Utils Platform View Physics Universe BlackHole PostProcessBackend nlohmann_json::nlohmann_json)
+target_link_libraries(AppCore PUBLIC Utils Platform View Physics Universe BlackHole PostProcessBackend Assets nlohmann_json::nlohmann_json)
 target_link_libraries(AppCore PRIVATE CLI11::CLI11)   # CommandLine.cpp only
 
 add_executable(BlackHoleRenderer

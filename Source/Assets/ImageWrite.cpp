@@ -65,6 +65,16 @@ std::optional<PictureFormat> PictureFormatFromPath(const std::filesystem::path& 
     return std::nullopt;
 }
 
+std::string PicturePathBeside(const std::string& exrPath, PictureFormat f)
+{
+    std::filesystem::path p(exrPath);
+    if (Lower(p.extension().string()) == ".exr")
+        p.replace_extension(Info(f).extension);
+    else
+        p += std::string(Info(f).extension);
+    return p.string();
+}
+
 bool IsAvailable([[maybe_unused]] PictureFormat f)
 {
 #ifdef BHR_EXPORT_AVIF
