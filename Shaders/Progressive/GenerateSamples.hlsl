@@ -46,6 +46,7 @@ struct Push
     float fovAxisX;          // the view axis, world space, unit
     float fovAxisY;
     float fovAxisZ;
+    float cullPt;            // redshift cull: rays with p_t above it are black; <= 0 = off
 };
 
 [[vk::push_constant]] Push pc;
@@ -101,6 +102,16 @@ void main(uint3 id : SV_DispatchThreadID)
     // Clear this frame's sample-mask bit.
     g_SampleMap[px] = 0;
 
+    // Foveation (VR): the density factor of this pixel's angle off the view axis.
+    bool  foveated = pc.fovEdge < 1.0;
+    float fovea    = 1.0;
+    if (foveated)
+    {
+        float3 ray   = ReconstructWorldRayF(float2(px) + 0.5, float2(pc.width, pc.height), camera.invViewProj);
+        float  angle = degrees(acos(clamp(dot(ray, float3(pc.fovAxisX, pc.fovAxisY, pc.fovAxisZ)), -1.0, 1.0)));
+        fovea = FoveationFactor(angle, pc.fovInnerDeg, pc.fovWidthDeg, pc.fovEdge);
+    }
+
     float density = pc.density;
     if (pc.weakFieldB != 0.0)
     {
@@ -110,16 +121,26 @@ void main(uint3 id : SV_DispatchThreadID)
         float3 x0     = camera.positionWS - BH_Center(bh);
         float  M      = BH_Mass(bh), a = BH_Spin(bh);
         float4 P0     = GenerateCameraRayObsKS(x0, rayDir, M, a, bh.diskLook3.y, bh.camVel, bh.diskLook3.z);
+        // Redshifted below visibility whatever it hits (BlackHole/RedshiftCull.h).
+        if (pc.cullPt > 0.0 && (float) P0.x > pc.cullPt)
+        {
+            g_AccumColor[px] = float4(0.0, 0.0, 0.0, 1.0);
+            g_SampleMap[px]  = 1u;
+            return;
+        }
         float3 dir    = WeakFieldPhotonDirKS(x0, P0, M, a);
         float3 bent   = dir;
         // skyRad is half a pixel: the automatic threshold holds the error to a quarter.
         // The star radius the tracer tests with (SparseTransport: 0.75 px at the star's distance).
         float  starMin = 1.5 * skyRad * length(bh.starPosRadius.xyz - x0);
-        float  alpha  = WeakFieldDeflection(bh, x0, dir, pc.weakFieldB, 0.5 * skyRad, starMin, bent);
+        float  alpha  = WeakFieldDeflection(bh, x0, dir, pc.weakFieldB, FoveatedTolerance(0.5 * skyRad, fovea),
+                                            starMin, bent);
         if (alpha >= 0.0)
         {
             float  skyLod = SkyPixelLod(SkyCubemap, float2(px) + 0.5, res, camera.invViewProj);
-            float3 c = SampleSkyShiftedKS(SkyCubemap, SkySampler, bent, skyRad, skyLod, bh, (float) P0.x);
+            float  skyFoot = skyRad;
+            SkyFootprintKS((float) P0.x, skyFoot, skyLod);
+            float3 c = SampleSkyShiftedKS(SkyCubemap, SkySampler, bent, skyFoot, skyLod, bh, (float) P0.x);
             g_AccumColor[px] = float4(c, 1.0);
             g_SampleMap[px]  = 1u;      // resolved: Reconstruct copies it through
             return;
@@ -127,14 +148,9 @@ void main(uint3 id : SV_DispatchThreadID)
         density = pc.nearDensity;       // an integrated ray: thin these, not the far field
     }
 
-    // Foveation (VR): fewer of the rays that are left, away from the view centre.
-    bool foveated = pc.fovEdge < 1.0;
+    // Fewer of the rays that are left, away from the view centre.
     if (foveated)
-    {
-        float3 ray   = ReconstructWorldRayF(float2(px) + 0.5, float2(pc.width, pc.height), camera.invViewProj);
-        float  angle = degrees(acos(clamp(dot(ray, float3(pc.fovAxisX, pc.fovAxisY, pc.fovAxisZ)), -1.0, 1.0)));
-        density = FoveatedDensity(density, FoveationFactor(angle, pc.fovInnerDeg, pc.fovWidthDeg, pc.fovEdge));
-    }
+        density = FoveatedDensity(density, fovea);
 
     // Full density with nothing shortcut: every pixel is sampled, so the list is just the pixels
     // in order and needs no compaction (and no atomic). Not with a mask: hidden pixels would

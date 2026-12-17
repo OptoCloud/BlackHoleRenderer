@@ -126,6 +126,9 @@ public:
     /// < 0: automatic threshold per pixel (series error under a quarter pixel), with
     /// |impactM| as the floor; the integrated rays keep the progressive density (desktop).
     void SetWeakFieldImpact(float impactM) { m_weakFieldB = impactM; }
+    /// Rays whose p_t exceeds this are redshifted out of sight: black, never traced
+    /// (BlackHole/RedshiftCull.h). Only with the weak-field split on. <= 0 (default) = off.
+    void SetRedshiftCull(float cullPt) { m_cullPt = cullPt; }
     // The camera is so far from the hole that the float32 metric overflows (r^4 and r^3 pass
     // 3.4e38 near 1e9 world units): trace with the float64 pipeline until it comes back.
     // The float64 pipeline is built on first use. No effect when the renderer is float64.
@@ -233,6 +236,7 @@ private:
     float        m_fixedDensity            = 0.0f; // <= 0: preset schedule
     float        m_weakFieldB              = 0.0f; // 0 = integrate every ray; > 0 fixed threshold (M);
                                                    // < 0 automatic, quarter-pixel accurate, |value| the floor
+    float        m_cullPt                  = 0.0f; // redshift cull on p_t; 0 = off
     float        m_nearDensity             = 1.0f; // fraction of integrated rays traced per frame
     uint32_t     m_previewSteps            = 0;    // 0 = shader default
     Foveation    m_foveation{};

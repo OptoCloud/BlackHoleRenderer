@@ -6,6 +6,7 @@
 #include "App/AppParts.h"
 #include "App/Frame/FramePrepare.h"
 #include "App/Frame/FramePresent.h"
+#include "BlackHole/RedshiftCull.h"
 #include "Trace/TracedBodyGpu.h"
 #include "UI/ImGuiBackend.h"
 #include "VR/VRSystem.h"
@@ -169,8 +170,15 @@ bool Application::RecordVrEyes(VkCommandBuffer cmd, VkExtent2D active)
         fovea.axis        = Vec3(fwd);
         fovea.edgeDensity = m_vrs->set.foveaEdge;
     }
+    // Rays redshifted out of sight (a fast ship) are not traced. With post FX off the eyes are
+    // shown at the fixed display exposure; the grade's exposure is not known here, so then only
+    // what rounds to zero in the eye image is dropped.
+    const float cullPt = RedshiftCullPt(ToGpu(TracedBody()), m_post.livePostEnabled
+                                            ? kRedshiftCullExactEps
+                                            : RedshiftCullDisplayEps(m_tile->GetExposureEV()));
     for (int eye = 0; eye < 2; ++eye)
     {
+        m_vrs->sparse[eye].SetRedshiftCull(cullPt);
         m_vrs->sparse[eye].SetFoveation(fovea);
         m_vrs->sparse[eye].SetActiveExtent(active.width, active.height);
         // With the weak-field split on, far rays are always drawn and the near

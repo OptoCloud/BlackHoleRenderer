@@ -58,7 +58,16 @@ void DrawVrPanel(const UiView& view, VrSettings& vr, VrGovernor& gov, PostState&
     ImGui::SliderFloat("Density at the edge", &vr.foveaEdge, 0.05f, 1.0f, "%.2f x");
     ImGui::EndDisabled();
 
-    ImGui::SliderFloat("Analytic far field (M)", &vr.weakFieldM, 0.0f, 100.0f, "%.0f");
+    if (bool autoB = vr.weakFieldM < 0.0f; ImGui::Checkbox("Automatic far-field radius", &autoB))
+        vr.weakFieldM = autoB ? kVrWeakFieldAuto : kVrWeakFieldDefault;
+    ImGui::SetItemTooltip("Picks the radius from the pixel size so the closed-form light bending is within a\n"
+                          "quarter pixel (looser off-centre). Accurate, but traces much more than the fixed\n"
+                          "radius below, so slower, above all with a spinning hole.");
+    ImGui::BeginDisabled(vr.weakFieldM < 0.0f);
+    float fixedB = std::max(vr.weakFieldM, 0.0f);
+    if (ImGui::SliderFloat("Analytic far field (M)", &fixedB, 0.0f, 100.0f, vr.weakFieldM < 0.0f ? "auto" : "%.0f"))
+        vr.weakFieldM = fixedB;
+    ImGui::EndDisabled();
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Rays passing farther than this from the hole (and clear of the disk and objects) use a\n"
                           "closed-form light-bending formula instead of the geodesic integrator: several times faster.\n"

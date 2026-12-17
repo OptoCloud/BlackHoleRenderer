@@ -46,6 +46,9 @@ add_executable(BlackHoleTests
     TestVrEye.cpp
     TestLensKernel.cpp
     TestFoveation.cpp
+    # Bounds of the preview's redshift cull and the automatic far-field radius (CPU; GPU twin).
+    TestRedshiftCull.cpp
+    TestGpuRedshiftCull.cpp
     TestDesktopInput.cpp
     TestGuiLayout.cpp
     TestPlaybackStrip.cpp

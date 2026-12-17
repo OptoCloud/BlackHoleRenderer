@@ -37,6 +37,7 @@ struct FrameView
     double       aspect = 1.0;
     double       fovY = 0.0;             // vertical field of view, radians
     DVec3        relPos{};               // hole centre minus camera position
+    float        redshiftCullPt = 0.0f;  // preview rays with p_t above this are black (RedshiftCull.h)
     bool         cameraMoved = false;    // the view-projection changed since the last frame
     bool         paramsChanged = false;  // the traced body changed (set by PrepareTrace)
     bool         jobActive = false;

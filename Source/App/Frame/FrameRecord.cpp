@@ -34,6 +34,7 @@ bool RecordPreview(const RecordCtx& c, const FrameView& view, uint64_t frameNo)
     const VkCommandBuffer cmd = c.renderer.GetCurrentCmd();
     live.sparse.SetPreviewSteps(static_cast<uint32_t>(std::clamp(live.set.previewSteps, 16, 4096)));
     live.sparse.SetWeakFieldImpact(-1.0f);   // closed-form far field, quarter-pixel accurate
+    live.sparse.SetRedshiftCull(view.redshiftCullPt);
     live.sparse.SetFarCamera(glm::length(view.relPos) > static_cast<double>(SparseRenderer::kFloat32MaxRadius));
     // The preview refines to one ray per pixel and then repeats itself: nothing
     // accumulates over time. Once two full-density frames are on screen and

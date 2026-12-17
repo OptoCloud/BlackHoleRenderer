@@ -57,7 +57,7 @@ void Application::ApplyVREnvOverrides()
     EnvFlag("BHR_VR_POST", m_post.livePostEnabled);   // BHR_VR_POST=1: start with post-FX on
     EnvNumber("BHR_VR_FPS", m_vrGov.targetFps, kVRMinFps, 240.0);
     EnvNumber("BHR_VR_STEPS", m_vrs->set.maxSteps, 8, 192);
-    EnvNumber("BHR_VR_WEAKFIELD", m_vrs->set.weakFieldM, 0.0, 1e6);
+    EnvNumber("BHR_VR_WEAKFIELD", m_vrs->set.weakFieldM, kVrWeakFieldAuto, 1e6);
     EnvNumber("BHR_VR_SCALE", m_vrs->set.worldScale, 0.01, 100.0);
 }
 

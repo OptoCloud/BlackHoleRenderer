@@ -6,6 +6,10 @@
 
 namespace bhr {
 
+// weakFieldM's "automatic" value: the radius follows the pixel size (quarter-pixel accurate).
+inline constexpr float kVrWeakFieldAuto    = -1.0f;
+inline constexpr float kVrWeakFieldDefault = 12.0f;
+
 struct VrSettings
 {
     bool  panelEnabled    = true;    // show the GUI inside the headset
@@ -17,7 +21,7 @@ struct VrSettings
     float worldScale      = 1.0f;    // scene units (M) per real metre
     bool  mirrorBoth      = true;    // desktop mirror: both eyes or left only
     bool  singlePrecision = true;    // float32 tracer (BHR_VR_FP64=1 selects the double one)
-    float weakFieldM      = 12.0f;   // analytic far-field beyond this impact parameter (0 = off)
+    float weakFieldM      = kVrWeakFieldDefault;   // analytic far-field beyond this impact parameter (0 = off, < 0 = auto)
     int   maxSteps        = 192;     // geodesic step cap in VR (latency of the slowest ray)
     bool  foveated        = true;    // thin the near-hole rays away from where the head faces
     float foveaInnerDeg   = 20.0f;   // full ray density within this angle of the head's forward

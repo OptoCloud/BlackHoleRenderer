@@ -59,7 +59,7 @@ std::vector<settings::Row> SettingsTable(const SettingsRefs& r, SettingProxies& 
         // InitVR has already chosen a target from the headset's refresh rate; a saved one wins.
         {"vr", "targetFps", &r.vrGov.targetFps, kVrMinFps, 240.0},
         {"vr", "maxSteps", &r.vr.maxSteps, 16, 192},
-        {"vr", "weakFieldM", &r.vr.weakFieldM, 0.0, 100.0},
+        {"vr", "weakFieldM", &r.vr.weakFieldM, kVrWeakFieldAuto, 100.0},
         {"vr", "foveated", &r.vr.foveated},
         {"vr", "foveaInnerDeg", &r.vr.foveaInnerDeg, 0.0, 60.0},
         {"vr", "foveaWidthDeg", &r.vr.foveaWidthDeg, 1.0, 60.0},

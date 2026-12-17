@@ -2,6 +2,7 @@
 // (App/FrameView.h). Pure CPU (AppCore), tested in Tests/TestFrameView.cpp.
 
 #include "App/FrameView.h"
+#include "BlackHole/RedshiftCull.h"
 #include "App/State/CameraMotion.h"
 #include "View/Camera.h"
 
@@ -37,6 +38,9 @@ FrameView BuildView(const ViewCtx& c, const BlackHoleParams& body, const ViewInp
     mode.now     = in.wallNow;
     v.effective = EffectiveMode(c.mode, mode);
     v.relPos    = body.center - c.camera.GetWorldPosition();
+    // The desktop's display transform has its own exposure and headroom: cull only what
+    // rounds to zero in the traced image.
+    v.redshiftCullPt = RedshiftCullPt(ToGpu(body), kRedshiftCullExactEps);
     v.jobActive = in.mode.jobActive;
     v.paused    = in.paused;
     v.vrActive  = false;                     // VR frames go through RenderVRFrame

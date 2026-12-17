@@ -42,3 +42,10 @@ TEST(Foveation, TheDensityKeepsAFloorButNeverRises)
     EXPECT_FLOAT_EQ(FoveatedDensity(0.1f, 0.05f), 0.03125f);
     EXPECT_FLOAT_EQ(FoveatedDensity(0.02f, 0.5f), 0.02f);                   // already below the floor
 }
+
+TEST(Foveation, AutomaticFarFieldToleranceLoosensOffCentreToAtMostFourTimes)
+{
+    EXPECT_FLOAT_EQ(FoveatedTolerance(1.0e-3f, 1.0f), 1.0e-3f);
+    EXPECT_FLOAT_EQ(FoveatedTolerance(1.0e-3f, 0.5f), 2.0e-3f);
+    EXPECT_FLOAT_EQ(FoveatedTolerance(1.0e-3f, 0.05f), 4.0e-3f);
+}

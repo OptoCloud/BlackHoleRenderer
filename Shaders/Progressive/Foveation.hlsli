@@ -29,6 +29,14 @@ BHR_FOV_FN float FoveatedDensity(float density, float factor)
     return thinned > lowest ? thinned : lowest;
 }
 
+// The automatic far-field's error tolerance (radians) where the density is thinned by
+// `factor`: looser off-centre, where the lenses are soft, and never more than 4 times the
+// centre's (a quarter pixel there, so at most one pixel).
+BHR_FOV_FN float FoveatedTolerance(float tolRad, float factor)
+{
+    return tolRad / (factor > 0.25f ? factor : 0.25f);
+}
+
 #ifdef __cplusplus
 } // namespace bhr
 #endif

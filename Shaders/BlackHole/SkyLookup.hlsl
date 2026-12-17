@@ -25,6 +25,16 @@ float3 SampleSkyKS(TextureCube<float4> cube, SamplerState smp, float3 dir, float
     return cube.SampleLevel(smp, dir, lod).rgb;
 }
 
+// A preview ray's footprint on the sky is g times its pixel's angle (aberration squeezes the
+// sky ahead of a fast camera into few pixels), so stars there blend into glow instead of
+// strobing; behind it narrows. The full render's lens-map Jacobian already holds this.
+void SkyFootprintKS(float pT, inout float radius, inout float lod)
+{
+    float g = pT > 0.0 ? 1.0 / pT : 1.0;
+    radius = min(radius * g, 3.0);
+    lod    = max(lod + log2(g), 0.0);
+}
+
 // The sky seen along `dir` by a camera ray of conserved p_t = pT (SampleSkyKS, then
 // SkyDopplerKS). "Relativistic shading OFF" (disk debug 2) leaves the sky unshifted too.
 float3 ShiftSkyKS(float3 c, GpuBlackHole bh, float pT)

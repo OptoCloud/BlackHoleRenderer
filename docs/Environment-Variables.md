@@ -89,7 +89,7 @@ saved in `user/settings.json`. See [VR](VR.md) for what these mean.
 | `BHR_VR_POST` | flag | Post FX on (or off with `0`). Outside VR the same switch sets the live post FX of the desktop preview. |
 | `BHR_VR_FPS` | 24..240 | Target frame rate. |
 | `BHR_VR_STEPS` | 8..192 | Max geodesic steps. |
-| `BHR_VR_WEAKFIELD` | 0..1e6 (M) | Analytic far-field radius. |
+| `BHR_VR_WEAKFIELD` | -1, 0..1e6 (M) | Analytic far-field radius; -1 = automatic from the pixel size, 0 = integrate every ray. |
 | `BHR_VR_SCALE` | 0.01..100 | World scale, M per metre. |
 | `BHR_VR_FP64` | flag | Trace the eyes in fp64. |
 | `BHR_VR_BUDGET` | min budget..1 | Pin the governor's budget (governor off, resolution level held); the floor is the level's scale squared times the lowest density. |

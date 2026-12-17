@@ -474,6 +474,7 @@ void SparseRenderer::RenderBegin(VkCommandBuffer cmd, const CameraData& camData,
     pg.fovAxisX     = m_foveation.axis.x;
     pg.fovAxisY     = m_foveation.axis.y;
     pg.fovAxisZ     = m_foveation.axis.z;
+    pg.cullPt       = m_cullPt;
     m_generate.Push(cmd, pg);
     vkCmdDispatch(cmd, (w + 7) / 8, (h + 7) / 8, 1);
 

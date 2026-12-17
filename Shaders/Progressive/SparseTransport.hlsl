@@ -126,7 +126,9 @@ void main(uint3 tid : SV_DispatchThreadID)
     else if (gr.outcome == KS_ESCAPED)
     {
         float3 skyDir = (float3) gr.escapeDir;
-        color = SampleSkyShiftedKS(SkyCubemap, SkySampler, skyDir, skyRad, skyLod, bh, (float) P0.x);
+        float  skyFoot = skyRad, footLod = skyLod;
+        SkyFootprintKS((float) P0.x, skyFoot, footLod);
+        color = SampleSkyShiftedKS(SkyCubemap, SkySampler, skyDir, skyFoot, footLod, bh, (float) P0.x);
     }
     else if (gr.outcome == KS_ABSORBED || gr.outcome == KS_VOLUME)
     {

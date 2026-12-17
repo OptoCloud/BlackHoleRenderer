@@ -221,7 +221,19 @@ The threshold is never inside the disk, star or object reach plus 4 M (`WeakFiel
 
 - Full render (`TileTransport.hlsl`): automatic threshold, tolerance 0.1 pixel.
 - Desktop preview (`GenerateSamples.hlsl`): automatic threshold, tolerance a quarter pixel, floor 1 M. These rays are shaded in the sample-generation pass and never enter the trace list.
-- VR: a fixed impact parameter, default 12 M (`BHR_VR_WEAKFIELD`, or the "Analytic far field" slider; 0 turns it off).
+- VR: a fixed impact parameter, default 12 M (`BHR_VR_WEAKFIELD`, or the "Analytic far field" slider; 0 turns it off), or, opt in, automatic as the preview's (`BHR_VR_WEAKFIELD=-1`, "Automatic far-field radius"). Where the VR ray density is thinned off-centre by a factor `q`, the automatic tolerance is a quarter pixel `/ max(q, 0.25)`. See [VR](VR.md#the-far-field-radius) for what it costs.
+
+### Redshift cull
+
+`Source/BlackHole/RedshiftCull.h`, applied per pixel by the preview and VR before tracing. A camera ray has unit local energy and `p_t` is conserved along it, so the camera's frequency ratio is `g = 1 / p_t`: about `1 / (2 gamma)` straight behind a fast ship. A ray with `g` under a threshold is black to within `eps` whatever it hits, and is not traced:
+
+- sky: `SkyDopplerKS` scales a channel by at most `expm1(x) / expm1(x / g^s)`, `x` the Planck exponent of the reddest channel at 40000 K and `s` the Doppler strength; the sky's radiance is taken to be under 1e12.
+- disk: radiance at most `(g G)^4 L`. `L` bounds the emission law, the scattered sunlight and the ring gain. `G` is the largest `nu_infinity / nu_gas` on the disk's orbits, `-u_t + sqrt(u_t^2 + g_tt)` maximised over the emitting region (a factor 2 of headroom on top).
+- With the companion star or the scene object on, sky Doppler off, a disk debug view, or gas where its orbit is not safely timelike, nothing is culled.
+
+`eps` is 2^-25 (zero in the rgba16f target, so the picture is bit for bit the same) for the desktop preview and for VR with post FX on, and half an 8-bit sRGB step at the display exposure for VR with post FX off.
+
+The preview and VR also widen a ray's sky footprint by `g` (`SkyFootprintKS`): stars crowded ahead of a fast camera blend into glow instead of strobing.
 
 ### Distance tiers
 
@@ -233,6 +245,8 @@ tier 1 (sky only)  d >= 2 S / (N p)
 tier 2 (unloaded)  d >  16 M / (N p)^2   (the Einstein radius sqrt(4 M / d) is under N/2 pixels),
                    or the hole is out of view by more than S/d + 8 M / (d N p)
 ```
+
+For a fast camera the out-of-view test uses the direction the hole appears in (aberration), and widens the region by `1 / d` where `d = gamma (1 + beta cos theta) < 1` (behind).
 
 Boundaries have 5 % hysteresis. In tier 1 the app replaces the tracer with the flat sky pass (`Shaders/FlatSpace/SkyTrace.hlsl`), which still applies the point-lens deflection (the same series, black inside `b < sqrt(27) M`). It also draws the unresolved disk, star and object as one point of light whose flux comes from a 32x32 traced probe of the hole region and falls off as `1/d^2` between probes. In tier 2 the preview tracer's per-pixel targets are freed. The tiers apply only to the interactive preview: not to render jobs, VR, render mode, or the physical starfield sky. How the app switches is on [Architecture](Architecture.md#distance-tiers).
 

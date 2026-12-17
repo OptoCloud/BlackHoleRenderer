@@ -93,7 +93,8 @@ Shown only in VR.
 | Full density within (deg) | 0..60 | 20 | Angle from the head's forward direction traced at the governor's density (`vr.foveaInnerDeg`). |
 | Falloff width (deg) | 1..60 | 25 | Over how many further degrees the density falls, smoothly (`vr.foveaWidthDeg`). |
 | Density at the edge | 0.05..1 | 0.35 | The share of the density left beyond that; no pixel drops below 1 ray in 32 through this (`vr.foveaEdge`). |
-| Analytic far field (M) | 0..100 | 12 | Rays farther than this from the hole (and clear of the disk and objects) use the closed-form formula. 0 = integrate every ray. |
+| Automatic far-field radius | on/off | off | Takes the radius from the pixel size, as the desktop preview does: the closed form stays within a quarter pixel at the centre (up to one pixel where "Fewer rays off-centre" thins the most). Saved as `vr.weakFieldM = -1`. Slower, see below. |
+| Analytic far field (M) | 0..100 | 12 | The fixed radius, used with the automatic one off: rays farther than this from the hole (and clear of the disk and objects) use the closed-form formula. 0 = integrate every ray. |
 | Max geodesic steps | 16..192 | 192 | Rays that run out are drawn black. |
 | World scale (M per metre) | 0.01..100 | 1 | How far one metre of head movement (and your eye separation) reaches in the scene. |
 | Show the GUI in the headset, HUD while flying | | on, on | The in-headset panel (see below). |
@@ -110,6 +111,25 @@ far-field radius, turn rate, the two in-headset switches and "Mirror both eyes" 
 in `user/settings.json` (section `vr`; a saved target FPS beats the one derived from the
 display rate); a `BHR_VR_*` value given at launch beats the saved one. World scale and
 the panel size and distance are not saved.
+
+### The far-field radius
+
+The automatic radius is accurate and expensive. For spin 0.9 and the simulated headset's pixels
+it is about 45, 50 and 54 M at the 0.6, 0.8 and 1.0 levels, against 12 M fixed (24 M in effect
+with the default disk, whose outer edge plus 4 M is always integrated). A camera closer to the
+hole than the radius integrates every ray: at 50 M with the hole ahead, about 18 % of an eye is
+integrated at 24 M and all of it with the automatic radius. So it is off by default.
+
+The fixed 12 M is coarse for a fast-spinning hole without a disk: at spin 0.9 the closed form is
+off by up to about 9 to 15 pixels at that radius (1 to 2 pixels at 24 M). Raise it or switch the
+automatic radius on if a ring shows in the stars.
+
+### Fast flight
+
+When the ship moves fast enough, the rays looking back are redshifted below anything visible and
+are not traced at all ([Physics](Physics.md#redshift-cull)). This starts near gamma 30 straight
+behind (about 190 with post FX on) and covers more of the view the faster you go: at gamma 1000,
+everything more than about 20 degrees off the direction of travel (50 with post FX on).
 
 ## Controllers and in-headset GUI
 

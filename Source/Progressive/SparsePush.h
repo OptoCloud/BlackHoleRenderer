@@ -25,8 +25,9 @@ struct PushGenerate
     float    fovAxisX;      // the view axis, world space, unit
     float    fovAxisY;
     float    fovAxisZ;
+    float    cullPt;        // redshift cull threshold on p_t (BlackHole/RedshiftCull.h); <= 0 = off
 };
-static_assert(sizeof(PushGenerate) == 64, "PushGenerate must match the shader's push block");
+static_assert(sizeof(PushGenerate) == 68, "PushGenerate must match the shader's push block");
 
 struct PushFixup
 {

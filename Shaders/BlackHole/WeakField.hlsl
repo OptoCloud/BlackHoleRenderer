@@ -12,6 +12,7 @@
 
 #include "BlackHoleCommon.hlsl"
 #include "KerrSchildKS.hlsl"
+#include "WeakFieldAuto.hlsli"   // WeakFieldAutoB
 
 // The core, independent of the UBO (the GPU test harness calls it directly).
 // Returns the deflection angle (radians, >= 0) when the ray qualifies, or -1.
@@ -83,18 +84,6 @@ float WeakFieldDeflectionCore(float M, float a, float3 x0, float3 rayDir, float 
     }
     bentDir = normalize(bent);
     return atan2(length(cross(rayDir, bentDir)), dot(rayDir, bentDir));
-}
-
-// The impact parameter (in M) beyond which the series is good to `tolRad`: the
-// terms it leaves out are the spin's cubic cross term (about 10 pi |a|/M u^3, measured
-// against the integrator at a finite camera distance: 10 to 32 |a| u^3) and the 4th
-// order (3465 pi/64 u^4 ~ 170 u^4), each with 1.5x headroom. Never below minB.
-float WeakFieldAutoB(float aOverM, float tolRad, float minB)
-{
-    float tol = max(tolRad, 1e-9);
-    float bSpin  = pow(15.0 * 3.14159265 * abs(aOverM) / tol, 1.0 / 3.0);
-    float bOrder = pow(255.0 / tol, 0.25);
-    return max(minB, max(bSpin, bOrder));
 }
 
 // Everything the ray could hit must lie within its closest approach. starMinRadius is the
