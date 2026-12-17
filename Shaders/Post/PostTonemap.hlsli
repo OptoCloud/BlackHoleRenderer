@@ -13,7 +13,7 @@
 // --------------------------------------------------------------------------
 PP_FN float3 TonemapReinhard(float3 x)
 {
-    return x / (x + F3(1.0f));
+    return TonemapReinhardH(x, 1.0f);
 }
 
 // Narkowicz 2015 ACES filmic fit.

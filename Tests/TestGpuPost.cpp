@@ -476,6 +476,22 @@ TEST(GpuPost, PreviewDisplayIsExposedReinhard)
     }
 }
 
+TEST(GpuPost, PreviewDisplayContainsInvalidRadiance)
+{
+    REQUIRE_GPU_POST();
+    // Exact binary16 +Inf, NaN, -Inf and opaque alpha.
+    const std::vector<Half4> in(64, Half4{0x7c00, 0x7e00, 0xfc00, 0x3c00});
+    const auto out = GpuPostHarness::Get().RunPreviewDisplay({.exposureEV = 0.0f}, 8, 8, in);
+    ASSERT_EQ(out.size(), in.size());
+    for (const auto& pixel : out)
+    {
+        // One half ulp below white allows truncation on the storage image write.
+        ASSERT_NEAR(geo::HalfBitsToFloat(pixel.x), 65504.0f / 65505.0f, 1.0f / 2048.0f);
+        ASSERT_EQ(geo::HalfBitsToFloat(pixel.y), 0.0f);
+        ASSERT_EQ(geo::HalfBitsToFloat(pixel.z), 0.0f);
+    }
+}
+
 // ---- Output dither (Composite/PreviewDisplay.hlsl, Post/PostDither.hlsli) ----
 // The pass writes the linear value of the 8-bit sRGB code it chose; the sRGB target (the
 // swapchain, a VR submit image) re-encodes it. Here the codes are recovered on the CPU in

@@ -7,6 +7,7 @@
 #define POST_BLOOM_HLSLI
 
 #include "Post/PostCommon.hlsli"
+#include "Post/PostHeadroom.hlsli"
 
 // --------------------------------------------------------------------------
 // Bloom pyramid. Each returns one destination texel.
@@ -26,6 +27,7 @@ PP_FN float3 BloomBilinear(PostImg src, int srcW, int srcH, float2 pos, float ex
 
 PP_FN float3 BloomBrightPass(float3 c, float threshold, float knee)
 {
+    c = HalfRangeLight(c);
     float lum = pdot(c, float3(0.2126f, 0.7152f, 0.0722f));
     float lo  = threshold - knee;
     float hi  = threshold + knee;
@@ -93,7 +95,8 @@ PP_FN float3 BloomUpsamplePixel(PostImg coarse, int coarseW, int coarseH, float3
             s += BloomBilinear(coarse, coarseW, coarseH, coarsePos + float2(float(dx), float(dy)), 1.0f) * wgt;
         }
     s /= 16.0f;
-    return fineExisting + s * scatter;
+    // Even finite levels can overflow the half-float store when added.
+    return HalfRangeLight(fineExisting + s * scatter);
 }
 
 // Bilinear sample of a half-res layer (bloom mip0 / flare buffer) at a full-frame pixel.

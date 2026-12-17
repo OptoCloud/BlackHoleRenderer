@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 using namespace bhr;
@@ -497,4 +498,32 @@ TEST(PostBloom, PyramidHaloStaysCentredOnItsSource)
     ASSERT_GT(sw, 0.0);
     EXPECT_NEAR(sx / sw, px, 0.25);
     EXPECT_NEAR(sy / sw, py, 0.25);
+}
+
+TEST(PostBloom, NonfiniteInputAndAccumulationStayInHalfRange)
+{
+    constexpr float inf = std::numeric_limits<float>::infinity();
+    constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+    for (float value : {inf, nan})
+    {
+        const auto glow = BloomOf(PointImage(64, 64, 32, 32, value), 64, 64);
+        for (const auto& pixel : glow)
+            for (int channel = 0; channel < 3; ++channel)
+                ASSERT_TRUE(std::isfinite(pixel[channel]));
+    }
+
+    // A uniform field keeps its value on the way down but doubles on the first upsample.
+    const std::vector<Half4> white(64 * 64, geo::ToHalf4(Vec3(40000.0f), 1.0f));
+    for (const auto& pixel : BloomOf(white, 64, 64))
+        ASSERT_EQ(pixel.x, 65504.0f);
+
+    const Vec3 invalid(inf, nan, -inf);
+    EXPECT_EQ(TonemapReinhard(Vec3(-1.0f)).x, 0.0f);
+    for (float h : {1.0f, 4.0f})
+    {
+        const auto mapped = TonemapReinhardH(invalid, h);
+        EXPECT_FLOAT_EQ(mapped.x, 65504.0f / (1.0f + 65504.0f / h));
+        EXPECT_EQ(mapped.y, 0.0f);
+        EXPECT_EQ(mapped.z, 0.0f);
+    }
 }
