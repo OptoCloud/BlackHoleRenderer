@@ -3,6 +3,7 @@
 
 #include "App/Ui/Panels.h"
 #include "App/State/PostState.h"
+#include "App/State/SettingRanges.h"
 #include "App/State/VrGovernor.h"
 #include "App/State/VrSettings.h"
 #include "App/Ui/UiCommands.h"
@@ -16,6 +17,12 @@
 #include <array>
 
 namespace bhr {
+
+static bool RangeSlider(const char* label, float* value, ValueRange range, const char* format, ImGuiSliderFlags flags = 0)
+{
+    return ImGui::SliderFloat(label, value, static_cast<float>(range.lo), static_cast<float>(range.hi),
+                              format, flags | ImGuiSliderFlags_AlwaysClamp);
+}
 
 void DrawVrPanel(const UiView& view, VrSettings& vr, VrGovernor& gov, PostState& post, UiCommands& cmds)
 {
@@ -66,7 +73,8 @@ void DrawVrPanel(const UiView& view, VrSettings& vr, VrGovernor& gov, PostState&
                           "radius below, so slower, above all with a spinning hole.");
     ImGui::BeginDisabled(vr.weakFieldM < 0.0f);
     float fixedB = std::max(vr.weakFieldM, 0.0f);
-    if (ImGui::SliderFloat("Analytic far field (M)", &fixedB, 0.0f, 100.0f, vr.weakFieldM < 0.0f ? "auto" : "%.0f"))
+    if (RangeSlider("Analytic far field (M)", &fixedB, kVrWeakField, vr.weakFieldM < 0.0f ? "auto" : "%.0f",
+                    ImGuiSliderFlags_Logarithmic))
         vr.weakFieldM = fixedB;
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered())
@@ -74,14 +82,15 @@ void DrawVrPanel(const UiView& view, VrSettings& vr, VrGovernor& gov, PostState&
                           "closed-form light-bending formula instead of the geodesic integrator: several times faster.\n"
                           "0 = integrate every ray (exact, much slower). Raise it if you see a faint ring in the stars.");
 
-    ImGui::SliderInt("Max geodesic steps", &vr.maxSteps, 16, 192);
+    ImGui::SliderInt("Max geodesic steps", &vr.maxSteps, static_cast<int>(kVrSteps.lo),
+                     static_cast<int>(kVrSteps.hi), "%d", ImGuiSliderFlags_AlwaysClamp);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("A frame takes at least as long as its slowest ray, and the slowest rays are the ones\n"
                           "circling the photon ring. Rays that run out of steps are drawn black: lower = faster,\n"
                           "but the shadow's edge and the thin rings around it lose detail.");
 
     ImGui::SeparatorText("View");
-    ImGui::SliderFloat("World scale (M per metre)", &vr.worldScale, 0.01f, 100.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+    RangeSlider("World scale (M per metre)", &vr.worldScale, kVrWorldScale, "%.2f", ImGuiSliderFlags_Logarithmic);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("How far one real metre of head movement (and your eye separation) reaches in the scene.\n"
                           "Larger = you are a giant: stronger stereo depth and parallax, the hole looks like a model.");
@@ -94,10 +103,10 @@ void DrawVrPanel(const UiView& view, VrSettings& vr, VrGovernor& gov, PostState&
     ImGui::Checkbox("HUD while flying", &vr.hudInHeadset);
     ImGui::SliderFloat("HUD field of view (deg)", &vr.hudFovDeg, 40.0f, 160.0f, "%.0f");
     ImGui::SetItemTooltip("How far around you the flying HUD wraps (a curved sheet, centred on where the head looks).");
-    ImGui::SliderFloat("Panel width (m)", &vr.panelWidthM, 0.6f, 3.0f, "%.2f");
-    ImGui::SliderFloat("Panel distance (m)", &vr.panelDistM, 0.8f, 4.0f, "%.2f");
+    RangeSlider("Panel width (m)", &vr.panelWidthM, kVrPanelWidth, "%.2f");
+    RangeSlider("Panel distance (m)", &vr.panelDistM, kVrPanelDist, "%.2f");
     ImGui::EndDisabled();
-    ImGui::SliderFloat("Turn rate (deg/s)", &vr.turnRate, 20.0f, 180.0f, "%.0f");
+    RangeSlider("Turn rate (deg/s)", &vr.turnRate, kVrTurnRate, "%.0f");
     {
         const UiView::VrPad& cl = view.vrPads[0];
         const UiView::VrPad& cr = view.vrPads[1];

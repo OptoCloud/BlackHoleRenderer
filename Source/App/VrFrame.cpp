@@ -3,6 +3,7 @@
 // the submit, the stats log and the eye capture.
 
 #include "App/Application.h"
+#include "App/State/SettingRanges.h"
 #include "App/AppParts.h"
 #include "App/Frame/FramePrepare.h"
 #include "App/Frame/FramePresent.h"
@@ -99,7 +100,7 @@ bool Application::RenderVRFrame(long frameNo)
 
     if (!m_vrs->recentered)
         RecenterVR();
-    if (!m_flight.on)                    // saved settings may have switched it off: the headset flies on thrusters
+    if (!m_flight.on)                    // the headset always flies on thrusters
         m_flight.SetEnabled(true);
     UpdateVRControls();
     SyncCameraVelocity();
@@ -177,6 +178,7 @@ bool Application::RecordVrEyes(VkCommandBuffer cmd, VkExtent2D active)
     const float cullPt = RedshiftCullPt(ToGpu(TracedBody()), m_post.livePostEnabled
                                             ? kRedshiftCullExactEps
                                             : RedshiftCullDisplayEps(m_tile->GetExposureEV()));
+    const int steps = std::clamp(m_vrs->set.maxSteps, static_cast<int>(kVrSteps.lo), static_cast<int>(kVrSteps.hi));
     for (int eye = 0; eye < 2; ++eye)
     {
         m_vrs->sparse[eye].SetRedshiftCull(cullPt);
@@ -188,7 +190,7 @@ bool Application::RecordVrEyes(VkCommandBuffer cmd, VkExtent2D active)
         m_vrs->sparse[eye].SetFixedDensity(m_vrGov.density);
         m_vrs->sparse[eye].SetNearDensity(m_vrGov.density);
         m_vrs->sparse[eye].SetWeakFieldImpact(m_vrs->set.weakFieldM);
-        m_vrs->sparse[eye].SetPreviewSteps(static_cast<uint32_t>(std::max(m_vrs->set.maxSteps, 8)));
+        m_vrs->sparse[eye].SetPreviewSteps(static_cast<uint32_t>(steps));
         m_vrs->sparse[eye].RenderBegin(cmd, BuildVREyeCamera(eye, active), /*cameraMoved=*/true);
     }
     for (int eye = 0; eye < 2; ++eye)

@@ -4,6 +4,7 @@
 // settings file holding the legacy realtime-only post keys.
 
 #include "App/UserSettings.h"
+#include "App/State/VrSettingRows.h"
 #include "PostProcessCore/PostSettingsJson.h"
 
 #include <gtest/gtest.h>
@@ -392,4 +393,58 @@ TEST(UserSettings, MalformedPostBlockDoesNotThrow)
     EXPECT_EQ(ps.apertureBlades, 16);
     ASSERT_EQ(ps.flareLightCount, 1);                            // only the valid entry
     EXPECT_FLOAT_EQ(ps.flareLightUV[0].x, 0.25f);
+}
+
+TEST(UserSettings, VrRigPersistsAndLaunchOverridesStayLocal)
+{
+    VrSettings vr;
+    bool flight = false;
+    std::vector<settings::Row> rows{{"flight", "on", &flight}};
+    AppendVrSettingsRows(rows, vr);
+    const auto snapshot = [&] {
+        json j;
+        settings::Write(j, rows);
+        return j;
+    };
+    // An older file has no world scale. A launch override should leave
+    // its default intact while a panel adjustment is saved.
+    const json saved = {{"vr", {{"maxSteps", 8}, {"weakFieldM", 250.0}, {"turnRate", 360.0}}}};
+    ASSERT_EQ(settings::Read(saved, rows), 3);
+    const auto before = snapshot();
+    flight = true;
+    vr.worldScale = 10.0f;
+    const auto pins = settings::DiffLeaves(before, snapshot());
+    vr.panelDistM = 2.0f;
+    vr.panelWidthM = 1.25f;
+    auto updated = snapshot();
+    settings::ApplyPins(updated, pins);
+    EXPECT_EQ(updated["flight"]["on"], false);
+    EXPECT_EQ(updated["vr"]["worldScale"], 1.0f);
+    vr = VrSettings{};
+    settings::Read(updated, rows);
+    EXPECT_FLOAT_EQ(vr.panelDistM, 2.0f);
+    EXPECT_FLOAT_EQ(vr.panelWidthM, 1.25f);
+    EXPECT_EQ(vr.maxSteps, 8);
+    EXPECT_FLOAT_EQ(vr.weakFieldM, 250.0f);
+    EXPECT_FLOAT_EQ(vr.turnRate, 360.0f);
+    vr.worldScale = 3.0f;
+    updated = snapshot();
+    settings::ApplyPins(updated, pins);
+    EXPECT_EQ(updated["vr"]["worldScale"], 3.0f);
+}
+
+TEST(UserSettings, VrRigClampsHandEditedValues)
+{
+    VrSettings vr;
+    std::vector<settings::Row> rows;
+    AppendVrSettingsRows(rows, vr);
+    const json j = {{"vr", {{"panelWidthM", -1}, {"panelDistM", 20}, {"worldScale", 0},
+                            {"maxSteps", 1}, {"weakFieldM", -5}, {"turnRate", 500}}}};
+    ASSERT_EQ(settings::Read(j, rows), 6);
+    EXPECT_FLOAT_EQ(vr.panelWidthM, 0.6f);
+    EXPECT_FLOAT_EQ(vr.panelDistM, 4.0f);
+    EXPECT_FLOAT_EQ(vr.worldScale, 0.01f);
+    EXPECT_EQ(vr.maxSteps, 8);
+    EXPECT_FLOAT_EQ(vr.weakFieldM, kVrWeakFieldAuto);
+    EXPECT_FLOAT_EQ(vr.turnRate, 360.0f);
 }

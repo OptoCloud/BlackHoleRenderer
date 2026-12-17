@@ -12,7 +12,7 @@
 #include "App/State/SettingRanges.h"
 #include "App/State/TimelinePlayer.h"
 #include "App/State/VrGovernor.h"
-#include "App/State/VrSettings.h"
+#include "App/State/VrSettingRows.h"
 #include "App/Ui/UiState.h"
 #include "Universe/Units.h"
 #include "Progressive/SparseRenderer.h"
@@ -59,20 +59,10 @@ std::vector<settings::Row> SettingsTable(const SettingsRefs& r, SettingProxies& 
         // Only a target the user chose with the slider; 0 = half the headset's rate (VrTargetFps).
         // Not "targetFps": older versions wrote 45 there from every desktop session.
         {"vr", "targetFpsChoice", &r.vrGov.chosenFps, 0.0, 240.0},
-        {"vr", "maxSteps", &r.vr.maxSteps, 16, 192},
-        {"vr", "weakFieldM", &r.vr.weakFieldM, kVrWeakFieldAuto, 100.0},
-        {"vr", "foveated", &r.vr.foveated},
-        {"vr", "foveaInnerDeg", &r.vr.foveaInnerDeg, 0.0, 60.0},
-        {"vr", "foveaWidthDeg", &r.vr.foveaWidthDeg, 1.0, 60.0},
-        {"vr", "foveaEdge", &r.vr.foveaEdge, 0.05, 1.0},
-        {"vr", "turnRate", &r.vr.turnRate, 10.0, 360.0},
-        {"vr", "hudFov", &r.vr.hudFovDeg, 40.0, 160.0},
-        {"vr", "panel", &r.vr.panelEnabled}, {"vr", "hudInHeadset", &r.vr.hudInHeadset},
-        {"vr", "mirrorBoth", &r.vr.mirrorBoth},
         {"far", "on", &r.mode.farCull}, {"far", "pixels", &r.mode.farPixels, 0.25, 8.0},
         {"preview", "steps", &r.preview.previewSteps, kPreviewSteps.lo, kPreviewSteps.hi},
         {"preview", "hold", &r.preview.previewHold}, {"preview", "idleRefine", &r.mode.idleRefine},
-        {"preview", "idleRefineDelay", &r.mode.idleRefineDelay, 0.2, 60.0},
+        {"preview", "idleRefineDelay", &r.mode.idleRefineDelay, kIdleRefineDelay.lo, kIdleRefineDelay.hi},
         {"preview", "quickQuality", &px.quickQuality, 0, 1},
         {"preview", "quality", &px.previewQuality, 0, 3},
         {"display", "dither", &r.preview.ditherStrength, 0.0, 2.0},
@@ -95,6 +85,7 @@ std::vector<settings::Row> SettingsTable(const SettingsRefs& r, SettingProxies& 
         {"window", "width", &px.windowW, 0, 16384}, {"window", "height", &px.windowH, 0, 16384},
         {"pacing", "fpsCap", &r.pacing.fpsCap, 0, 1000},
     };
+    AppendVrSettingsRows(rows, r.vr);
     AppendPictureExportRows(rows, r.preview.picture, px.picture);   // "export"
     return rows;
 }

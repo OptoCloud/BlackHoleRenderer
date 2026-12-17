@@ -5,6 +5,7 @@
 // "VR" UI tab. VRSystem hides the runtime (SteamVR or the simulated headset).
 
 #include "App/Application.h"
+#include "App/State/SettingRanges.h"
 #include "App/State/Ship.h"
 #include "App/AppParts.h"
 #include "Trace/TracedBodyGpu.h"
@@ -51,24 +52,30 @@ SparseRenderer::InitInfo MakeVREyeInfo(const TracerDeps& deps, const VrState& vr
 }
 } // namespace
 
-// BHR_VR_* environment overrides. Applied in InitVR and again after LoadSettings, so a
-// value saved in user/settings.json does not silently replace one asked for on launch.
+// Apply only after LoadSettings. Otherwise a missing key inherits the
+// environment override as its saved default, bypassing PinLaunchOverrides.
 void Application::ApplyVREnvOverrides()
 {
     EnvFlag("BHR_VR_POST", m_post.livePostEnabled);   // BHR_VR_POST=1: start with post-FX on
     EnvNumber("BHR_VR_FPS", m_vrGov.targetFps, kVRMinFps, 240.0);
-    EnvNumber("BHR_VR_STEPS", m_vrs->set.maxSteps, 8, 192);
-    EnvNumber("BHR_VR_WEAKFIELD", m_vrs->set.weakFieldM, kVrWeakFieldAuto, 1e6);
-    EnvNumber("BHR_VR_SCALE", m_vrs->set.worldScale, 0.01, 100.0);
+    EnvNumber("BHR_VR_STEPS", m_vrs->set.maxSteps, kVrSteps.lo, kVrSteps.hi);
+    EnvNumber("BHR_VR_WEAKFIELD", m_vrs->set.weakFieldM, kVrWeakFieldAuto, kVrWeakField.hi);
+    EnvNumber("BHR_VR_SCALE", m_vrs->set.worldScale, kVrWorldScale.lo, kVrWorldScale.hi);
 }
 
 void Application::ApplyLaunchOverrides()
 {
     if (m_vr->IsActive())
     {
-        // The user's saved choice, else half the headset's rate (InitVR derived it already).
+        // The user's saved choice, else half the headset's rate.
         m_vrGov.targetFps = VrTargetFps(m_vrGov.chosenFps, m_vr->GetDisplayHz());
-        ApplyVREnvOverrides();   // a launch-time BHR_VR_* value beats the saved one
+        ApplyVREnvOverrides();
+        LOG_INFO("VR initialized: '{}', {}x{} per eye, target {:.0f} fps (floor {:.0f} fps)",
+                 m_vr->GetHmdName(), m_vrs->eyeExtent.width, m_vrs->eyeExtent.height, m_vrGov.targetFps, kVRMinFps);
+        // Pin headset thrusters before the first frame so autosave keeps
+        // the desktop flight preference even when it was off.
+        if (!m_flight.on)
+            m_flight.SetEnabled(true);
     }
     else
         EnvFlag("BHR_VR_POST", m_post.livePostEnabled);   // the same switch for the desktop GPU post FX
@@ -147,11 +154,6 @@ void Application::InitVR()
             m_vrs->display[eye].Bind(device, allocator, *descriptors, sources, m_vrs->eyeExtent);
         }
     }
-    // Aim for half the display rate (45 on a 90 Hz headset): the compositor
-    // reprojects in between, and it leaves most of the frame for the tracer.
-    m_vrGov.targetFps = VrTargetFps(0.0f, m_vr->GetDisplayHz());
-    ApplyVREnvOverrides();
-
     // The sky is the physical starfield in VR too (skyProcedural, the default): the cubemap is
     // only a 16 px stub now, so forcing it here gave an extremely blurry sky.
 
@@ -161,8 +163,6 @@ void Application::InitVR()
         m_scene.camera.SwitchToFreeFly();
 
     m_vrGov.statsClock = NowSeconds();
-    LOG_INFO("VR initialized: '{}', {}x{} per eye, target {:.0f} fps (floor {:.0f} fps)",
-             m_vr->GetHmdName(), m_vrs->eyeExtent.width, m_vrs->eyeExtent.height, m_vrGov.targetFps, kVRMinFps);
 }
 
 void Application::ShutdownVR()

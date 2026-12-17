@@ -94,13 +94,13 @@ Shown only in VR.
 | Falloff width (deg) | 1..60 | 25 | Over how many further degrees the density falls, smoothly (`vr.foveaWidthDeg`). |
 | Density at the edge | 0.05..1 | 0.35 | The share of the density left beyond that; no pixel drops below 1 ray in 32 through this (`vr.foveaEdge`). |
 | Automatic far-field radius | on/off | off | Takes the radius from the pixel size, as the desktop preview does: the closed form stays within a quarter pixel at the centre (up to one pixel where "Fewer rays off-centre" thins the most). Saved as `vr.weakFieldM = -1`. Slower, see below. |
-| Analytic far field (M) | 0..100 | 12 | The fixed radius, used with the automatic one off: rays farther than this from the hole (and clear of the disk and objects) use the closed-form formula. 0 = integrate every ray. |
-| Max geodesic steps | 16..192 | 192 | Rays that run out are drawn black. |
+| Analytic far field (M) | 0..1e6 | 12 | The fixed radius, used with the automatic one off: rays farther than this from the hole (and clear of the disk and objects) use the closed-form formula. 0 = integrate every ray. |
+| Max geodesic steps | 8..192 | 192 | Rays that run out are drawn black. |
 | World scale (M per metre) | 0.01..100 | 1 | How far one metre of head movement (and your eye separation) reaches in the scene. |
 | Show the GUI in the headset, HUD while flying | | on, on | The in-headset panel (see below). |
 | Panel width, Panel distance | 0.6..3 m, 0.8..4 m | 1.6 m, 1.7 m | Size and distance of the menu panel. |
 | HUD field of view | 40..160 deg | 90 | How far around you the flying HUD wraps: a curved sheet at the panel distance, centred on where the head looks. Prograde/retrograde, the pitch ladder and the heading are read against the head. |
-| Turn rate (deg/s) | 20..180 | 70 | The turn rate a held right stick builds up to (reached in about a quarter of a second). |
+| Turn rate (deg/s) | 10..360 | 70 | The turn rate a held right stick builds up to (reached in about a quarter of a second). |
 | Recenter | | | Make the current head position and facing the camera's (yaw only, the horizon stays level). |
 | Mirror both eyes | | on | Desktop mirror: both eyes side by side, or the left eye only. |
 | Post FX (bloom, tone map, grain) | | off | The GPU post grade per eye. The same switch and settings as the Post FX page ("Enable post FX"); the full grade applies, not only the three effects named. |
@@ -111,7 +111,9 @@ far-field radius, turn rate, the two in-headset switches and "Mirror both eyes" 
 in `user/settings.json` (section `vr`). The target FPS is saved only once you move its
 slider (`vr.targetFpsChoice`, 0 = not chosen); until then it is half the headset's refresh
 rate, at least 30. A `BHR_VR_*` value given at launch beats the saved one for that run only
-and is not written to the file. World scale and the panel size and distance are not saved.
+and is not written to the file. The file also keeps world scale (`vr.worldScale`), panel
+width (`vr.panelWidthM`) and distance (`vr.panelDistM`). VR uses thrusters even when
+desktop flight mode is off and preserves that desktop preference.
 
 ### The far-field radius
 

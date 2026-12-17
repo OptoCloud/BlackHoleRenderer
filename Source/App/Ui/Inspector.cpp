@@ -16,6 +16,7 @@
 #include "App/State/PostState.h"
 #include "App/State/PreviewSettings.h"
 #include "App/State/Scene.h"
+#include "App/State/SettingRanges.h"
 #include "App/State/TimelinePlayer.h"
 #include "App/State/UiShell.h"
 #include "Universe/NearStars.h"
@@ -149,7 +150,8 @@ void DrawRendererGroup(const UiView& view, ModeState& mode, PreviewSettings& pre
         QualityCombo("Quick quality", mode.quickQuality);
         ImGui::Checkbox("Quick render by itself when the view rests", &mode.idleRefine);
         ImGui::BeginDisabled(!mode.idleRefine);
-        ImGui::SliderFloat("Rest time", &mode.idleRefineDelay, 0.5f, 30.0f, "%.1f s", ImGuiSliderFlags_Logarithmic);
+        ImGui::SliderFloat("Rest time", &mode.idleRefineDelay, static_cast<float>(kIdleRefineDelay.lo),
+                           static_cast<float>(kIdleRefineDelay.hi), "%.1f s", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
         ImGui::EndDisabled();
         ImGui::EndDisabled();
     }
