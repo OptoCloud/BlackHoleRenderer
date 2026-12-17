@@ -1,5 +1,7 @@
 #include "GpuTimestamps.h"
 
+#include "Renderer/VkCheck.h"
+
 namespace bhr {
 
 void GpuTimestamps::Init(VkDevice device, VkPhysicalDevice physicalDevice, uint32_t maxQueries)
@@ -15,7 +17,7 @@ void GpuTimestamps::Init(VkDevice device, VkPhysicalDevice physicalDevice, uint3
     info.queryType = VK_QUERY_TYPE_TIMESTAMP;
     info.queryCount = maxQueries * FRAMES_IN_FLIGHT;
     VkQueryPool pool = VK_NULL_HANDLE;
-    vkCreateQueryPool(device, &info, nullptr, &pool);
+    VK_CHECK(vkCreateQueryPool(device, &info, nullptr, &pool));
     m_pool = MakeDeviceUnique<&vkDestroyQueryPool>(device, pool);
 }
 

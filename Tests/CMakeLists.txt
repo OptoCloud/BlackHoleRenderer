@@ -74,6 +74,8 @@ add_executable(BlackHoleTests
     TestShaderReflection.cpp
     # VkUnique (Renderer/VkUnique.h): move-only handle ownership, with a fake handle and deleter.
     TestVkUnique.cpp
+    # VkCheck.h: acquire / present result handling (proceed, recreate, fatal), VK_CHECK text.
+    TestVkCheck.cpp
     TestBootProgress.cpp
     TestBootScreen.cpp
     # GPU harness: dispatches Shaders/Tests/ShaderTests.hlsl (the shipped HLSL) on Vulkan.

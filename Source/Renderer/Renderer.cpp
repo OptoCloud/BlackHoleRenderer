@@ -1,6 +1,7 @@
 #include "Renderer.h"
 #include "Platform/Window.h"
 #include "Utils/Log.h"
+#include "Renderer/VkCheck.h"
 #include "Renderer/VkHelpers.h"
 
 
@@ -291,6 +292,9 @@ void Renderer::RecreateStorageImage()
         && HasRenderExtentOverride())
         return;
 
+    // Frames in flight may still read or write it: wait here rather than rely on every
+    // caller (Swapchain::Recreate happens to wait today; SetRenderExtent does it too).
+    VK_CHECK(vkDeviceWaitIdle(device));
     m_storageImage.Destroy(m_allocator, device);
     m_storageImage.Create(m_allocator, device,
                           extent.width, extent.height,
@@ -304,13 +308,34 @@ void Renderer::RecreateStorageImage()
     LOG_INFO("Storage image recreated ({}x{})", extent.width, extent.height);
 }
 
+namespace {
+
+// A frame slot's fence: a lost device fails here instead of looping on dead frames.
+void WaitFrameFence(VkDevice device, VkFence fence)
+{
+    VK_CHECK(vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX));
+}
+
+// The slot is free (its fence waited): reset the fence and start recording its commands.
+void BeginFrameCommands(VkDevice device, const PerFrameData& frame)
+{
+    VK_CHECK(vkResetFences(device, 1, &frame.inFlight));
+    VK_CHECK(vkResetCommandBuffer(frame.commandBuffer, 0));
+    VkCommandBufferBeginInfo beginInfo{};
+    beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    VK_CHECK(vkBeginCommandBuffer(frame.commandBuffer, &beginInfo));
+}
+
+} // namespace
+
 bool Renderer::BeginFrame()
 {
     m_resizedThisFrame = false;
     auto& frame = m_frameResources.Current();
     auto device = m_device.GetDevice();
 
-    vkWaitForFences(device, 1, &frame.inFlight, VK_TRUE, UINT64_MAX);
+    WaitFrameFence(device, frame.inFlight);
 
     // Apply any deferred resize now that the GPU is done with this slot's work.
     if (m_pendingResize)
@@ -336,21 +361,23 @@ bool Renderer::BeginFrame()
                                          UINT64_MAX, frame.imageAvailable,
                                          VK_NULL_HANDLE, &m_imageIndex);
 
-    if (result == VK_ERROR_OUT_OF_DATE_KHR)
+    switch (ClassifyAcquire(result))
     {
-        RecreateSwapchain();
-        RecreateStorageImage();
-        m_resizedThisFrame = true;
-        return false;
+        case FrameResultAction::Proceed:
+            break;
+        case FrameResultAction::Recreate:
+            RecreateSwapchain();
+            RecreateStorageImage();
+            m_resizedThisFrame = true;
+            return false;
+        case FrameResultAction::Fatal:
+            // SURFACE_LOST, DEVICE_LOST, out of memory: the semaphore is not signalled and
+            // nothing later can draw. Fail loudly instead of recording into a dead frame.
+            LOG_ERROR("vkAcquireNextImageKHR failed: {}", VkResultName(result));
+            throw std::runtime_error(std::string("vkAcquireNextImageKHR failed: ") + VkResultName(result));
     }
 
-    vkResetFences(device, 1, &frame.inFlight);
-    vkResetCommandBuffer(frame.commandBuffer, 0);
-
-    VkCommandBufferBeginInfo beginInfo{};
-    beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-    beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vkBeginCommandBuffer(frame.commandBuffer, &beginInfo);
+    BeginFrameCommands(device, frame);
 
     m_timestamps.Reset(frame.commandBuffer, m_frameResources.FrameIndex());
     if (OutputIsDeep())
@@ -373,7 +400,7 @@ void Renderer::EndFrame()
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                     VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0);
 
-    vkEndCommandBuffer(cmd);
+    VK_CHECK(vkEndCommandBuffer(cmd));
 
     VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 
@@ -410,9 +437,15 @@ void Renderer::EndFrame()
     presentInfo.pSwapchains = &swapchain;
     presentInfo.pImageIndices = &m_imageIndex;
 
-    auto result = vkQueuePresentKHR(m_device.GetGraphicsQueue(), &presentInfo);
+    const VkResult result = vkQueuePresentKHR(m_device.GetGraphicsQueue(), &presentInfo);
+    const FrameResultAction action = ClassifyPresent(result);
+    if (action == FrameResultAction::Fatal)
+    {
+        LOG_ERROR("vkQueuePresentKHR failed: {}", VkResultName(result));
+        throw std::runtime_error(std::string("vkQueuePresentKHR failed: ") + VkResultName(result));
+    }
 
-    if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR || m_window->WasResized())
+    if (action == FrameResultAction::Recreate || m_window->WasResized())
     {
         m_window->ResetResizedFlag();
         m_pendingResize = true;  // defer to next BeginFrame after fence wait
@@ -425,16 +458,11 @@ bool Renderer::BeginComputeFrame()
 {
     auto& frame = m_frameResources.Current();
     auto device = m_device.GetDevice();
-    vkWaitForFences(device, 1, &frame.inFlight, VK_TRUE, UINT64_MAX);
+    WaitFrameFence(device, frame.inFlight);
     if (m_pendingResize)
         return false;   // the next BeginFrame (window visible again) applies it
     m_timestamps.ReadResults(device, m_frameResources.FrameIndex());
-    vkResetFences(device, 1, &frame.inFlight);
-    vkResetCommandBuffer(frame.commandBuffer, 0);
-    VkCommandBufferBeginInfo beginInfo{};
-    beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-    beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vkBeginCommandBuffer(frame.commandBuffer, &beginInfo);
+    BeginFrameCommands(device, frame);
     m_timestamps.Reset(frame.commandBuffer, m_frameResources.FrameIndex());
     return true;
 }
@@ -444,7 +472,7 @@ void Renderer::EndComputeFrame()
     auto& frame = m_frameResources.Current();
     auto cmd = frame.commandBuffer;
     m_timestamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, "FrameEnd");
-    vkEndCommandBuffer(cmd);
+    VK_CHECK(vkEndCommandBuffer(cmd));
 
     VkSubmitInfo submitInfo{};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;

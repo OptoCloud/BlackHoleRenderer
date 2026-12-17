@@ -39,6 +39,40 @@ inline const char* VkResultName(VkResult r)
     }
 }
 
+// What a frame does with the result of vkAcquireNextImageKHR or vkQueuePresentKHR.
+enum class FrameResultAction : unsigned char
+{
+    Proceed,    // the image is acquired (or presented): carry on
+    Recreate,   // the swapchain no longer matches the surface: recreate it, skip the frame
+    Fatal,      // surface or device lost, out of memory: nothing later can recover
+};
+
+// Acquire: SUBOPTIMAL still returns an image and signals the semaphore, so the frame goes
+// on (the present that follows reports it again and the swapchain is recreated then).
+// With an infinite timeout TIMEOUT and NOT_READY cannot occur; they are failures here.
+constexpr FrameResultAction ClassifyAcquire(VkResult r)
+{
+    switch (r)
+    {
+        case VK_SUCCESS:
+        case VK_SUBOPTIMAL_KHR:          return FrameResultAction::Proceed;
+        case VK_ERROR_OUT_OF_DATE_KHR:   return FrameResultAction::Recreate;
+        default:                         return FrameResultAction::Fatal;
+    }
+}
+
+// Present: SUBOPTIMAL and OUT_OF_DATE both recreate the swapchain before the next frame.
+constexpr FrameResultAction ClassifyPresent(VkResult r)
+{
+    switch (r)
+    {
+        case VK_SUCCESS:                 return FrameResultAction::Proceed;
+        case VK_SUBOPTIMAL_KHR:
+        case VK_ERROR_OUT_OF_DATE_KHR:   return FrameResultAction::Recreate;
+        default:                         return FrameResultAction::Fatal;
+    }
+}
+
 [[noreturn]] inline void VkCheckFail(const char* expr, VkResult r, const char* file, int line)
 {
     std::string msg = std::string("Vulkan call failed: ") + expr
