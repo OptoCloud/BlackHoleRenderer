@@ -2,11 +2,14 @@
 #include "PostProcessBackend/CpuPostProcessBackend.h"
 #include "PostProcessCore/LensCrack.h"
 #include "PostProcessCore/PostEffects.h"
+#include "PostProcessCore/PostFrameBuilders.h"
+#include "PostProcessCore/PostKernels.h"
 #include "PostProcessCore/PostSettingsJson.h"
 
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <vector>
@@ -397,4 +400,101 @@ TEST(PostEffects, DriverNames)
         ASSERT_TRUE(PostEffectFromName(PostEffectInfoOf(static_cast<PostEffect>(e)).key, back));
         EXPECT_EQ(static_cast<int>(back), e);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Bloom pyramid geometry (Shaders/Post/PostBloom.hlsli, the CPU and GPU post chains).
+// ---------------------------------------------------------------------------
+namespace {
+
+// The bloom pyramid of one frame, run with the shared kernels as CpuPostProcessBackend does,
+// then BloomGlow back at full resolution. Threshold 0: every texel blooms.
+std::vector<Vec3> BloomOf(const std::vector<Half4>& src, int w, int h)
+{
+    std::vector<std::vector<Half4>> lv(kBloomLevels);
+    std::array<int, kBloomLevels> lw{}, lh{};
+    for (int l = 0; l < kBloomLevels; ++l)
+    {
+        lw[l] = static_cast<int>(BloomMipDim(static_cast<uint32_t>(w), l));
+        lh[l] = static_cast<int>(BloomMipDim(static_cast<uint32_t>(h), l));
+        lv[l].resize(static_cast<size_t>(lw[l]) * lh[l]);
+        for (int y = 0; y < lh[l]; ++y)
+            for (int x = 0; x < lw[l]; ++x)
+                lv[l][static_cast<size_t>(y) * lw[l] + x] = geo::ToHalf4(
+                    l == 0 ? BloomBrightDownsamplePixel(src.data(), w, h, x, y, 1.0f, 0.0f, 0.0f)
+                           : BloomDownsamplePixel(lv[l - 1].data(), lw[l - 1], lh[l - 1], x, y), 1.0f);
+    }
+    for (int c = kBloomLevels - 1; c >= 1; --c)
+    {
+        std::vector<Half4> next = lv[c - 1];
+        for (int y = 0; y < lh[c - 1]; ++y)
+            for (int x = 0; x < lw[c - 1]; ++x)
+            {
+                const size_t i = static_cast<size_t>(y) * lw[c - 1] + x;
+                next[i] = geo::ToHalf4(BloomUpsamplePixel(lv[c].data(), lw[c], lh[c], Vec3(LoadHalf4(lv[c - 1].data(), x, y, lw[c - 1])),
+                                                          lw[c - 1], lh[c - 1], x, y, 1.0f), 1.0f);
+            }
+        lv[c - 1].swap(next);
+    }
+    std::vector<Vec3> out(static_cast<size_t>(w) * h);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+            out[static_cast<size_t>(y) * w + x] = BloomGlow(lv[0].data(), lw[0], lh[0], x, y, w, h);
+    return out;
+}
+
+std::vector<Half4> PointImage(int w, int h, int px, int py, float v)
+{
+    std::vector<Half4> img(static_cast<size_t>(w) * h, geo::ToHalf4(Vec3(0.0f), 1.0f));
+    img[static_cast<size_t>(py) * w + px] = geo::ToHalf4(Vec3(v), 1.0f);
+    return img;
+}
+
+} // namespace
+
+// Each half-resolution texel covers a 2 x 2 block of the source, centred at 2 d + 0.5 in source
+// texel coordinates (the bilinear helper reads integer positions as texel centres). The 13-tap box
+// then gives every source texel the same total weight, 1/4, so one bright texel carries the same
+// energy into the level whatever its parity: exact in float (weights are powers of two).
+TEST(PostBloom, DownsampleEnergyDoesNotDependOnPixelParity)
+{
+    const int w = 32, h = 32;
+    double first = 0.0;
+    for (int py : {16, 17})
+        for (int px : {16, 17})
+        {
+            const auto img = PointImage(w, h, px, py, 1.0f);
+            double sum = 0.0, sumBright = 0.0;
+            for (int y = 0; y < h / 2; ++y)
+                for (int x = 0; x < w / 2; ++x)
+                {
+                    const Vec3 v = BloomDownsamplePixel(img.data(), w, h, x, y);
+                    sum += v.x;
+                    sumBright += BloomBrightDownsamplePixel(img.data(), w, h, x, y, 1.0f, 0.0f, 0.0f).x;
+                }
+            EXPECT_DOUBLE_EQ(4.0 * sum, 1.0) << "texel " << px << ", " << py;
+            // The Karis weights make level 0 nonlinear, but the four parities are mirror images of
+            // each other: the same energy to float rounding.
+            if (px == 16 && py == 16) first = sumBright;
+            EXPECT_NEAR(sumBright, first, 1e-6 * first) << "bright pass, texel " << px << ", " << py;
+        }
+}
+
+// The full pyramid (five levels down, back up, glow at full resolution) keeps a point's halo on
+// the point: its centroid within a quarter pixel (the half-texel offset moved it down-right by a
+// growing amount per level).
+TEST(PostBloom, PyramidHaloStaysCentredOnItsSource)
+{
+    const int w = 512, h = 512, px = 256, py = 256;
+    const auto glow = BloomOf(PointImage(w, h, px, py, 1000.0f), w, h);
+    double sw = 0.0, sx = 0.0, sy = 0.0;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+        {
+            const double v = glow[static_cast<size_t>(y) * w + x].x;
+            sw += v; sx += v * x; sy += v * y;
+        }
+    ASSERT_GT(sw, 0.0);
+    EXPECT_NEAR(sx / sw, px, 0.25);
+    EXPECT_NEAR(sy / sw, py, 0.25);
 }

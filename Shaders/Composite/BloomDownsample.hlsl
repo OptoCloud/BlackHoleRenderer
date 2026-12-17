@@ -69,9 +69,10 @@ void main(uint3 id : SV_DispatchThreadID)
     if (id.x >= pc.dstW || id.y >= pc.dstH)
         return;
 
-    // Output pixel center in source-texture space (each dst pixel = 2x2 src pixels).
-    // Offset by 1 so that the bilinear taps are centred symmetrically.
-    float2 sc = float2(id.xy) * 2.0 + 1.0;
+    // Output pixel centre in source texel coordinates (each dst pixel = 2x2 src pixels;
+    // BilinearSrc reads integer positions as texel centres, so the block's centre is + 0.5
+    // and every tap averages a 2x2 block, as in Post/PostBloom.hlsli).
+    float2 sc = float2(id.xy) * 2.0 + 0.5;
 
     // 5-group 13-tap box (Jimenez 2014): 4 diagonal bilinear quads + 1 centre quad.
     float3 A = BilinearSrc(sc + float2(-1, -1));

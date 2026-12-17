@@ -51,7 +51,10 @@ PP_FN float KarisWeight(float3 c)
 PP_FN float3 BloomBrightDownsamplePixel(PostImg src, int srcW, int srcH, int dstX, int dstY,
                                         float exposure, float threshold, float knee)
 {
-    float2 sc = float2(float(dstX), float(dstY)) * 2.0f + 1.0f;
+    // Centre of the 2 x 2 source block in BloomBilinear's coordinates (integers are texel
+    // centres): + 0.5. Every tap then averages a 2 x 2 block and each source texel gets the
+    // same weight (+ 1 read single texels: parity-dependent, and the halo drifted per level).
+    float2 sc = float2(float(dstX), float(dstY)) * 2.0f + 0.5f;
     float3 A = BloomBrightPass(BloomBilinear(src, srcW, srcH, sc + float2(-1, -1), exposure), threshold, knee);
     float3 B = BloomBrightPass(BloomBilinear(src, srcW, srcH, sc + float2(+1, -1), exposure), threshold, knee);
     float3 C = BloomBrightPass(BloomBilinear(src, srcW, srcH, sc + float2(-1, +1), exposure), threshold, knee);
@@ -66,7 +69,7 @@ PP_FN float3 BloomBrightDownsamplePixel(PostImg src, int srcW, int srcH, int dst
 // Bloom levels 1..4: plain 13-tap box downsample (no bright-pass).
 PP_FN float3 BloomDownsamplePixel(PostImg src, int srcW, int srcH, int dstX, int dstY)
 {
-    float2 sc = float2(float(dstX), float(dstY)) * 2.0f + 1.0f;
+    float2 sc = float2(float(dstX), float(dstY)) * 2.0f + 0.5f;   // as above
     float3 A = BloomBilinear(src, srcW, srcH, sc + float2(-1, -1), 1.0f);
     float3 B = BloomBilinear(src, srcW, srcH, sc + float2(+1, -1), 1.0f);
     float3 C = BloomBilinear(src, srcW, srcH, sc + float2(-1, +1), 1.0f);

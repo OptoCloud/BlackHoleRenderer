@@ -30,7 +30,7 @@ void main(uint3 id : SV_DispatchThreadID)
     if (id.x >= pc.dstW || id.y >= pc.dstH)
         return;
 
-    float2 sc = float2(id.xy) * 2.0 + 1.0;
+    float2 sc = float2(id.xy) * 2.0 + 0.5;   // 2x2 block centre (BloomDownsample.hlsl)
 
     float3 A = BilinearSrc(sc + float2(-1, -1));
     float3 B = BilinearSrc(sc + float2(+1, -1));

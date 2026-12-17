@@ -159,6 +159,8 @@ Two models (panel: "Bloom model"):
   Every pixel scatters in proportion to its energy, not only those above a threshold, so
   a bright disk throws the same starburst a star does; the flare then draws ghosts only.
 - **pyramid** ("Bright-pass pyramid"): the classic bright-pass blur over mip levels.
+  Each downsample centres its filter on a 2x2 block so a moving star keeps the same
+  bloom energy as it crosses even and odd pixel positions.
 
 | Option | Panel | Default | Meaning |
 |---|---|---|---|
