@@ -268,3 +268,18 @@ TEST(VrGovernor, APinAppliesAtOnceAndAutoResumes)
     RunModel(g, 30.0f, 100.0f, 100.0f);
     EXPECT_EQ(g.level, 0);
 }
+
+// vr.targetFps is stored only after the user moved the slider (chosenFps); otherwise the aim
+// follows the headset, so a desktop session no longer freezes it at 45.
+TEST(VrGovernor, TargetFpsIsDerivedUntilTheUserChoosesOne)
+{
+    using bhr::VrTargetFps;
+    EXPECT_FLOAT_EQ(VrTargetFps(0.0f, 90.0f), 45.0f);
+    EXPECT_FLOAT_EQ(VrTargetFps(0.0f, 120.0f), 60.0f);
+    EXPECT_FLOAT_EQ(VrTargetFps(0.0f, 144.0f), 72.0f);
+    EXPECT_FLOAT_EQ(VrTargetFps(0.0f, 50.0f), 30.0f);       // floor 30
+    EXPECT_FLOAT_EQ(VrTargetFps(0.0f, 0.0f), 45.0f);        // no rate reported
+    EXPECT_FLOAT_EQ(VrTargetFps(80.0f, 144.0f), 80.0f);     // a choice beats the headset
+    EXPECT_FLOAT_EQ(VrTargetFps(10.0f, 90.0f), bhr::kVrMinFps);
+    EXPECT_FLOAT_EQ(bhr::VrGovernor{}.chosenFps, 0.0f);     // nothing chosen by default
+}

@@ -19,6 +19,14 @@ bool SetFlightMode(FlightModel& flight, Camera& camera, bool on)
     return true;
 }
 
+bool StartFlightMode(FlightModel& flight, Camera& camera, std::optional<bool> saved)
+{
+    const bool on = saved.value_or(true);
+    flight.on = !on;                      // the loaded value: force a real switch
+    SetFlightMode(flight, camera, on);
+    return on;
+}
+
 const char* StepShip(FlightModel& flight, Scene& scene, const BlackHoleParams& body, double dt, const bool* keys,
                      double mouseDx, double mouseDy, double rollDir, bool brake, const DVec3* analogDir)
 {

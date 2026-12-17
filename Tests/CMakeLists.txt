@@ -45,6 +45,8 @@ add_executable(BlackHoleTests
     TestUiShell.cpp
     TestUiCommands.cpp
     TestVrGovernor.cpp
+    # App/State/WindowPacing: window mode and size remembered, frame limit combo for any cap.
+    TestWindowPacing.cpp
     TestVrEye.cpp
     TestLensKernel.cpp
     TestFoveation.cpp

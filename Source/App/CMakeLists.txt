@@ -16,6 +16,7 @@ add_library(AppCore STATIC
     State/VrEye.cpp
     State/DesktopInput.cpp
     State/Ship.cpp
+    State/WindowPacing.cpp     # the window's saved start state, frame limit choices
     State/DisplaySettings.cpp
     State/ExportSettings.cpp   # the display picture's export settings
     Frame/FrameView.cpp

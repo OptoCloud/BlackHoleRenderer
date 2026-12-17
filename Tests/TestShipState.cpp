@@ -27,6 +27,35 @@ TEST(ShipState, FlightModeSwitchesToFreeFlyOnce)
     EXPECT_FALSE(flight.on);
 }
 
+TEST(ShipState, StartFlightModeHonoursTheSavedStateAndDefaultsToOn)
+{
+    {
+        FlightModel flight;                       // no flight.on in the file
+        Camera camera;
+        camera.SwitchToOrbit();
+        EXPECT_TRUE(StartFlightMode(flight, camera, std::nullopt));
+        EXPECT_TRUE(flight.on);
+        EXPECT_EQ(camera.GetMode(), CameraMode::FreeFly);
+    }
+    {
+        FlightModel flight;                       // saved off: stays off, camera untouched
+        Camera camera;
+        camera.SwitchToOrbit();
+        EXPECT_FALSE(StartFlightMode(flight, camera, false));
+        EXPECT_FALSE(flight.on);
+        EXPECT_EQ(camera.GetMode(), CameraMode::Orbit);
+    }
+    {
+        FlightModel flight;
+        flight.on = true;                         // the row loaded it, nothing else happened
+        Camera camera;
+        camera.SwitchToOrbit();
+        EXPECT_TRUE(StartFlightMode(flight, camera, true));
+        EXPECT_TRUE(flight.on);
+        EXPECT_EQ(camera.GetMode(), CameraMode::FreeFly);   // the switch really ran
+    }
+}
+
 TEST(ShipState, StepKeepsTheCameraOnTheNav)
 {
     Scene s;

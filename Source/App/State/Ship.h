@@ -8,6 +8,7 @@
 
 #include "Utils/Math.h"
 
+#include <optional>
 #include <string>
 
 namespace bhr {
@@ -20,6 +21,11 @@ namespace universe { struct NearStarInfo; }
 
 // Turns flight mode on or off; flight is flown in free-fly. False when it already was.
 bool SetFlightMode(FlightModel& flight, Camera& camera, bool on);
+
+// Flight mode at the start of an interactive desktop session: the saved on/off state, on
+// when the settings file has none. Applies it fully (the loaded flight.on alone switched
+// nothing) and leaves the HUD toggles alone. Returns the state now in effect.
+bool StartFlightMode(FlightModel& flight, Camera& camera, std::optional<bool> saved);
 
 // One flight step around `body`: the nav follows the camera first, the ship moves, and the
 // exact displacement goes into the nav, which the camera then follows. Returns a message

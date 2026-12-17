@@ -96,6 +96,13 @@ void StepLevel(VrGovernor& g, float dtS, float targetMs, float floorMs, float mi
 
 } // namespace
 
+float VrTargetFps(float chosenFps, float displayHz)
+{
+    if (chosenFps > 0.0f)
+        return std::max(chosenFps, kVrMinFps);
+    return displayHz > 0.0f ? std::max(30.0f, displayHz * 0.5f) : 45.0f;
+}
+
 VrEyeSize VrLevelSize(int level, VrEyeSize eye)
 {
     const float scale = kVrLevels[std::clamp(level, 0, kVrTopLevel)];

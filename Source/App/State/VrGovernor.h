@@ -42,7 +42,8 @@ inline constexpr float kFloorDensity  = 1.0f / 12.0f;   // below this the fill-i
 
 struct VrGovernor
 {
-    float    targetFps = 45.0f;                  // governor aim (>= kVrMinFps)
+    float    targetFps = 45.0f;                  // governor aim (>= kVrMinFps), in effect this run
+    float    chosenFps = 0.0f;                   // the user's slider choice (saved); 0 = derive (VrTargetFps)
     int      pinnedLevel = 0;                    // user: 0 = automatic, 1..3 = hold that level
     int      level = 0;                          // index into kVrLevels in use
     float    upHeldS = 0.0f;                     // how long the step-up condition has held
@@ -79,6 +80,10 @@ struct VrFrameCost
 };
 
 struct VrEyeSize { uint32_t width = 0, height = 0; };
+
+// The governor's aim: the user's choice when there is one (chosenFps > 0, at least
+// kVrMinFps), else half the headset's refresh rate, at least 30 (45 without a rate).
+[[nodiscard]] float VrTargetFps(float chosenFps, float displayHz);
 
 // The size traced at a level: even, at least 64, at most the full eye.
 [[nodiscard]] VrEyeSize VrLevelSize(int level, VrEyeSize eye);
