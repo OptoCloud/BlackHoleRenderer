@@ -3,7 +3,7 @@
 c-cast	4
 new-delete	1
 printf-family	0
-c-array	175
+c-array	174
 define	34
 plain-enum	3
 typedef	1
