@@ -44,6 +44,9 @@ glfw3, glm, imgui (glfw and vulkan bindings, docking, freetype), implot,
 vulkan-memory-allocator, vk-bootstrap, spirv-reflect, spdlog, nlohmann-json, tinygltf,
 stb, gtest, openexr, nativefiledialog-extended, openvr, cli11 (command-line parsing; header-only,
 so only the `.cpp` files that parse include `<CLI/CLI.hpp>`).
+Picture export codecs: libpng, tiff (only the `zip` feature: Deflate, no JPEG or WebP),
+libjxl, and with the manifest feature `avif` libavif with the aom encoder (optional: aom makes
+the first dependency build much longer).
 
 The Vulkan loader itself is not taken from vcpkg: CMake uses `find_package(Vulkan)`, and
 on Linux the system `libvulkan` from `/usr/lib64` or `/usr/lib` is preferred when present.

@@ -13,8 +13,30 @@ target_include_directories(Assets PRIVATE ${PROJECT_SOURCE_DIR}/Shaders)
 
 target_include_directories(Assets PRIVATE ${Stb_INCLUDE_DIR})
 target_link_libraries(Assets PUBLIC Utils OpenEXR::OpenEXR)
+target_link_libraries(Assets PRIVATE fmt::fmt)
 
 # Mesh import (MeshBvh.cpp): tinygltf is header-only in vcpkg and parses with nlohmann-json.
 find_path(TINYGLTF_INCLUDE_DIRS "tiny_gltf.h")
 target_include_directories(Assets PRIVATE ${TINYGLTF_INCLUDE_DIRS})
 target_link_libraries(Assets PRIVATE nlohmann_json::nlohmann_json)
+
+# Picture export codecs (ImageWrite*.cpp, ImageReadBack.cpp).
+find_package(PNG REQUIRED)
+find_package(TIFF REQUIRED)
+target_link_libraries(Assets PRIVATE PNG::PNG TIFF::TIFF)
+
+# JPEG XL: vcpkg's libjxl installs pkg-config files only, no CMake package. Linux (static
+# triplet) takes the --static link line from pkg-config (highway, brotli, lcms2, jxl_cms);
+# Windows (DLLs, usually no pkg-config) links the two import libraries.
+find_package(PkgConfig QUIET)
+if(PKG_CONFIG_FOUND AND NOT WIN32)
+    pkg_check_modules(BHR_JXL REQUIRED libjxl libjxl_threads)
+    target_include_directories(Assets PRIVATE ${BHR_JXL_STATIC_INCLUDE_DIRS})
+    target_link_libraries(Assets PRIVATE ${BHR_JXL_STATIC_LDFLAGS})
+else()
+    find_path(BHR_JXL_INCLUDE_DIR jxl/encode.h REQUIRED)
+    find_library(BHR_JXL_LIBRARY NAMES jxl REQUIRED)
+    find_library(BHR_JXL_THREADS_LIBRARY NAMES jxl_threads REQUIRED)
+    target_include_directories(Assets PRIVATE ${BHR_JXL_INCLUDE_DIR})
+    target_link_libraries(Assets PRIVATE ${BHR_JXL_THREADS_LIBRARY} ${BHR_JXL_LIBRARY})
+endif()

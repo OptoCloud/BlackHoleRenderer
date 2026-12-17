@@ -26,6 +26,24 @@
     "openexr",
     "nativefiledialog-extended",
     "openvr",
-    "cli11"
-  ]
+    "cli11",
+    "libpng",
+    {
+      "name": "tiff",
+      "default-features": false,
+      "features": [ "zip" ]
+    },
+    "libjxl"
+  ],
+  "features": {
+    "avif": {
+      "description": "AVIF picture export (libavif with the aom encoder; long first build)",
+      "dependencies": [
+        {
+          "name": "libavif",
+          "features": [ "aom" ]
+        }
+      ]
+    }
+  }
 }

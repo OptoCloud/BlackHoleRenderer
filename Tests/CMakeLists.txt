@@ -53,6 +53,9 @@ add_executable(BlackHoleTests
     # Far-field bending vs the integrator (CPU, float port of the shader) and the GPU kernel vs the port.
     TestWeakFieldKerr.cpp
     TestGpuWeakField.cpp
+    # The shortcut's gate on rays heading away from the hole (CPU against the integrator; GPU kernel).
+    TestWeakFieldGate.cpp
+    TestGpuWeakFieldGate.cpp
     TestDesktopInput.cpp
     TestGuiLayout.cpp
     TestPlaybackStrip.cpp
@@ -78,6 +81,8 @@ add_executable(BlackHoleTests
     TestGpuIntegrator.cpp
     # The near-star buffer as the GPU reads it, by device address.
     TestGpuNearStars.cpp
+    # StarfieldSky cost by part, BHR_SKY_COST=1 only
+    TestGpuSkyCost.cpp
     # The preview's sparse fill (Reconstruct.hlsl) against its stated rule.
     TestGpuReconstruct.cpp
     # GPU post chain vs the CPU post backend (drift), and its 720p cost.
