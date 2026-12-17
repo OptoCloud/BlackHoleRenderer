@@ -85,6 +85,9 @@ add_executable(BlackHoleTests
     TestGpuSkyCost.cpp
     # The preview's sparse fill (Reconstruct.hlsl) against its stated rule.
     TestGpuReconstruct.cpp
+    # The pilot-sample Jacobian fit (PilotJacobian.hlsli) and the sample list's wave append (GenerateSamples.hlsl).
+    TestGpuJacobian.cpp
+    TestGpuSamples.cpp
     # GPU post chain vs the CPU post backend (drift), and its 720p cost.
     TestGpuPost.cpp
     # GPU swapchain encode pass vs the closed forms; the 8-bit display pass vs its old source.
