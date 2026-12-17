@@ -23,10 +23,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Compare tag and CMake project version
+      - name: Compare tag, CMake and vcpkg versions
         run: |
           version=$(sed -nE 's/^project\(BlackHoleRenderer VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt)
           if [ -z "$version" ]; then echo "::error::no project version in CMakeLists.txt"; exit 1; fi
+          manifest=$(jq -er '.version' vcpkg.json)
+          if [ "$manifest" != "$version" ]; then
+            echo "::error::vcpkg.json version $manifest does not match CMake version $version"
+            exit 1
+          fi
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::tag $GITHUB_REF_NAME does not match the project version $version (expected v$version)"
             exit 1
