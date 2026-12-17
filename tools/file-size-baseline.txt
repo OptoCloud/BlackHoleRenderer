@@ -1,12 +1,12 @@
 # Files over the size limit of tools/check-file-size.sh: path<TAB>max lines.
 # Entries only ever shrink: split a file to lower or remove its entry, then run
 # tools/check-file-size.sh --update. Do not add or raise entries.
-Source/App/Application.cpp	927
+Source/App/Application.cpp	910
 Source/App/Timeline.cpp	808
 Source/FlatSpace/SkyRenderer.cpp	758
 Source/ParticleBackend/CudaParticleBackend.cu	949
 Source/PostProcessBackend/CpuPostProcessBackend.cpp	633
 Source/PostProcessCore/LensFlareModel.cpp	654
-Source/Trace/TileRenderer.cpp	817
+Source/Trace/TileRenderer.cpp	816
 Tests/TestGpuShaders.cpp	1627
 Tests/TestPostProcess.cpp	1238
