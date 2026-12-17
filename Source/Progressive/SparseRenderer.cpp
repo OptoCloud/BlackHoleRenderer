@@ -401,13 +401,18 @@ void SparseRenderer::RenderBegin(VkCommandBuffer cmd, const CameraData& camData,
     //   m_outputImage -> GENERAL           (restored via barrier after copy)
 
     const bool firstFrame = (m_frameIndex == 0);
+    // With frames in flight the previous frame's compute and transfer work on these images
+    // may still run: the source scope covers it (a TOP_OF_PIPE source would order nothing).
+    constexpr VkPipelineStageFlags2 kPrevStages = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT
+                                                | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+    constexpr VkAccessFlags2 kPrevWrites = VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
 
     // accumColor - fully rewritten each frame, UNDEFINED is safe even on
     // subsequent frames, but using GENERAL avoids any implicit discard.
     BarrierImage(cmd, m_accumColor.GetImage(),
                  firstFrame ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_GENERAL,
                  VK_IMAGE_LAYOUT_GENERAL,
-                 VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
+                 kPrevStages, kPrevWrites,
                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                  VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_SHADER_READ_BIT,
                  VK_IMAGE_ASPECT_COLOR_BIT);
@@ -416,7 +421,7 @@ void SparseRenderer::RenderBegin(VkCommandBuffer cmd, const CameraData& camData,
     BarrierImage(cmd, m_sampleMap.GetImage(),
                  firstFrame ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_GENERAL,
                  VK_IMAGE_LAYOUT_GENERAL,
-                 VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
+                 kPrevStages, kPrevWrites,
                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                  VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_SHADER_READ_BIT,
                  VK_IMAGE_ASPECT_COLOR_BIT);
@@ -427,7 +432,7 @@ void SparseRenderer::RenderBegin(VkCommandBuffer cmd, const CameraData& camData,
     BarrierImage(cmd, m_outputImage,
                  firstFrame ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_GENERAL,
                  VK_IMAGE_LAYOUT_GENERAL,
-                 VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
+                 kPrevStages, kPrevWrites,
                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT,
                  VK_IMAGE_ASPECT_COLOR_BIT);
 

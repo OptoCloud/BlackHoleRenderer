@@ -133,7 +133,8 @@ void SkyTracePass::Dispatch(Renderer& renderer, const CameraData& camData)
     // Transition storage image to GENERAL
     CmdImageBarrier(cmd, renderer.GetStorageImage(),
                     VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
-                    VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
+                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                    VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
                     VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
 
     const std::array<VkDescriptorSet, 2> sets = {m_ds0, m_ds1};

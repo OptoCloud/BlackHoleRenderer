@@ -287,10 +287,9 @@ void TileRenderer::Resize(const InitInfo& info)
 // --------------------------------------------------------------------------
 void TileRenderer::CreateTargets(const InitInfo& info)
 {
-    // STORAGE for the compute passes + TRANSFER_DST for the progressive
-    // clear-to-black at the start of each sweep (vkCmdClearColorImage).
+    // STORAGE for the compute passes, TRANSFER_DST for the sweep's clear-to-black, SRC for the EXR readback.
     const VkImageUsageFlags accUsage =
-        VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     m_hdrColor.Create(info.gpu.allocator, info.gpu.device,
                       info.extent.width, info.extent.height,
                       kHdrFormat, accUsage);
@@ -478,11 +477,9 @@ void TileRenderer::Render(VkCommandBuffer cmd, const CameraData& camData)
     // tonemap every frame, so it is always discarded (UNDEFINED).
     const VkImageLayout         accOld = m_needsClear ? VK_IMAGE_LAYOUT_UNDEFINED
                                                       : VK_IMAGE_LAYOUT_GENERAL;
-    const VkPipelineStageFlags2 accSrcStage = m_needsClear
-        ? VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT
-        : VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
-    const VkAccessFlags2 accSrcAccess = m_needsClear
-        ? 0 : (VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);
+    // Discarded or kept: earlier frames' tile writes, clears and seed copies in flight come first.
+    const VkPipelineStageFlags2 accSrcStage = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+    const VkAccessFlags2 accSrcAccess = VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
     // When clearing, the destination is the transfer-stage clear; otherwise the compute tile passes.
     const VkPipelineStageFlags2 accDstStage = m_needsClear
         ? VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT      // the clears, and the copy of a seed image
@@ -786,10 +783,12 @@ void TileRenderer::RecordComposite(VkCommandBuffer cmd, const CameraData& camDat
     if (!m_composite.Needed(key, m_complete))
         return;                         // the image on screen is already this composite
 
-    // Fully rewritten by the tonemap: prior contents discarded (UNDEFINED), GENERAL for the write.
+    // Fully rewritten by the tonemap: prior contents discarded (UNDEFINED), GENERAL for the write,
+    // after earlier frames' compute and transfer use of the shared image.
     BarrierImage(cmd, m_outputImage,
                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
-                 VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
+                 VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                 VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT,
                  VK_IMAGE_ASPECT_COLOR_BIT);
     // --- Phase B0: bloom pyramid (downsample chain + upsample chain) ---
