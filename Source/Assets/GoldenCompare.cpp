@@ -23,14 +23,14 @@ const ChannelTolerance* ToleranceSet::Find(std::string_view name) const
     return nullptr;
 }
 
-ChannelKind KindForChannel(std::string_view name, bool storedAsUint)
+ChannelKind KindForChannel(std::string_view name, bool storedAsUint, bool storedAsFloat32)
 {
-    if (storedAsUint)
+    // Ids, flags and counts are compared as equal or not, whatever type stores them
+    // (docs/Image-Export.md: the data part keeps them in float32).
+    constexpr std::array<std::string_view, 4> kCounts = {"hit.id", "hit.maxed", "samples.count", "steps.count"};
+    if (storedAsUint || std::find(kCounts.begin(), kCounts.end(), name) != kCounts.end())
         return ChannelKind::Count;
-    // closestR.Y is the one float32 layer; colour and direction layers are half.
-    if (name.size() >= 2 && name.substr(name.size() - 2) == ".Y")
-        return ChannelKind::Float;
-    return ChannelKind::Hdr;
+    return storedAsFloat32 ? ChannelKind::Float : ChannelKind::Hdr;
 }
 
 namespace {

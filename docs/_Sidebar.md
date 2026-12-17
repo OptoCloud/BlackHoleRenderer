@@ -12,6 +12,7 @@
 - [VR](VR.md)
 - [Sky and starfield](Sky-and-Starfield.md)
 - [Atmosphere](Atmosphere.md)
+- [Image export](Image-Export.md)
 - [Post-processing](Post-Processing.md)
 - [VHS](VHS.md)
 - [HDR output](HDR-Output.md)

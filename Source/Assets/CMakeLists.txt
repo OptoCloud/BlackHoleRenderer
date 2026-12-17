@@ -1,7 +1,8 @@
 add_library(Assets STATIC
     ImageLoader.cpp
     ExrWriter.cpp
-    ExrReader.cpp     # every EXR channel as floats (golden-image compare)
+    ExrReader.cpp     # every part, channel and attribute; the flat golden view
+    RenderExr.cpp     # the full render's EXR layout (beauty + data parts)
     GoldenCompare.cpp # statistical per-channel image compare, derived tolerances
     GoldenJson.cpp    # tolerance files
     ImageWriter.cpp   # the one stb_image_write implementation (PNG output for the tools)

@@ -43,9 +43,9 @@ inline constexpr int    kMinNoiseRuns  = 5;      // pairs = N (N-1) / 2
 // How a channel is compared; chosen from the EXR channel name and storage type.
 enum class ChannelKind : std::uint8_t
 {
-    Hdr,    // half float colour or direction: noise floor is one half rounding step
-    Float,  // float32 data layer (closestR): noise floor is one float rounding step
-    Count,  // uint32 data layer (hitMask, stepCount, ssaaCount): equal or not
+    Hdr,    // half float colour: noise floor is one half rounding step
+    Float,  // float32 data layer (closestR, escapeDir): noise floor is one float rounding step
+    Count,  // ids, flags and counts (hit.id, hit.maxed, samples.count, steps.count, any uint): equal or not
 };
 
 struct Channel
@@ -64,7 +64,7 @@ struct Image
     const Channel* Find(std::string_view name) const;
 };
 
-ChannelKind KindForChannel(std::string_view name, bool storedAsUint);
+ChannelKind KindForChannel(std::string_view name, bool storedAsUint, bool storedAsFloat32);
 
 struct Metrics
 {

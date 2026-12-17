@@ -52,8 +52,8 @@ Image MakeImage(const std::vector<float>& colour)
         closest[i] = 3.0f + 0.5f * colour[i];
         hit[i] = colour[i] == 0.0f ? 1.0f : (colour[i] > 1.0f ? 2.0f : 0.0f);
     }
-    im.channels.push_back({"closestR.Y", ChannelKind::Float, closest});
-    im.channels.push_back({"hitMask.Y", ChannelKind::Count, hit});
+    im.channels.push_back({"closestR.Z", ChannelKind::Float, closest});
+    im.channels.push_back({"hit.id", ChannelKind::Count, hit});
     return im;
 }
 
@@ -192,8 +192,8 @@ TEST(Golden, IdenticalRunsStillGetTheStoragePrecisionFloor)
     EXPECT_EQ(r->observedWorst.l1, 0.0);
     EXPECT_DOUBLE_EQ(r->limit.l1, 1.0 / 1024.0);                // one half step
     EXPECT_DOUBLE_EQ(r->limit.grossFrac, 2.0 / (kW * kH));      // two pixels
-    EXPECT_GT(t.Find("closestR.Y")->limit.l1, 0.0);
-    EXPECT_LT(t.Find("closestR.Y")->limit.l1, r->limit.l1);     // float is tighter than half
+    EXPECT_GT(t.Find("closestR.Z")->limit.l1, 0.0);
+    EXPECT_LT(t.Find("closestR.Z")->limit.l1, r->limit.l1);     // float is tighter than half
 }
 
 TEST(Golden, NoiseAtTheMeasuredLevelPasses)
@@ -271,18 +271,18 @@ TEST(Golden, CountChannelDefectFailsAndTwoPixelsPass)
     const std::vector<Image> runs = NoiseRuns(kMinNoiseRuns, kMeasuredNoise);
     const ToleranceSet tol = DeriveTolerances(runs);
     Image two = runs[0];
-    Channel& h = Ch(two, "hitMask.Y");
+    Channel& h = Ch(two, "hit.id");
     h.data[10] += 1.0f;
     h.data[500] += 1.0f;
     EXPECT_TRUE(CompareImages(runs[0], two, tol).pass);
 
     Image block = runs[0];
-    Channel& hb = Ch(block, "hitMask.Y");
+    Channel& hb = Ch(block, "hit.id");
     for (int y = 30; y < 40; ++y)
         for (int x = 90; x < 100; ++x) hb.data[static_cast<std::size_t>(y) * kW + x] += 1.0f;
     const Report r = CompareImages(runs[0], block, tol);
     EXPECT_FALSE(r.pass);
-    EXPECT_NE(r.Summary().find("hitMask.Y"), std::string::npos);
+    EXPECT_NE(r.Summary().find("hit.id"), std::string::npos);
 }
 
 TEST(Golden, NonFinitePixelsFail)
@@ -314,15 +314,20 @@ TEST(Golden, StructuralMismatchesAreReported)
     const Report r = CompareImages(runs[0], missing, tol);
     EXPECT_FALSE(r.pass);
     ASSERT_FALSE(r.problems.empty());
-    EXPECT_NE(r.problems[0].find("hitMask.Y"), std::string::npos);
+    EXPECT_NE(r.problems[0].find("hit.id"), std::string::npos);
 }
 
 TEST(Golden, ChannelKindFromName)
 {
-    EXPECT_EQ(KindForChannel("R", false), ChannelKind::Hdr);
-    EXPECT_EQ(KindForChannel("escapeDir.G", false), ChannelKind::Hdr);
-    EXPECT_EQ(KindForChannel("closestR.Y", false), ChannelKind::Float);
-    EXPECT_EQ(KindForChannel("hitMask.Y", true), ChannelKind::Count);
+    EXPECT_EQ(KindForChannel("R", false, false), ChannelKind::Hdr);           // half colour
+    EXPECT_EQ(KindForChannel("escapeDir.Y", false, true), ChannelKind::Float);
+    EXPECT_EQ(KindForChannel("closestR.Z", false, true), ChannelKind::Float);
+    // Ids and counts are float32 in the data part and still compare as equal or not.
+    EXPECT_EQ(KindForChannel("hit.id", false, true), ChannelKind::Count);
+    EXPECT_EQ(KindForChannel("hit.maxed", false, true), ChannelKind::Count);
+    EXPECT_EQ(KindForChannel("samples.count", false, true), ChannelKind::Count);
+    EXPECT_EQ(KindForChannel("steps.count", false, true), ChannelKind::Count);
+    EXPECT_EQ(KindForChannel("anything", true, false), ChannelKind::Count);   // stored uint
 }
 
 TEST(Golden, ToleranceJsonRoundTrips)

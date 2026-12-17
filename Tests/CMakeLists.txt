@@ -94,6 +94,11 @@ add_executable(BlackHoleTests
     TestGpuDisplay.cpp
     # Golden-image compare: the library on synthetic images (CPU) and the full-render scenes (GPU).
     TestGolden.cpp
+    # The EXR writer and reader: parts, names, types, values, attributes, atomic writes.
+    TestExrWriter.cpp
+    TestRenderExr.cpp
+    # The EXR metadata blocks: observer, ship, forces, time.
+    TestExportMetadata.cpp
     TestGpuGolden.cpp
     # VHS record/playback chain (CPU reference).
     TestVhs.cpp

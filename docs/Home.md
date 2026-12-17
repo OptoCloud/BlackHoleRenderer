@@ -41,6 +41,7 @@ Using
 - [VR](VR.md): SteamVR, the frame-rate governor, controllers.
 - [Sky and starfield](Sky-and-Starfield.md): procedural sky, sky textures, the physical starfield.
 - [Atmosphere](Atmosphere.md): the planet atmosphere model and its spectral CPU reference.
+- [Image export](Image-Export.md): the EXR layout (beauty and data parts), metadata, inspecting a file.
 - [Post-processing](Post-Processing.md): live post FX, the render-mode grade, the PostProcessor CLI, camera stress effects, FlareLab.
 - [VHS](VHS.md): the VHS tape simulation (formats, speeds, wear, what is simulated).
 - [Environment variables](Environment-Variables.md): every `BHR_*` switch.

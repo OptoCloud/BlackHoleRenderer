@@ -5,15 +5,18 @@
 // (the CUDA backend was removed), and are consumed both by the in-app renderer and
 // by this standalone tool. End state: BlackHoleRenderer + PostProcessor over one PostProcessCore.
 //
-// This replaces the retired CPU LensFlare/FilmGrain tools: load a linear EXR
-// (the renderer's `raw` export), run the shared grade (tone map + bloom + lens
-// flare + film grain, all flag-driven), and write a multi-layer EXR with the
-// untouched linear `raw` plus the graded `post` layer.
+// This replaces the retired CPU LensFlare/FilmGrain tools: load a linear EXR (the
+// renderer's beauty: part "beauty" of a multi-part file, or the base R G B of an older
+// single-part file), run the shared grade (tone map + bloom + lens flare + film grain, all
+// flag-driven), and write the graded picture to a display file (PNG). An EXR output is the
+// input carried through (beauty, data layers, metadata) with the grade recorded in its
+// header; the graded picture never goes into an EXR (docs/Image-Export.md).
 //
 // The CPU backend (works on any machine) is the default and the export reference.
 // --gpu runs the live GPU chain (PostProcessGpu/HeadlessGpuPost, its own Vulkan
 // device, no window) instead.
 
+#include "Assets/ExrReader.h"
 #include "Assets/ExrWriter.h"
 #include "Assets/ImageLoader.h"
 #include "Assets/ImageWriter.h"
@@ -270,26 +273,40 @@ void PrintApprox(uint32_t approx)
         fmt::print("  note: image too large for the GPU lens FFT (pyramid bloom instead)\n");
 }
 
-bool WriteOutputs(const std::string& exrPath, const std::string& pngPath, uint32_t w, uint32_t h,
-                  const std::vector<Half4>& raw, const std::vector<Half4>& graded, uint32_t frame)
+// True when `path` names a PNG (the graded picture goes there, never into an EXR).
+bool IsPng(const std::string& path)
 {
-    // Multi-layer EXR: base (unnamed) channels = the untouched linear `raw` (the canonical
-    // data); `post` = the graded result. Both are RGBA16F, and a Half4 buffer is exactly
-    // uint16_t[4] per pixel, so it feeds the writer raw.
+    std::string ext = std::filesystem::path(path).extension().string();
+    for (char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return ext == ".png";
+}
+
+// The EXR output is the input carried through: every part (beauty, data), every attribute and
+// the JSON block, plus what the grade was (bhr:post) and where the graded picture went. The
+// graded picture itself is display-referred and goes only to the display file (pngPath).
+bool WriteOutputs(const std::string& inPath, const std::string& exrPath, const std::string& pngPath, uint32_t w,
+                  uint32_t h, const std::vector<Half4>& graded, const PostProcessSettings& r)
+{
     if (!exrPath.empty())
     {
-        std::vector<ExrLayer> layers = {
-            ExrLayer{"",     ExrLayer::Format::RGBA16F, raw.data()},
-            ExrLayer{"post", ExrLayer::Format::RGBA16F, graded.data()},
-        };
-        if (!WriteMultiLayerExr(exrPath, w, h, layers, "PostProcessor grade"))
+        exr::ReadImage in;
+        if (std::string err = exr::ReadExr(inPath, in); !err.empty())
         {
-            fmt::print(stderr, "Failed to write '{}'\n", exrPath);
+            fmt::print(stderr, "Failed to read '{}' for the EXR copy: {}\n", inPath, err);
+            return false;
+        }
+        std::vector<exr::Part> parts = exr::PartsFrom(in);
+        parts[0].attributes.push_back({"bhr:post", PostSettingsToJson(r).dump()});
+        parts[0].attributes.push_back({"bhr:postSource", inPath});
+        if (!pngPath.empty()) parts[0].attributes.push_back({"bhr:gradedPicture", pngPath});
+        if (std::string err = exr::WriteExr(exrPath, in.width, in.height, parts); !err.empty())
+        {
+            fmt::print(stderr, "Failed to write '{}': {}\n", exrPath, err);
             return false;
         }
     }
-    // Optional 8-bit PNG of the graded (display-referred) layer, dithered (seed: the frame; BHR_DITHER).
-    if (!pngPath.empty() && !WriteHalf4Png(pngPath, static_cast<int>(w), static_cast<int>(h), graded.data(), PngDitherFromEnv(frame)))
+    // The graded (display-referred) picture: an 8-bit PNG, dithered (seed: the frame; BHR_DITHER).
+    if (!pngPath.empty() && !WriteHalf4Png(pngPath, static_cast<int>(w), static_cast<int>(h), graded.data(), PngDitherFromEnv(r.frameIndex)))
     {
         fmt::print(stderr, "Failed to write '{}'\n", pngPath);
         return false;
@@ -429,7 +446,7 @@ int RunSequence(const PostCommandLine& o, const char* argv0)
             }
             const std::string stem = (fs::path(outDir) / fs::path(files[i]).stem()).string();
             const bool exr = o.format != SequenceFormat::Png, png = o.format != SequenceFormat::Exr;
-            if (!WriteOutputs(exr ? stem + ".exr" : "", png ? stem + ".png" : "", w, h, raw, graded, r.frameIndex))
+            if (!WriteOutputs(files[i], exr ? stem + ".exr" : "", png ? stem + ".png" : "", w, h, graded, r))
             { ++failed; break; }
             const int n = ++done;
             std::lock_guard<std::mutex> lk(printMx);
@@ -468,7 +485,8 @@ int main(int argc, char** argv)
     if (o.sequence)
         return RunSequence(o, argv[0]);
 
-    if (SamePath(inPath, outPath) || (!o.pngPath.empty() && SamePath(inPath, o.pngPath)))
+    if (SamePath(inPath, outPath) || (!o.pngPath.empty() && SamePath(inPath, o.pngPath))
+        || (!o.pngPath.empty() && SamePath(outPath, o.pngPath)))
     {
         fmt::print(stderr, "Refusing to write over the input '{}': choose a different output path.\n",
                      inPath);
@@ -559,9 +577,18 @@ int main(int argc, char** argv)
         graded.assign(be.OutputBuffer(), be.OutputBuffer() + raw.size());
     }
 
-    if (!WriteOutputs(outPath, o.pngPath, w, h, raw, graded, r.frameIndex))
+    // A .png output is the graded picture; an .exr output is the input carried through with its
+    // metadata, and the graded picture goes only to --png.
+    const bool outIsPng = IsPng(outPath);
+    const std::string exrOut = outIsPng ? std::string() : outPath;
+    const std::string pngOut = outIsPng ? outPath : o.pngPath;
+    if (!WriteOutputs(inPath, exrOut, pngOut, w, h, graded, r))
         return 1;
-    fmt::print("Wrote {} ({}x{}): base=raw(linear), layer 'post'=graded\n",
-                outPath, w, h);
+    if (!exrOut.empty())
+        fmt::print("Wrote {} ({}x{}): the input's parts and metadata, grade recorded in bhr:post\n", exrOut, w, h);
+    if (!pngOut.empty())
+        fmt::print("Wrote {} ({}x{}): graded picture\n", pngOut, w, h);
+    else
+        fmt::print("note: no graded picture written (an EXR never holds one): give --png PATH or a .png output\n");
     return 0;
 }
