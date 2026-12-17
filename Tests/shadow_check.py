@@ -19,13 +19,13 @@ Usage: python shadow_check.py [path/to/BlackHoleRenderer.exe]     exit code 0 = 
 import json, math, os, subprocess, sys, tempfile
 
 import numpy as np
-import OpenEXR, Imath
+import OpenEXR
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EXE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "build", "bin", "Release", "BlackHoleRenderer.exe")
 SIZE = 512
 FOVY = 0.6
-ABSORBED = 1          # HIT_ABSORBED in Shaders/BlackHole/Codes.hlsli (low byte of hitMask)
+ABSORBED = 1          # hit.id of an absorbed centre ray (docs/Image-Export.md, Shaders/BlackHole/Codes.hlsli)
 OFF = {"diskEnabled": False, "starEnabled": False, "objEnabled": False, "sunEnabled": False,
        "mass": 1.0, "cameraVelocityBlend": 0.0, "ssaaSamples": 1, "maxSteps": 4000}
 
@@ -42,11 +42,21 @@ def render(tmp, name, pos, yaw, pitch, params):
                        cwd=os.path.dirname(os.path.abspath(EXE)), capture_output=True, text=True, timeout=900)
     if r.returncode != 0 or not os.path.exists(out):
         raise RuntimeError("render failed (%d): %s" % (r.returncode, (r.stdout + r.stderr)[-600:]))
-    e = OpenEXR.InputFile(out)
-    dw = e.header()["dataWindow"]
-    w, h = dw.max.x - dw.min.x + 1, dw.max.y - dw.min.y + 1
-    m = np.frombuffer(e.channel("hitMask.Y", Imath.PixelType(Imath.PixelType.UINT)), np.uint32).reshape(h, w)
-    return (m & 0xFF) == ABSORBED
+    return hit_ids(out) == ABSORBED
+
+
+def hit_ids(path):
+    """The centre-ray class per pixel: hit.id of the data part (multi-part or --single-part
+    file), or the low byte of hitMask.Y in files written before that layout."""
+    f = OpenEXR.File(path, separate_channels=True)
+    for part in f.parts:
+        ch = part.channels
+        for name in ("hit.id", "data.hit.id"):
+            if name in ch:
+                return np.rint(ch[name].pixels).astype(np.uint32)
+        if "hitMask.Y" in ch:
+            return ch["hitMask.Y"].pixels.astype(np.uint32) & 0xFF
+    raise RuntimeError("%s has no hit.id (or hitMask.Y) channel" % path)
 
 
 FOCAL = (SIZE / 2) / math.tan(FOVY / 2)          # pixels

@@ -10,7 +10,8 @@
   golden.py noise [--runs 5] [SCENE...]                render RUNS times and print the noise (writes nothing)
 
 Scenes are listed in Tests/Golden/scenes.json (timeline + size). Baselines are Tests/Golden/<scene>.exr
-(Git LFS) and <scene>.tol.json. It uses the shipped BlackHoleRenderer and GoldenTool, so it needs the GPU:
+(Git LFS; the renderer's multi-part EXR, every channel of the beauty and data parts is compared) and
+<scene>.tol.json. It uses the shipped BlackHoleRenderer and GoldenTool, so it needs the GPU:
 never run it while a long render or the VR session uses it. Exit code 0 = all pass.
 
 Environment: BHR_BIN_DIR overrides build/bin/Release.

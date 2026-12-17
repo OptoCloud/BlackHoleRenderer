@@ -133,11 +133,11 @@ Windows resets the GPU if a single submission runs longer than about 2 s (TDR). 
 
 Full renders are not bit reproducible (a few whole 64x8 trace units differ by about 1e-4 relative from run to run), so a golden check is statistical, per EXR channel, with tolerances measured from that noise. The method lives in `Source/Assets/GoldenCompare.h` (pure CPU, unit tested by `Golden.*`); `Source/Assets/ExrReader.h` loads every channel of an EXR; `GoldenTool` (`Source/Tools`) and `tools/golden.py` are the command line.
 
-**Scenes.** `Tests/Golden/scenes.json` lists them and the render size (160x96): `disk`, `photon_ring` (disk with ring gain, narrow field), `starfield` (lensed procedural starfield, no disk), `spin_high` and `spin_zero` (the same view at a = 0.998 and a = 0). Each has a timeline (`<scene>.timeline.json`), a baseline EXR (`<scene>.exr`, Git LFS, a few hundred KB) and its tolerances (`<scene>.tol.json`, which also record the device they were measured on). A scene takes a few seconds, far below the TDR limit.
+**Scenes.** `Tests/Golden/scenes.json` lists them and the render size (160x96): `disk`, `photon_ring` (disk with ring gain, narrow field), `starfield` (lensed procedural starfield, no disk, sky exposure 0 so the stars show: at the realistic -22 EV the beauty is black), `spin_high` and `spin_zero` (the same view at a = 0.998 and a = 0). Each has a timeline (`<scene>.timeline.json`), a baseline EXR (`<scene>.exr`, Git LFS, a few hundred KB) and its tolerances (`<scene>.tol.json`, which also record the device they were measured on). A scene takes a few seconds, far below the TDR limit.
 
-**Channels.** The colour layer (`R G B A`, half), `escapeDir.*` (half), `closestR.Y` (float32) and the uint layers `hitMask.Y`, `ssaaCount.Y` (compared as equal or not) are each judged on their own. The step count (`stepCount.Y`, `steps.count` in the new layout) is compared statistically: it is a diagnostic that a 1e-4 change of a ray moves by a step, so both images are reduced to 16x16 tile means and a tile fails when its mean moves by more than the noise bound (one step per pixel plus four pixels by their whole count).
+**Channels.** Every channel of both parts of the render's EXR ([Image export](Image-Export.md)) is judged on its own: the beauty `R G B` (half), the float32 layers `closestR.Z` and `escapeDir.X .Y .Z`, and the ids and counts `hit.id`, `hit.maxed`, `samples.count` (compared as equal or not). The step count `steps.count` is compared statistically: it is a diagnostic that a 1e-4 change of a ray moves by a step, so both images are reduced to 16x16 tile means and a tile fails when its mean moves by more than the noise bound (one step per pixel plus four pixels by their whole count). `GpuGolden` also checks the data semantics on every render: an absorbed centre ray's `closestR.Z` is the horizon radius of the metadata, an escaped one's `escapeDir` is a unit vector to float32 rounding, and any other pixel has none.
 
-**Metrics** (per channel; error `e = |a-b| / (max(|a|,|b|) + floor)`, floor = 1e-3 of the channel's mean magnitude so black stays stable; for the uint layers `e` is 0 or 1):
+**Metrics** (per channel; error `e = |a-b| / (max(|a|,|b|) + floor)`, floor = 1e-3 of the channel's mean magnitude so black stays stable; for the ids and counts `e` is 0 or 1):
 
 | Metric | What it catches |
 |---|---|
@@ -165,7 +165,7 @@ GoldenTool compare base.exr new.exr --tol scene.tol.json
 
 ## Image-level shadow check: `Tests/shadow_check.py`
 
-This script exercises everything between the camera and the image: ray generation, the observer, the fp64 integrator and the tile renderer. It writes a one-key timeline JSON for each case and renders a 512x512 draft still headless (`--render-still ... --timeline ... --time 0 --size 512x512 --draft`) with disk, star, object and sun off. It then reads the `hitMask.Y` channel of the EXR and measures the shadow, comparing against closed-form results at a finite observer distance:
+This script exercises everything between the camera and the image: ray generation, the observer, the fp64 integrator and the tile renderer. It writes a one-key timeline JSON for each case and renders a 512x512 draft still headless (`--render-still ... --timeline ... --time 0 --size 512x512 --draft`) with disk, star, object and sun off. It then reads the `hit.id` channel of the EXR's data part and measures the shadow, comparing against closed-form results at a finite observer distance:
 
 | Case | Setup | Reference |
 |---|---|---|
