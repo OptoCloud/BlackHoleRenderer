@@ -26,7 +26,7 @@
     "spin": 0.0,
     "diskEnabled": false,
     "skyProcedural": true,
-    "skyStarfield": true
+    "skyExposureEV": 0.0
    }
   }
  ]
