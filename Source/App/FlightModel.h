@@ -10,6 +10,7 @@
 // momentum; without, it obeys special relativity in the scene's coordinates.
 
 #include "BlackHole/BlackHoleParams.h"
+#include "Physics/ShipCoast.h"
 #include "View/Camera.h"
 #include "Utils/Math.h"
 
@@ -34,8 +35,11 @@ public:
     DVec3  mom{0.0};                // proper velocity gamma*v (spatial part of u); no upper bound
     DVec3  spin{0.0};               // yaw right, pitch up, roll clockwise, rad/s
     DVec4  u{0.0};                  // 4-velocity u^mu (t, x, y, z); x = 0 when unknown
-    DVec4  p{0.0};                  // gravity on: covariant momentum p_mu
-    DVec3  pos{0.0};                // gravity on: last position handed to the camera (hole-relative)
+    DVec4  p{0.0};                  // gravity on: covariant momentum p_mu at the instant shown
+    DVec3  pos{0.0};                // gravity on: where the camera was left (hole-relative); the caller
+                                    // sets it again after rounding the camera into the tiered position
+    DVec3  ship{0.0};               // gravity on: the ship's own position (hole-relative), unrounded
+    physics::ShipCoast coast;       // gravity on: the unforced orbit since the last thrust (Physics/ShipCoast.h)
     bool   seeded = false;
     double tau    = 0.0;            // ship (proper) time flown with gravity on
     DVec3  lastMove{0.0};           // the displacement of the last Update, world units (the exact increment,

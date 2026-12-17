@@ -31,6 +31,9 @@ const char* StepShip(FlightModel& flight, Scene& scene, const BlackHoleParams& b
     // Apply the displacement to the exact tiered position, and let the camera follow it.
     scene.nav.Move(flight.lastMove);
     scene.camera.SetPosition(body.center + scene.nav.HoleRelative());
+    // The ship keeps its own unrounded position; the camera only shows it. Remember where the
+    // camera was left, so the next frame knows the ship was not moved by something else.
+    flight.pos = scene.camera.GetWorldPosition() - body.center;
     return msg;
 }
 

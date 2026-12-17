@@ -3,7 +3,8 @@
 // Physics/Ship.h - a piloted unit-mass body (the flight-mode ship).
 //
 // With gravity the ship is a timelike geodesic of the Kerr-Schild metric between thrusts
-// (state: hole-relative position + covariant momentum p_mu, g^{mu nu} p_mu p_nu = -1).
+// (state: hole-relative position + covariant momentum p_mu, g^{mu nu} p_mu p_nu = -1; the
+// coast between thrusts is integrated in Physics/ShipCoast.h).
 // Without gravity it obeys special relativity in the scene's coordinates (state: the
 // proper velocity u = gamma v). In both, thrust is a PROPER acceleration in the ship's
 // rest frame, given as the rapidity it adds (acceleration times ship time). Speed
@@ -177,44 +178,6 @@ inline bool ShipLimitGamma(DVec4& p, const DVec3& rel, double maxGamma, double M
     ShipCommit(q, f, maxGamma * z + std::sqrt((maxGamma - 1.0) * (maxGamma + 1.0)) * ShipMotionDir(f, z, gamma));
     p = q;
     return true;
-}
-
-struct ShipAdvanceResult
-{
-    bool   captured = false;    // reached stopFactor * r+
-    double tau      = 0.0;      // proper time actually flown
-};
-
-// Coast for `dTau` of ship time along the geodesic. Substeps are the photon tracer's
-// adaptive step, clipped so the total is exactly dTau. The momentum is put back on the
-// mass shell first, which also removes integrator drift from earlier calls.
-inline ShipAdvanceResult ShipAdvance(DVec3& rel, DVec4& p, double dTau, double M, double a,
-                                     double stopFactor = 1.02, int maxSub = 512)
-{
-    ShipAdvanceResult out;
-    p[0] = ShipSolvePt(InverseMetric<double>(rel, M, a), p);
-    GeoState s = MakeState<double>(rel, p);
-    const double rH = OuterHorizon<double>(M, a);
-    double left = dTau;
-    for (int i = 0; i < maxSub && left > 0.0; ++i)
-    {
-        const GeoState k1 = Rhs<double>(s, M, a);
-        const double r = KerrRadius<double>(PosOf<double>(s), a);
-        if (r <= rH * stopFactor) { out.captured = true; break; }
-        double h = AdaptiveStepSize<double>(s, k1, M, r, rH);
-        // Fast and deep, the photon step is too coarse in ship time: also keep each substep's
-        // coordinate move under 1 % of the radius.
-        const double sp = std::sqrt(k1.x[1] * k1.x[1] + k1.x[2] * k1.x[2] + k1.x[3] * k1.x[3]);
-        if (sp > 0.0) h = std::min(h, 0.01 * r / sp);
-        h = std::min(h, left);
-        if (!(h > 0.0)) break;
-        s = RK4StepK1<double>(s, M, a, h, k1);
-        left -= h;
-    }
-    rel = PosOf<double>(s);
-    p   = s.p;
-    out.tau = dTau - left;
-    return out;
 }
 
 // ---- No gravity: special relativity. u is the proper velocity gamma v. ----

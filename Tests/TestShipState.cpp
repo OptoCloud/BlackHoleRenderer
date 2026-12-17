@@ -5,6 +5,7 @@
 #include "App/State/Scene.h"
 #include "App/State/Ship.h"
 #include "Universe/NearStars.h"
+#include "ShipOrbitReference.h"
 
 #include <gtest/gtest.h>
 
@@ -43,6 +44,39 @@ TEST(ShipState, StepKeepsTheCameraOnTheNav)
     EXPECT_NEAR(cam.x, nav.x, 1e-9);
     EXPECT_NEAR(cam.y, nav.y, 1e-9);
     EXPECT_NEAR(cam.z, nav.z, 1e-9);
+}
+
+// An orbit flown through the app's step (the camera rounded into the tiered position every
+// frame, the hole off the origin) keeps its constants: the ship keeps its own unrounded state,
+// and the camera's rounding neither feeds back into it nor re-seeds it.
+TEST(ShipState, OrbitThroughTheNavKeepsItsConstants)
+{
+    Scene s;
+    BlackHoleParams& body = s.HomeHole();
+    body.center = DVec3(2.0, 1.0, 0.0);
+    body.mass = 1.0;
+    body.spin = 0.9;
+    DVec3 x;
+    const DVec4 p = test::EccentricOrbit(12.0, 0.5, body.mass, body.spin, 0.7, x);
+    s.camera.SetLook(body.center + x, 0.0, 0.0, 0.0);
+    FlightModel flight;
+    SetFlightMode(flight, s.camera, true);
+    flight.gravity  = true;
+    flight.timeRate = 100.0f;
+    const DVec4 u = physics::ShipFourVelocity(x, p, body.mass, body.spin);
+    flight.mom = DVec3(u.y, u.z, u.w);
+    bool keys[CameraKey_Count] = {};
+    ASSERT_EQ(StepShip(flight, s, body, 0.1, keys, 0.0, 0.0, 0.0, false), nullptr);
+    const test::OrbitConsts k0 = test::OrbitConstsOf(flight.ship, flight.p, body.mass, body.spin);
+    for (int i = 0; i < 1000; ++i)                          // about 25 orbits
+        ASSERT_EQ(StepShip(flight, s, body, 0.1, keys, 0.0, 0.0, 0.0, false), nullptr);
+    const test::OrbitConsts k = test::OrbitConstsOf(flight.ship, flight.p, body.mass, body.spin);
+    EXPECT_NEAR(flight.coast.at.tau + flight.coast.lag, 1001 * 10.0, 1e-9);   // one coast all along
+    EXPECT_EQ(k.E, k0.E);
+    EXPECT_NEAR(k.Lz / k0.Lz, 1.0, test::LzRoundOff(flight.coast.steps));
+    EXPECT_NEAR(k.Q / k0.Q, 1.0, 1e-12);
+    // The camera shows the ship, to the tiered position's rounding.
+    EXPECT_LT(glm::length(s.camera.GetWorldPosition() - body.center - flight.ship), 1e-12 * glm::length(flight.ship));
 }
 
 TEST(ShipState, RestartStopsTheShipAndPlacesTheNav)

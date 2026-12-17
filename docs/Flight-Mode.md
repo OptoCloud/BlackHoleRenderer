@@ -87,12 +87,22 @@ rapidity.)
   state is the proper velocity (gamma v); the position advances by it times the ship
   time. The HUD speed is `|u| / sqrt(1 + |u|^2)`.
 - **With "Gravity acts on the ship"**: the ship is a unit-mass body on a timelike
-  geodesic of the Kerr-Schild metric. Between thrusts it coasts, integrated with the
-  photon tracer's adaptive step, substeps clipped to the frame's ship time. Thrust is
-  projected into the ship's rest space and changes its covariant momentum; the brake
-  slows it toward rest relative to the hovering observer (fixed radius and latitude,
-  co-rotating with the frame dragging). The HUD speed is the one that hovering observer
-  measures. The ship falls, orbits, and is dragged around a spinning hole.
+  geodesic of the Kerr-Schild metric. Thrust is projected into the ship's rest space and
+  changes its covariant momentum; the brake slows it toward rest relative to the hovering
+  observer (fixed radius and latitude, co-rotating with the frame dragging). The HUD speed
+  is the one that hovering observer measures. The ship falls, orbits, and is dragged around
+  a spinning hole.
+- **Orbits keep their parameters.** While no force acts (no thrust, no brake) the ship
+  coasts, and an established orbit stays the same orbit: its energy, angular momentum about
+  the spin axis, Carter constant and mass shell are kept to round-off, and its shape and
+  apsides do not drift, over as many orbits as you care to watch. The only change is the real
+  one: the periapsis advances (and around a spinning hole the orbital plane precesses) as
+  general relativity says. The path does not depend on the frame rate or the time rate.
+  How: a symplectic, order-6 integrator (Gauss-Legendre) on a fixed grid in a rescaled time,
+  about 256 steps per revolution at any radius; the frame only chooses which instant is shown
+  (see [Physics](Physics.md#the-ship)). A thrust or a brake starts a new coast from where
+  the ship is. At most 4096 steps are taken per frame; beyond that (not reachable with the
+  time rate's range) the ship falls behind real time but stays on its orbit.
 - If the ship reaches 1.02 times the horizon radius, gravity on the ship is switched off,
   the ship is stopped, and a message says so.
 - Should the ship's state ever become non-finite (a numerical failure), it is not handed to

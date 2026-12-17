@@ -223,34 +223,45 @@ bool FlightModel::Update(Camera& camera, const BlackHoleParams& bp, double dt, c
     if (!seeded || glm::length(rel - pos) > 1e-9 * (1.0 + glm::length(rel)))
     {
         // Start (or restart after the camera was placed elsewhere) from the current motion.
+        // Hold gamma at kMaxGammaGravity (also a ship that arrives faster, from gravity off).
         p = physics::ShipSeed(rel, mom, M, a);
+        physics::ShipLimitGamma(p, rel, kMaxGammaGravity, M, a);
+        ship   = rel;
+        coast  = physics::ShipCoastBegin(ship, p, M, a);
         seeded = true;
     }
-    // Hold gamma at kMaxGammaGravity (also a ship that arrives faster, from gravity off).
-    physics::ShipLimitGamma(p, rel, kMaxGammaGravity, M, a);
-    if (thrusting)
+    // A force (thrust, brake) acts at the instant shown and starts a new coast from there.
+    // Without one the coast goes on: its grid state is never touched, projected or re-seeded,
+    // so the orbit keeps E, L_z and the Carter constant (Physics/ShipCoast.h).
+    if (thrusting || brake)
     {
-        physics::ShipThrust(p, rel, dir, dw, M, a);
-        physics::ShipLimitGamma(p, rel, kMaxGammaGravity, M, a);
+        if (thrusting)
+        {
+            physics::ShipThrust(p, ship, dir, dw, M, a);
+            physics::ShipLimitGamma(p, ship, kMaxGammaGravity, M, a);
+        }
+        if (brake) physics::ShipBrake(p, ship, dw, M, a);
+        coast = physics::ShipCoastBegin(ship, p, M, a);
     }
-    if (brake)     physics::ShipBrake(p, rel, dw, M, a);
-    const DVec3 relBefore = rel;
-    const physics::ShipAdvanceResult res = physics::ShipAdvance(rel, p, dT, M, a);
-    const DVec4 uNew = physics::ShipFourVelocity(rel, p, M, a);
-    if (!IsFinite(rel) || !IsFinite(p) || !IsFinite(uNew))
+    physics::ShipPhase shown;
+    const physics::ShipCoastResult res = physics::ShipCoastAdvance(coast, dT, M, a, shown);
+    const DVec4 pNew(coast.pt, shown.p.x, shown.p.y, shown.p.z);
+    const DVec4 uNew = physics::ShipFourVelocity(shown.x, pNew, M, a);
+    if (!IsFinite(shown.x) || !IsFinite(pNew) || !IsFinite(uNew))
     {
         // A state that is not finite would put the camera at NaN (the view goes black and
         // stays so). Stop the ship where it was instead; the caller tells the pilot.
         ResetNonFinite("gravity on");
         return false;
     }
-    lastMove = rel - relBefore;
+    lastMove = shown.x - rel;
     tau += res.tau;
-    camera.SetPosition(bp.center + rel);
-    rel = camera.GetWorldPosition() - bp.center;     // exactly what the next frame will read
-    pos = rel;
+    ship = shown.x;
+    p    = pNew;
+    camera.SetPosition(bp.center + ship);
+    pos = camera.GetWorldPosition() - bp.center;     // what the next frame reads, unless moved
 
-    u   = physics::ShipFourVelocity(rel, p, M, a);
+    u   = uNew;
     mom = DVec3(u.y, u.z, u.w);
     if (res.captured)
     {

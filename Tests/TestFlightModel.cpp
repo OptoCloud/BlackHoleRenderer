@@ -5,6 +5,7 @@
 #include "App/FlightModel.h"
 #include "Physics/KerrSchild.h"
 #include "Physics/Ship.h"
+#include "ShipOrbitReference.h"
 
 using namespace bhr;
 
@@ -314,7 +315,8 @@ TEST(FlightModel, ANonFiniteStateStopsTheShipWhereItWas)
     r.ship.gravity = true;
     r.Step();
     const DVec3 at = r.cam.GetWorldPosition();
-    r.ship.p = DVec4(std::nan(""));
+    r.ship.coast.at.p = DVec3(std::nan(""));        // the coasting state the next frame continues
+    r.ship.coast.next = physics::ShipStep{};
     EXPECT_FALSE(r.Step());
     EXPECT_TRUE(r.ship.lastReset);
     EXPECT_EQ(r.cam.GetWorldPosition(), at);
@@ -325,4 +327,75 @@ TEST(FlightModel, ANonFiniteStateStopsTheShipWhereItWas)
     EXPECT_FALSE(r.ship.lastReset);
     EXPECT_TRUE(ShipFinite(r));
     EXPECT_NE(r.cam.GetWorldPosition(), at);        // falling again
+}
+
+// ---- Orbits: with no force on the ship an established orbit keeps its parameters ----
+
+namespace {
+
+// A ship put on the orbit (x, p) with gravity on: the momentum handed over as the proper velocity
+// the flight model seeds from.
+void PutOnOrbit(Rig& r, const DVec3& x, const DVec4& p, double spin, float timeRate)
+{
+    r.bp.spin = spin;
+    r.ship.gravity = true;
+    r.ship.timeRate = timeRate;
+    const DVec4 u = physics::ShipFourVelocity(x, p, r.bp.mass, spin);
+    r.ship.mom = DVec3(u.y, u.z, u.w);
+}
+
+test::OrbitConsts ConstsOf(const Rig& r) { return test::OrbitConstsOf(r.ship.ship, r.ship.p, r.bp.mass, r.bp.spin); }
+
+} // namespace
+
+// Thrust off for 2000 frames (about 60 orbits of an inclined, eccentric orbit of a spinning
+// hole): E is untouched, L_z moves by round-off, the mass shell and the Carter constant stay at
+// round-off (order 6 at 256 steps per orbit is below it; Physics/ShipCoast.h). Then a burst of
+// thrust changes the orbit, and the new one is kept just as well.
+TEST(FlightModel, UnforcedOrbitKeepsItsConstants)
+{
+    DVec3 x;
+    const DVec4 p = test::EccentricOrbit(12.0, 0.5, 1.0, 0.9, 0.7, x);
+    Rig r(x);
+    PutOnOrbit(r, x, p, 0.9, 100.0f);
+    for (int burst = 0; burst < 2; ++burst)
+    {
+        r.Step(0.1);
+        const test::OrbitConsts k0 = ConstsOf(r);
+        const std::int64_t steps0 = r.ship.coast.steps;
+        for (int i = 0; i < 2000; ++i)
+            ASSERT_FALSE(r.Step(0.1));
+        const test::OrbitConsts k = ConstsOf(r);
+        EXPECT_EQ(k.E, k0.E) << burst;
+        EXPECT_NEAR(k.Lz / k0.Lz, 1.0, test::LzRoundOff(r.ship.coast.steps - steps0)) << burst;
+        EXPECT_NEAR(k.H, -0.5, 1e-13) << burst;
+        EXPECT_NEAR(k.Q / k0.Q, 1.0, 1e-12) << burst;
+        // Thrust prograde-ish for a few frames: a different orbit (higher energy).
+        r.keys[CameraKey_Forward] = true;
+        r.cam.SetLook(r.cam.GetWorldPosition(), 1.2, 0.1);
+        for (int i = 0; i < 3; ++i) r.Step(0.1);
+        r.keys[CameraKey_Forward] = false;
+        EXPECT_NE(ConstsOf(r).E, k.E) << burst;
+    }
+}
+
+// The orbit does not depend on the frame rate or the time rate: the same proper time flown in
+// frames of 10 M, 1.25 M or 1/12 M puts the ship at the same place, to round-off.
+TEST(FlightModel, OrbitIsIndependentOfFrameRateAndTimeRate)
+{
+    DVec3 x;
+    const DVec4 p = test::EccentricOrbit(10.0, 0.4, 1.0, 0.6, 0.3, x);
+    struct Run { double dt; float rate; int frames; };
+    const Run runs[] = {{0.1, 100.0f, 60}, {0.05, 25.0f, 480}, {1.0 / 60.0, 5.0f, 7200}};
+    DVec3 first(0.0);
+    for (const Run& run : runs)
+    {
+        Rig r(x);
+        PutOnOrbit(r, x, p, 0.6, run.rate);
+        for (int i = 0; i < run.frames; ++i)
+            ASSERT_FALSE(r.Step(run.dt));
+        EXPECT_NEAR(r.ship.tau, 600.0, 1e-9) << run.dt;
+        if (run.dt == runs[0].dt) { first = r.ship.ship; continue; }
+        EXPECT_LT(glm::length(r.ship.ship - first), 1e-10 * glm::length(first)) << run.dt;
+    }
 }
