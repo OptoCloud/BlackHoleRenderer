@@ -127,3 +127,30 @@ TEST(FarTier, UpdateUsesTheGivenBody)
     EXPECT_NEAR(o.dist, glm::length(body.center + DVec3(10.0, 0.0, 0.0)), 1e-6);
     EXPECT_EQ(o.tier, 1);
 }
+
+// A fast camera sees things crowded toward its travel direction: theta' = 2 atan(e^-eta tan(theta/2))
+// from the axis, with angles around it squeezed by d = gamma (1 + beta cos theta).
+TEST(FarTier, AFastCameraLooksForTheHoleWhereItAppears)
+{
+    const double gamma = 3.0, gb = std::sqrt(gamma * gamma - 1.0), eta = std::asinh(gb);
+    const DVec4  u(gamma, gb, 0.0, 0.0);                       // flying along +x
+    const double theta = 100.0 * 3.14159265358979 / 180.0;
+    const DVec3  rest(std::cos(theta), std::sin(theta), 0.0);
+    const Apparent seen = ApparentDirection(rest, u, 1.0);
+    EXPECT_NEAR(std::atan2(seen.dir.y, seen.dir.x), 2.0 * std::atan(std::exp(-eta) * std::tan(0.5 * theta)), 1e-12);
+    EXPECT_NEAR(seen.d, gamma * (1.0 + gb / gamma * std::cos(theta)), 1e-12);
+    EXPECT_EQ(ApparentDirection(rest, DVec4(0.0), 1.0).dir, rest);
+    EXPECT_EQ(ApparentDirection(rest, u, 0.0).dir, rest);
+    // Straight behind stays behind, d = 1 / (gamma (1 + beta)), also near light speed.
+    const Apparent back = ApparentDirection(DVec3(-1.0, 0.0, 0.0), DVec4(1e9, 1e9, 0.0, 0.0), 1.0);
+    EXPECT_NEAR(back.dir.x, -1.0, 1e-12);
+    EXPECT_NEAR(back.d * 2e9, 1.0, 1e-6);
+
+    // Looking along +x (the travel direction): a hole 100 deg off in its own frame is in view.
+    FarTierInput in = At(1.0e5, 0.0);
+    in.forward = DVec3(1.0, 0.0, 0.0);
+    in.rel     = -1.0e5 * rest;
+    EXPECT_TRUE(EvalFarTier(in, {}).culled);                   // at rest it is far off screen
+    in.camVel = u;
+    EXPECT_FALSE(EvalFarTier(in, {}).culled);
+}

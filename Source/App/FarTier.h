@@ -12,6 +12,7 @@
 //   tier 2 (unloaded)  d > 16 M / (N p)^2     theta_E < N p / 2: nothing moves by N/2 px,
 //                      or the hole is outside the view by more than S/d + 8 M / (d N p),
 //                      the radius inside which the sky is displaced by N/2 px or more.
+// For a fast camera the hole is looked for where it appears (aberration), not where it is.
 
 #include "BlackHole/BlackHoleParams.h"
 #include "Utils/Math.h"
@@ -32,7 +33,38 @@ struct FarTierInput
     double   aspect        = 16.0 / 9.0;
     double   tolerancePx   = 1.0;   // N
     double   featureRadius = 0.0;   // reach of disk / star / object (same units as rel); 0 = none
+    DVec4    camVel{0.0};           // camera 4-velocity (x = gamma, yzw spatial); x <= 0 = at rest
+    double   velBlend      = 1.0;   // share of its rapidity used (cameraVelocityBlend)
 };
+
+// Where a camera moving with `camVel` sees something that lies along the unit direction `rest`
+// in the frame of the hole, and its frequency ratio d = gamma (1 + beta cos theta): angles
+// around it are squeezed by d (SkyAberration.hlsli is the inverse map).
+struct Apparent
+{
+    DVec3  dir;
+    double d = 1.0;
+};
+
+[[nodiscard]] inline Apparent ApparentDirection(const DVec3& rest, const DVec4& camVel, double velBlend)
+{
+    const DVec3  u(camVel.y, camVel.z, camVel.w);
+    const double len = glm::length(u);
+    if (!(camVel.x > 0.0) || !(len > 0.0) || !(velBlend > 0.0))
+        return {rest, 1.0};
+    const double eta   = std::asinh(len) * std::min(velBlend, 1.0);
+    const double gamma = std::cosh(eta), beta = std::tanh(eta);
+    const DVec3  bh    = u / len;
+    const double c     = std::clamp(glm::dot(rest, bh), -1.0, 1.0);
+    const DVec3  perp  = rest - c * bh;
+    // 1 + beta c = (1 - beta) + beta (1 + c) and c + beta = (1 + c) - (1 - beta), without
+    // cancellation straight behind.
+    const double omb   = 1.0 / (gamma * gamma * (1.0 + beta));                 // 1 - beta
+    const double opc   = c < 0.0 ? glm::dot(perp, perp) / (1.0 - c) : 1.0 + c; // 1 + c
+    const double k     = omb + beta * opc;
+    const DVec3  seen  = (opc - omb) / k * bh + perp / (gamma * k);
+    return {glm::normalize(seen), gamma * k};
+}
 
 // S: beyond impact parameter b the bending is the weak-field series; its first omitted term,
 // ~170 (M/b)^4, is under a quarter pixel for b > M (680 / p)^(1/4). Inside that, and wherever
@@ -75,8 +107,10 @@ inline FarTierState EvalFarTier(const FarTierInput& in, const FarTierState& prev
     // picture, exceeds the radius inside which anything is displaced by N/2 pixels.
     const double halfV = 0.5 * in.fovY, halfH = std::atan(std::tan(halfV) * in.aspect);
     const double halfDiag = std::atan(std::hypot(std::tan(halfV), std::tan(halfH)));
-    const double offAxis = d > 0.0 ? std::acos(std::clamp(glm::dot(in.forward, -in.rel / d), -1.0, 1.0)) : 0.0;
-    const double affected = d > 0.0 ? S / d + 8.0 * M / (d * N * p) : 10.0;
+    const Apparent seen = d > 0.0 ? ApparentDirection(-in.rel / d, in.camVel, in.velBlend) : Apparent{in.forward, 1.0};
+    const double offAxis = d > 0.0 ? std::acos(std::clamp(glm::dot(in.forward, seen.dir), -1.0, 1.0)) : 0.0;
+    // Behind a fast camera (d < 1) the region looks larger; ahead it is not shrunk (safe side).
+    const double affected = d > 0.0 ? (S / d + 8.0 * M / (d * N * p)) / std::min(seen.d, 1.0) : 10.0;
     const double k = 0.95;
     const bool culled = offAxis - halfDiag > affected * (prev.culled ? k : 1.0 / k);
 
@@ -120,7 +154,9 @@ struct FarView
                         .heightPx      = view.heightPx,
                         .aspect        = view.aspect,
                         .tolerancePx   = view.tolerancePx,
-                        .featureRadius = FarFeatureRadius(body)},
+                        .featureRadius = FarFeatureRadius(body),
+                        .camVel        = body.cameraVel,
+                        .velBlend      = body.cameraVelocityBlend},
                        prev);
 }
 
