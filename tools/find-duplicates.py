@@ -49,8 +49,7 @@ def formulas(lines):
             elif token != ";":
                 statement.append(token)
             else:
-                if (len(statement) >= 9 and sum(t in {"+", "-", "*", "/"} for t in statement) >= 3
-                        and start is not None):
+                if start is not None and sum(t in {"+", "-", "*", "/"} for t in statement) >= 3:
                     names = {}
                     key = []
                     for i, t in enumerate(statement):
