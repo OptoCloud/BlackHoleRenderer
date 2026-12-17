@@ -3,6 +3,7 @@
 #include "App/Application.h"
 #include "App/AppParts.h"
 #include "App/AppUtil.h"
+#include "App/Frame/FarProbe.h"
 #include "App/Frame/TracerDeps.h"
 #include "Assets/MeshBvh.h"
 #include "FlatSpace/SkyRenderer.h"
@@ -20,6 +21,8 @@ namespace bhr {
 
 void Application::HandleResize(bool sceneChanged)
 {
+    // The far probe binds the sky cubemap once (a reload frees it): rebuilt on its next use.
+    ReleaseFarProbe(*m_farProbe, *m_renderer);
     m_live->skyOnlyDrawn = false;             // the shared target was recreated
     const VkExtent2D ext     = m_renderer->GetRenderExtent();
     const VkExtent2D tileExt = m_tile->GetExtent();

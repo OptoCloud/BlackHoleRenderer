@@ -159,6 +159,7 @@ void Application::Init()
             boot::SetCallback([this](const boot::Step& step) { DrawBootFrame(step); });
         };
     m_renderer->Init(m_window, rendererOptions);
+    const uint32_t bootGeneration = m_renderer->StorageImageGeneration();
     m_sky->Init(m_renderer->GetDevice(), m_renderer->GetAllocator(), m_renderer->GetGraphicsQueue(), m_renderer->GetQueueFamily());
     m_imgui->Init(m_window.GetHandle(), *m_renderer);
 
@@ -208,6 +209,13 @@ void Application::Init()
     {
         auto ext = m_renderer->GetRenderExtent();
         m_post.cpu.Init(ext.width, ext.height);
+    }
+    // A resize during the boot screen recreated the shared image after the tracers bound it.
+    if (m_renderer->StorageImageGeneration() != bootGeneration)
+    {
+        LOG_INFO("Window resized during start-up: tracers re-bound to the new storage image");
+        vkDeviceWaitIdle(m_renderer->GetDevice());
+        HandleResize();
     }
 
     // Headless: BHR_MESH=<path> imports a model as the scene object (placement via BHR_OBJECT).
