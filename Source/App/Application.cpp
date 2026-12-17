@@ -262,48 +262,6 @@ void Application::InitTileRenderer()
     m_tile->Init(MakeTileInfo(Tracers(), m_renderer->GetRenderExtent(), TracedBody()));
 }
 
-void Application::HandleResize(bool sceneChanged)
-{
-    m_live->skyOnlyDrawn = false;             // the shared target was recreated
-    const VkExtent2D ext     = m_renderer->GetRenderExtent();
-    const VkExtent2D tileExt = m_tile->GetExtent();
-    const bool sameSize = ext.width == tileExt.width && ext.height == tileExt.height;
-
-    // A resize reloads the preview tracer at full size (the unloaded tier re-applies).
-    const TracerDeps deps = Tracers();
-    const SparseRenderer::InitInfo sinfo = MakeSparseInfo(deps, ext, m_renderer->GetStorageImage(),
-                                                          m_renderer->GetStorageImageView(), m_live->previewSinglePrecision);
-    m_live->tracerUnloaded = false;
-
-    const TileRenderer::InitInfo tinfo = MakeTileInfo(deps, ext, TracedBody());
-
-    if (!sceneChanged && sameSize)
-    {
-        // The swapchain was recreated at the SAME size (minimize/restore,
-        // display change). Keep the traced frame: only re-point the composite at
-        // the new output image. Camera history is kept, so nothing restarts.
-        m_tile->RebindOutput(tinfo);
-        m_live->sparse.Resize(sinfo);
-        m_post.dirty = true;
-        InitLivePost();
-        if (m_vr->IsActive())
-            RefreshVRRenderers();
-        LOG_INFO("Swapchain recreated at the same size ({}x{}): kept the traced frame", ext.width, ext.height);
-        return;
-    }
-
-    m_live->sparse.Resize(sinfo);
-    m_tile->Resize(tinfo);
-    m_post.cpu.Resize(ext.width, ext.height);
-    m_post.dirty = true;
-    InitLivePost();
-    // Every caller of HandleResize has the device idle and may have replaced the
-    // sky / mesh buffers, so the per-eye VR renderers need the same rewrite.
-    if (m_vr->IsActive())
-        RefreshVRRenderers();
-    m_camMotion.havePrev = false;
-}
-
 // What EffectiveMode needs from outside the mode state, this frame.
 ModeInputs Application::ModeIn() const
 {

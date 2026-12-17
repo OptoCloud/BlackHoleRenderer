@@ -1,12 +1,14 @@
-// Scene content the user swaps at run time: the imported mesh and the sky. Both replace GPU
-// resources the tracers bind, so each ends in HandleResize (Application.cpp).
+// Scene content the user swaps at run time (the imported mesh and the sky) and HandleResize,
+// which every such swap and every new render size ends in: it re-binds the tracers.
 #include "App/Application.h"
 #include "App/AppParts.h"
 #include "App/AppUtil.h"
+#include "App/Frame/TracerDeps.h"
 #include "Assets/MeshBvh.h"
 #include "FlatSpace/SkyRenderer.h"
 #include "Trace/TracedBodyGpu.h"
 #include "Utils/Log.h"
+#include "VR/VRSystem.h"
 
 #include <array>
 #include <exception>
@@ -15,6 +17,48 @@
 #include <vector>
 
 namespace bhr {
+
+void Application::HandleResize(bool sceneChanged)
+{
+    m_live->skyOnlyDrawn = false;             // the shared target was recreated
+    const VkExtent2D ext     = m_renderer->GetRenderExtent();
+    const VkExtent2D tileExt = m_tile->GetExtent();
+    const bool sameSize = ext.width == tileExt.width && ext.height == tileExt.height;
+
+    // A resize reloads the preview tracer at full size (the unloaded tier re-applies).
+    const TracerDeps deps = Tracers();
+    const SparseRenderer::InitInfo sinfo = MakeSparseInfo(deps, ext, m_renderer->GetStorageImage(),
+                                                          m_renderer->GetStorageImageView(), m_live->previewSinglePrecision);
+    m_live->tracerUnloaded = false;
+
+    const TileRenderer::InitInfo tinfo = MakeTileInfo(deps, ext, TracedBody());
+
+    if (!sceneChanged && sameSize)
+    {
+        // The swapchain was recreated at the SAME size (minimize/restore,
+        // display change). Keep the traced frame: only re-point the composite at
+        // the new output image. Camera history is kept, so nothing restarts.
+        m_tile->RebindOutput(tinfo);
+        m_live->sparse.Resize(sinfo);
+        m_post.dirty = true;
+        InitLivePost();
+        if (m_vr->IsActive())
+            RefreshVRRenderers();
+        LOG_INFO("Swapchain recreated at the same size ({}x{}): kept the traced frame", ext.width, ext.height);
+        return;
+    }
+
+    m_live->sparse.Resize(sinfo);
+    m_tile->Resize(tinfo);
+    m_post.cpu.Resize(ext.width, ext.height);
+    m_post.dirty = true;
+    InitLivePost();
+    // Every caller of HandleResize has the device idle and may have replaced the
+    // sky / mesh buffers, so the per-eye VR renderers need the same rewrite.
+    if (m_vr->IsActive())
+        RefreshVRRenderers();
+    m_camMotion.havePrev = false;
+}
 
 std::string Application::LoadSceneMesh(const std::string& pathIn)
 {
