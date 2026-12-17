@@ -189,6 +189,24 @@ Exit code 0 = pass, 1 = fail (the log and the output folder are kept and their p
 
 Comparing two renders by hand: see [Headless rendering](Headless-Rendering.md#comparing-renders) (final renders are not bit-reproducible).
 
+## Finding repeated code and math
+
+Run the advisory scanner from the repository root with Python 3 and Git.
+
+```
+python tools/find-duplicates.py
+python tools/find-duplicates.py --math --cross-file Source Shaders
+python tools/find-duplicates.py --lines 6 --limit 30 Tests
+```
+
+The default scan looks for eight matching nontrivial lines in tracked C++, CUDA and
+HLSL files, ignoring comments and whitespace within lines. The math scan matches
+assignments and returns with at least three arithmetic operators, allowing renamed
+operands. It preserves operand reuse, constants and order. It cannot prove algebraic
+equivalence or check types, units, coordinate frames or rounding. Groups may overlap.
+Check those details before extracting a helper. Keep independent test references
+and frozen shader baselines separate from production implementations.
+
 ## Adding a test
 
 **CPU test.** Add a `Tests/TestSomething.cpp` with `TEST(Suite, Name)` cases and list it in `add_executable(BlackHoleTests ...)` in `Tests/CMakeLists.txt`. Physics and app logic that should be testable belongs in code with no GPU or GUI dependency. `FarTier.h`, `FlightModel`, `Timeline`, `UiShell` and `Units.h` are written that way for this reason. Do not start a suite name with `Gpu` unless it needs a GPU: the CPU-only filter above relies on that prefix.
