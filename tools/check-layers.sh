@@ -49,6 +49,7 @@ VR	1	-
 Renderer	2	gpu
 Physics	3	cpu
 Sky	3	cpu
+Atmosphere	3	cpu
 Universe	3	cpu
 View	3	cpu
 BlackHole	3	cpu

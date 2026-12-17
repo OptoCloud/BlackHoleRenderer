@@ -11,6 +11,7 @@
 - [Flight mode](Flight-Mode.md)
 - [VR](VR.md)
 - [Sky and starfield](Sky-and-Starfield.md)
+- [Atmosphere](Atmosphere.md)
 - [Post-processing](Post-Processing.md)
 - [VHS](VHS.md)
 - [HDR output](HDR-Output.md)

@@ -108,6 +108,7 @@ Read by `BlackHoleTests` (see [Testing](Testing.md)).
 |---|---|---|
 | `BHR_TEST_GPU` | substring of a device name | Pick the GPU for the GPU suites (for example `llvmpipe`, a software Vulkan device). |
 | `BHR_VHS_DIAG` | set | Print the measured numbers of the `Vhs` suite. |
+| `BHR_ATMO_V12` | set | Run `AtmoReduction.ThreeBinErrorPerPreset` (the three-bin atmosphere error against the 40-bin reference, many minutes on the CPU); skipped otherwise. |
 
 ## Tools
 

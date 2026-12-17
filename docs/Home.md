@@ -40,6 +40,7 @@ Using
 - [Flight mode](Flight-Mode.md): thrusters, stabilised RCS, gravity on the ship, the HUD.
 - [VR](VR.md): SteamVR, the frame-rate governor, controllers.
 - [Sky and starfield](Sky-and-Starfield.md): procedural sky, sky textures, the physical starfield.
+- [Atmosphere](Atmosphere.md): the planet atmosphere model and its spectral CPU reference.
 - [Post-processing](Post-Processing.md): live post FX, the render-mode grade, the PostProcessor CLI, camera stress effects, FlareLab.
 - [VHS](VHS.md): the VHS tape simulation (formats, speeds, wear, what is simulated).
 - [Environment variables](Environment-Variables.md): every `BHR_*` switch.
