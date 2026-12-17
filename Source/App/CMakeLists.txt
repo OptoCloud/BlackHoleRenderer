@@ -30,6 +30,7 @@ add_executable(BlackHoleRenderer
     KeyBindings.cpp
     ApplicationVR.cpp
     ApplicationUI.cpp
+    ApplicationScene.cpp   # mesh import and sky reloads
     Ui/Inspector.cpp
     Ui/SkyPanel.cpp
     Ui/VrPanel.cpp
