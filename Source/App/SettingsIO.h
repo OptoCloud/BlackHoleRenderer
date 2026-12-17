@@ -36,9 +36,11 @@ struct SettingProxies
     std::string displayMode = "auto", ditherMode = "auto";   // DisplaySettings::mode, ::dither
 };
 
-// The settings file's own state: the proxies and the autosave's debounce.
+// The settings file's own state: the file (nothing is written before it was loaded), the
+// proxies and the autosave's debounce.
 struct SettingsStore
 {
+    settings::File     file{"user/settings.json"};
     SettingProxies     proxies;
     settings::Autosave autosave;
     double             autosaveNext = 0.0;   // next poll, glfwGetTime seconds
@@ -63,6 +65,7 @@ struct SettingsRefs
     Camera&          camera;          // look sensitivity
 };
 
+// Save and autosave do nothing until LoadSettings ran (store.file.Loaded()).
 void SaveSettings(SettingsStore& store, const SettingsRefs& r);
 // Save on change: polled a few times a second; writes once the settings have stopped changing
 // for a second (the application writes the rest on exit). `now` in glfwGetTime seconds.

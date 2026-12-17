@@ -133,6 +133,17 @@ bool SaveFile(const std::string& path, const json& j)
     return true;
 }
 
+json File::Load(std::string* warning)
+{
+    m_loaded = true;
+    return LoadFile(m_path, warning);
+}
+
+bool File::Save(const json& j) const
+{
+    return m_loaded && SaveFile(m_path, j);
+}
+
 void Autosave::MarkWritten(std::string text)
 {
     m_written = std::move(text);

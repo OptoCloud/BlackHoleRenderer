@@ -189,6 +189,45 @@ TEST(UserSettings, SaveFileReplacesAtomically)
     EXPECT_EQ(b.count, 8);
 }
 
+// A start-up that fails before the settings were read must not replace the user's file
+// with the defaults: the file is written only after it was loaded.
+TEST(UserSettings, FileNeverLoadedIsNeverWritten)
+{
+    const std::string path = TempPath("gate/settings.json");
+    std::filesystem::remove_all(std::filesystem::path(path).parent_path());
+    Sample user;
+    user.count = 9;
+    json mine;
+    settings::Write(mine, Rows(user));
+    ASSERT_TRUE(settings::SaveFile(path, mine));
+
+    Sample defaults;
+    json fresh;
+    settings::Write(fresh, Rows(defaults));
+    settings::File file(path);
+    EXPECT_FALSE(file.Loaded());
+    EXPECT_FALSE(file.Save(fresh));                 // not loaded: nothing written
+    Sample onDisk;
+    settings::Read(settings::LoadFile(path), Rows(onDisk));
+    EXPECT_EQ(onDisk.count, 9);
+
+    Sample loaded;
+    settings::Read(file.Load(), Rows(loaded));
+    EXPECT_TRUE(file.Loaded());
+    EXPECT_EQ(loaded.count, 9);
+    loaded.count = 4;
+    json changed;
+    settings::Write(changed, Rows(loaded));
+    EXPECT_TRUE(file.Save(changed));
+    Sample after;
+    settings::Read(settings::LoadFile(path), Rows(after));
+    EXPECT_EQ(after.count, 4);
+
+    settings::File missing(TempPath("gate/none/settings.json"));
+    EXPECT_TRUE(missing.Load().is_null());          // a missing file counts as loaded
+    EXPECT_TRUE(missing.Save(changed));
+}
+
 TEST(UserSettings, AutosaveWaitsUntilTheValueRests)
 {
     settings::Autosave a(1.0);

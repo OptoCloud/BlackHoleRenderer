@@ -69,4 +69,24 @@ private:
     double      m_changedAt   = 0.0;
 };
 
+// One settings file that is read once, then written: Save does nothing until Load has run, so
+// an application that fails during start-up, before it read the file (shaders not found, no
+// Vulkan device), cannot replace the user's file with its defaults. A missing or malformed
+// file still counts as loaded: the defaults are then what the user has.
+class File
+{
+public:
+    explicit File(std::string path) : m_path(std::move(path)) {}
+    const std::string& Path() const { return m_path; }
+    bool Loaded() const { return m_loaded; }
+    // LoadFile(Path()); marks the file loaded.
+    nlohmann::json Load(std::string* warning = nullptr);
+    // SaveFile(Path()) once loaded; false without touching the disk before that.
+    bool Save(const nlohmann::json& j) const;
+
+private:
+    std::string m_path;
+    bool        m_loaded = false;
+};
+
 } // namespace bhr::settings

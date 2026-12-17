@@ -35,7 +35,6 @@ namespace bhr {
 // The generic part (rows, clamping, old keys, the debounce) is App/UserSettings.
 // ---------------------------------------------------------------------------
 namespace {
-const char* const kSettingsFile = "user/settings.json";
 
 // One row per setting. A new setting is one more line here (post settings: one line in
 // PostProcessCore/PostSettingsJson's visitor). Never rename a key: add oldPath instead.
@@ -134,16 +133,18 @@ nlohmann::json SettingsJson(SettingsStore& store, const SettingsRefs& r)
 
 void SaveSettings(SettingsStore& store, const SettingsRefs& r)
 {
+    if (!store.file.Loaded())
+        return;   // a start-up that failed before LoadSettings: keep the user's file
     const nlohmann::json j = SettingsJson(store, r);
-    if (settings::SaveFile(kSettingsFile, j))
+    if (store.file.Save(j))
         store.autosave.MarkWritten(j.dump());
     else
-        LOG_WARN("Could not write {}", kSettingsFile);
+        LOG_WARN("Could not write {}", store.file.Path());
 }
 
 void AutosaveSettings(SettingsStore& store, const SettingsRefs& r, double now)
 {
-    if (now < store.autosaveNext)
+    if (!store.file.Loaded() || now < store.autosaveNext)
         return;
     store.autosaveNext = now + 0.25;
     if (store.autosave.Poll(now, SettingsJson(store, r).dump()))
@@ -153,7 +154,7 @@ void AutosaveSettings(SettingsStore& store, const SettingsRefs& r, double now)
 void LoadSettings(SettingsStore& store, const SettingsRefs& r)
 {
     std::string warning;
-    const nlohmann::json j = settings::LoadFile(kSettingsFile, &warning);
+    const nlohmann::json j = store.file.Load(&warning);
     if (!warning.empty())
         LOG_WARN("{}", warning);
     SettingsGather(r, store.proxies);   // missing values keep the current ones
