@@ -69,7 +69,8 @@ struct ShowToast         { std::string text; double seconds = 3.0; };
 struct SetFlightMode     { bool on = false; };
 struct StopShip          {};
 struct LevelShip         {};
-struct FlyToStar         { universe::NearStarInfo star; };
+struct HomeOrbit {};
+struct FlyToStar { universe::NearStarInfo star; bool autopilot = false; int planet = -1; };
 struct RecenterVR        {};
 
 // Timeline.
@@ -95,7 +96,7 @@ using UiCommand = std::variant<std::monostate,
     cmd::PostEdited, cmd::QuickScreenshot, cmd::SetPreviewQuality,
     cmd::EnterRender, cmd::SaveScenario, cmd::LoadScenario, cmd::ApplyPreset, cmd::SetUiState,
     cmd::ApplyShell, cmd::ExitToMenu, cmd::Quit, cmd::Relaunch, cmd::ShowToast,
-    cmd::SetFlightMode, cmd::StopShip, cmd::LevelShip, cmd::FlyToStar, cmd::RecenterVR,
+    cmd::SetFlightMode, cmd::StopShip, cmd::LevelShip, cmd::HomeOrbit, cmd::FlyToStar, cmd::RecenterVR,
     cmd::TogglePlay, cmd::StopPlayback, cmd::SeekTimeline, cmd::AddKey, cmd::SetKey,
     cmd::LoadSceneMesh, cmd::ReloadSkyProcedural, cmd::ReloadSkyEquirect, cmd::ReloadSkyMergedCube,
     cmd::ReloadSkyCubeFaces>;

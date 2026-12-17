@@ -47,6 +47,17 @@ constexpr uint64_t kIdHashMask  = (uint64_t{1} << kIdKindShift) - 1;
     return x ^ (x >> 31);
 }
 
+// Convert already mixed bits without taking an extra RNG step.
+[[nodiscard]] constexpr double UnitFromBits(uint64_t bits)
+{
+    return static_cast<double>(bits >> 11) * 0x1.0p-53;
+}
+
+[[nodiscard]] constexpr double UnitFromKey(uint64_t key)
+{
+    return UnitFromBits(IdMix(key));
+}
+
 // A per-kind constant folded into the hash, so a star and a planet with the same tier, cell and
 // index still differ in their hash bits (not only in the kind bits).
 [[nodiscard]] constexpr uint64_t KindSalt(Kind k)

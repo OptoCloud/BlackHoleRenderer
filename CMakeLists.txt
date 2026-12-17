@@ -60,6 +60,21 @@ find_package(nlohmann_json REQUIRED)
 find_package(GTest REQUIRED)
 find_package(OpenEXR CONFIG REQUIRED)
 find_package(Threads REQUIRED)
+
+option(BHR_SIMD "Use Highway CPU dispatch for bulk pixel conversions" ON)
+option(BHR_TERRAIN_SIMD "Dispatch continental terrain noise to Highway CPU targets" OFF)
+if(BHR_SIMD OR BHR_TERRAIN_SIMD)
+    find_package(hwy CONFIG REQUIRED)
+endif()
+
+# Keep target-specific code in its own TU. No global CPU flags or fused
+# operations: scalar terrain and image cache results must remain portable.
+function(bhr_highway_source target source)
+    target_link_libraries(${target} PRIVATE hwy::hwy)
+    set_source_files_properties("${source}" PROPERTIES
+        COMPILE_DEFINITIONS "HWY_TARGET_INCLUDE=\"${target}/${source}\""
+        COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>")
+endfunction()
 find_package(Stb REQUIRED)   # stb_image / stb_image_write headers (Assets)
 find_package(CLI11 CONFIG REQUIRED)   # command-line parsing (header-only; .cpp files only)
 # nativefiledialog-extended (native file dialogs, used by the App's sky panel).

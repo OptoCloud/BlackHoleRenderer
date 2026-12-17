@@ -1,4 +1,5 @@
 #include "Universe/Generator.h"
+#include "Universe/ObjectId.h"
 
 #include <algorithm>
 #include <cmath>
@@ -9,21 +10,13 @@ namespace {
 
 // ---- A stateless seeded generator: splitmix64 ----
 
-uint64_t Mix(uint64_t x)
-{
-    x += 0x9e3779b97f4a7c15ull;
-    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
-    x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
-    return x ^ (x >> 31);
-}
-
 uint64_t Hash(uint64_t seed, int64_t a, int64_t b, int64_t c, uint64_t d = 0)
 {
-    uint64_t h = Mix(seed);
-    h = Mix(h ^ static_cast<uint64_t>(a));
-    h = Mix(h ^ static_cast<uint64_t>(b));
-    h = Mix(h ^ static_cast<uint64_t>(c));
-    h = Mix(h ^ d);
+    uint64_t h = detail::IdMix(seed);
+    h = detail::IdMix(h ^ static_cast<uint64_t>(a));
+    h = detail::IdMix(h ^ static_cast<uint64_t>(b));
+    h = detail::IdMix(h ^ static_cast<uint64_t>(c));
+    h = detail::IdMix(h ^ d);
     return h;
 }
 
@@ -31,8 +24,8 @@ struct Rng
 {
     uint64_t s;
     explicit Rng(uint64_t seed) : s(seed) {}
-    uint64_t Next() { s += 0x9e3779b97f4a7c15ull; return Mix(s); }
-    double   U()    { return static_cast<double>(Next() >> 11) * (1.0 / 9007199254740992.0); }   // [0, 1)
+    uint64_t Next() { s += 0x9e3779b97f4a7c15ull; return detail::IdMix(s); }
+    double   U()    { return detail::UnitFromBits(Next()); }   // [0, 1)
     double   Normal()
     {
         const double u1 = 1.0 - U();                 // (0, 1]
@@ -119,7 +112,7 @@ double EllipticalShape(const Galaxy& g, const DVec3& x)
 Galaxy MilkyWay()
 {
     Galaxy g;
-    g.seed       = Mix(0x4d494c4b59574159ull);       // "MILKYWAY"
+    g.seed       = detail::IdMix(0x4d494c4b59574159ull);       // "MILKYWAY"
     g.cell       = Cell{};
     g.index      = 0;
     g.centre     = CellPos{};

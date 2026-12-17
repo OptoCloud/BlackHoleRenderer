@@ -21,10 +21,86 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 
 namespace bhr {
+
+namespace {
+// Azimuthal equidistant scope. Forward at centre, abeam halfway, aft at the rim.
+// Use the unboosted sky so aberration cannot collapse the bearings.
+void DrawNavigation(const UiView& v, const FlightModel& flight, const CabinPose* cabin)
+{
+    const auto [o, d, scale, fonts, h] = BeginHud();
+    const float s = cabin ? std::min(d.x/1600,d.y/900)*730/(730-cabin->eye.z) : std::min({scale, d.x / 360.f, d.y / 360.f});
+    const float r = 38 * s;
+    const auto center = cabin ? cabin->Project(1263,785,730) : Vec2(0);
+    const ImVec2 c = cabin ? ImVec2(o.x+d.x*center.x,o.y+d.y*center.y)
+                           : ImVec2(o.x+d.x*.5f-101*s,o.y+d.y-57*s);
+    auto* dl = h.dl;
+    const ImU32 cyan = ui::DisplayU32(0.35f, 0.94f, 1.0f);
+    const ImU32 gold = ui::DisplayU32(1.0f, 0.76f, 0.29f);
+    const ImU32 white = ui::DisplayU32(0.86f, 0.92f, 0.97f);
+    const ImU32 grid = IM_COL32(135, 196, 216, 105);
+    if (!cabin) dl->AddRectFilled({c.x-49*s,c.y-47*s}, {c.x+251*s,c.y+47*s}, IM_COL32(3, 12, 22, 229), 9*s);
+    dl->AddCircle(c, r, grid, 64);
+    dl->AddCircle(c, r/2, grid, 48);
+    dl->AddLine({c.x-r,c.y},{c.x+r,c.y},grid);
+    dl->AddLine({c.x,c.y-r},{c.x,c.y+r},grid);
+    auto bearing = [&](const DVec3& p) {
+        const double x = glm::dot(p, v.viewR), y = -glm::dot(p, v.viewU);
+        const double length = std::hypot(x,y);
+        const float radius = r * static_cast<float>(std::atan2(length, glm::dot(p, v.viewF)) / PI);
+        if (length <= 1e-12 * glm::length(p)) return ImVec2(c.x, c.y + radius);
+        return ImVec2(c.x + radius * static_cast<float>(x/length), c.y + radius * static_cast<float>(y/length));
+    };
+    for (size_t i = 0; i < v.contactCount; ++i)
+        dl->AddCircleFilled(bearing(v.contacts[i].rel), 1.8f*s, white);
+    if (glm::length(flight.mom) > 0)
+        dl->AddCircle(bearing(flight.mom), 4*s, cyan, 16, 1.6f*s);
+    auto line = [&](float y, ImU32 color, const char* text) {
+        h.Text(fonts.mono, (cabin ? 14.f : 12.f)*s, {c.x+49*s,c.y+y*s}, color, text);
+    };
+    std::array<char,96> buf{};
+    const auto& course = flight.course;
+    if (course.Active())
+    {
+        const auto p = bearing(course.target);
+        dl->AddQuad({p.x,p.y-7*s},{p.x+7*s,p.y},{p.x,p.y+7*s},{p.x-7*s,p.y},gold,2*s);
+        using Phase = StarCourse::Phase;
+        const char* phase = course.Warping() ? course.action : course.phase == Phase::Arrest ? "ARREST" : course.phase == Phase::Accelerate ?
+            "BOOST" : course.phase == Phase::Cruise ? "CRUISE" : "BRAKE";
+        FormatTo(buf, "{}  {}", course.name, phase);
+        line(-34, gold, buf.data());
+        const double pc = glm::length(course.target) / course.unitsPc;
+        if (pc < 0.01) FormatTo(buf, "{:.4g} AU", pc * universe::kAuPerPc);
+        else FormatTo(buf, "{:.4g} pc", pc);
+        line(-15, white, buf.data());
+        if (course.Warping())
+        {
+            const double x = glm::dot(course.force,v.viewR), y = glm::dot(course.force,v.viewU);
+            const double z = glm::dot(course.force,v.viewF);
+            const char* axis = std::abs(z)>0.7 ? (z>0 ? "MAIN" : "RETRO") :
+                std::abs(x)>std::abs(y) ? (x>0 ? "RIGHT" : "LEFT") : (y>0 ? "UP" : "DOWN");
+            FormatTo(buf,"{}  {:.0f}%", course.stage == StarCourse::Stage::Transit ? "DRIVE" :
+                course.stage == StarCourse::Stage::Charge ? "CHARGE" :
+                glm::length(course.force)>0 ? axis : "RCS",100*std::min(1.,course.power));
+        }
+        else FormatTo(buf, "ETA  {:.1f} s", course.remaining / flight.timeRate);
+        line(3, white, buf.data());
+    }
+    else
+    {
+        line(-34, white, "NAV   /   MANUAL");
+        FormatTo(buf, "{} nearby stars", v.contactCount);
+        line(-15, white, buf.data());
+        FormatTo(buf, "Gamma  {:.4g}", std::hypot(1.0, glm::length(flight.mom)));
+        line(3, white, buf.data());
+    }
+    line(22, cyan, "O velocity   /   aft rim");
+}
+} // namespace
 
 void DrawHud(const UiView& view, HudState& hud, const shell::State& shellState, const SidePanelState& panel,
              const Timeline& timeline, TimelinePlayer& player, const FlightModel& flight, UiCommands& cmds)
@@ -73,16 +149,18 @@ void DrawHud(const UiView& view, HudState& hud, const shell::State& shellState, 
 
     const bool menu = shellState.ui == shell::UiState::Menu || panel.anim > 0.0f;
     const bool flying = shellState.ui == shell::UiState::Fly && !view.jobActive;
+    if (flying && realtime && hud.showCockpit && view.flightActive)
+        DrawCockpit(view, hud, flight);
     if (menu || view.jobActive)
         DrawStatusBar(view, hud);
     else if (hud.showCorner)
     {
-        // Flight instruments belong to flight mode only.
-        if (!realtime)          DrawRenderProgressHud(view, hud);
+        if (!realtime) DrawRenderProgressHud(view, hud);
         else if (view.flightActive) DrawCornerHud(view, hud);
     }
-    if (flying && realtime && hud.showCockpit && view.flightActive)
-        DrawCockpit(view, hud, flight);
+    if (flying && realtime && view.flightActive && (flight.course.Active() ||
+        (hud.showCockpit && view.flightSpeedDeficit <= 0.01)))
+        DrawNavigation(view, flight, hud.showCockpit && hud.showCabin && !view.vrHud ? &hud.cabin : nullptr);
     shell::OverlayInputs ov;
     ov.s = shellState;
     ov.jobActive = view.jobActive;

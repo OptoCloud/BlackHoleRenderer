@@ -2,6 +2,7 @@
 # structs in State/ and their free functions.
 add_library(AppCore STATIC
     Timeline.cpp
+    OrbitalMaps.cpp
     FlightModel.cpp
     ExportMetadata.cpp   # observer, ship, forces and time blocks of the EXR metadata
     UserSettings.cpp

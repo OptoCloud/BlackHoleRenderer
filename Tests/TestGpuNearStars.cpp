@@ -5,6 +5,7 @@
 #include "GpuHarness.h"
 
 #include "Universe/NearStars.h"
+#include <cstring>
 #include <fmt/format.h>
 
 using namespace GpuHarness;
@@ -245,6 +246,57 @@ TEST(GpuShaders, StarfieldShiftsThePhotosphereAtFixedRadius)
         // The float exponent reaches 45, amplifying roundoff in T by up to 45x.
         EXPECT_NEAR(0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2], expected, 2e-5 * expected) << g;
     }
+}
+
+TEST(GpuShaders, SystemSphereHasLambertPhaseAndFiniteLimb)
+{
+    REQUIRE_GPU();
+    auto packed = Pack({{Unit(1,0,0), 5e-8, -1e-8, true}}, 0);
+    packed.stars[5] = -1;
+    auto& gpu = GpuContext::Get();
+    auto buf = gpu.MakeAddressBuffer(packed.ByteSize());
+    if (!buf.address) GTEST_SKIP() << "no bufferDeviceAddress";
+    packed.Write(buf.mapped);
+    std::vector<In> in;
+    for (double y : {0., 0.12, 0.21})
+    {
+        In c{};
+        c.v[0] = {std::sqrt(1-y*y), y, 0, 1e-4};
+        c.v[1] = {0,0,0,1};
+        c.v[2] = {20, double(packed.bins), double(buf.address & 0xffffffffull), double(buf.address >> 32)};
+        in.push_back(c);
+    }
+    const auto out = gpu.Run(TEST_NEARSTAR, in);
+    gpu.Free(buf);
+    ASSERT_EQ(out.size(), 3u);
+    // At sin(theta)=0.12 the impact is 0.6 radii and the chord half-length 0.8.
+    EXPECT_NEAR(out[0].v[0][0], 0.5, 1e-6);
+    EXPECT_NEAR(out[1].v[0][0], 0.5*(5*0.12*0.12 + 0.8*std::sqrt(1-0.12*0.12)), 2e-6);
+    EXPECT_EQ(out[2].v[0][0], 0);
+}
+
+TEST(GpuShaders, OrbitalMapWrapsLongitudeAndFiltersLinearLight)
+{
+    REQUIRE_GPU();
+    // Looking down +Z, the disc centre has normal -Z at the longitude seam.
+    auto packed = Pack({{Unit(0,0,1),5e-8,-1e-8,true}},-8);
+    const std::array<uint32_t,9> map{4, 255,0,0,0, 0,0,0,255u<<8};
+    auto& gpu = GpuContext::Get();
+    auto buf = gpu.MakeAddressBuffer(packed.ByteSize()+sizeof(map));
+    if (!buf.address) GTEST_SKIP() << "no bufferDeviceAddress";
+    packed.Write(buf.mapped);
+    std::memcpy(static_cast<unsigned char*>(buf.mapped)+packed.ByteSize(),map.data(),sizeof(map));
+    In c{};
+    c.v[0] = {0,0,1,1e-4};
+    c.v[1] = {0,0,0,1};
+    c.v[2] = {20,double(packed.bins),double(buf.address & 0xffffffffull),double(buf.address >> 32)};
+    const auto out = gpu.Run(TEST_NEARSTAR, std::vector<In>{c});
+    gpu.Free(buf);
+    ASSERT_EQ(out.size(),1u);
+    // Four equal weights, with one red and one green texel at radiance 4.
+    EXPECT_NEAR(out[0].v[0][0],1.,2e-6);
+    EXPECT_NEAR(out[0].v[0][1],1.,2e-6);
+    EXPECT_EQ(out[0].v[0][2],0);
 }
 
 TEST(GpuShaders, StarfieldShiftedCullPreservesPatchLight)

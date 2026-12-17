@@ -73,6 +73,7 @@ private:
     universe::TierAnchors Anchors() const { return universe::TierAnchors{&m_galaxy, &m_host, nullptr}; }
 
     universe::Location        m_loc;
+    DVec3                     m_residualPc{0.0};
     universe::GalaxyAnchor    m_galaxy;
     universe::StarAnchor      m_host;
     glm::dmat3                m_galaxyToTier{1.0};
@@ -144,6 +145,7 @@ inline void UniverseNav::Place(const DVec3& rel)
     }
     universe::UpdateTier(l, Anchors());
     m_loc = l;
+    m_residualPc = DVec3(0);
 }
 
 inline DVec3 UniverseNav::HoleRelative() const
@@ -179,6 +181,7 @@ inline void UniverseNav::Move(const DVec3& delta)
     if (!Finite(delta))
         return;
     const universe::Location before = m_loc;
+    DVec3 residual(0);
     switch (m_loc.tier)
     {
     case Tier::System:
@@ -186,15 +189,23 @@ inline void UniverseNav::Move(const DVec3& delta)
         universe::Move(m_loc, delta / UnitsPerAu());
         break;
     case Tier::Galaxy:
-        universe::Move(m_loc, delta / UnitsPerPc());
+    {
+        // Tiny thruster steps can be smaller than one ulp of a kiloparsec
+        // cell offset. Carry the lost displacement into the next addition.
+        const DVec3 step = delta / UnitsPerPc() + m_residualPc;
+        universe::Move(m_loc, step);
+        residual = step - universe::Sub(m_loc.galaxy,before.galaxy,universe::kGalaxyGrid);
         break;
+    }
     case Tier::Universe:
         universe::Move(m_loc, delta / (UnitsPerPc() * universe::kPcPerMpc));
         break;
     }
     universe::UpdateTier(m_loc, Anchors());
     if (!Finite(HoleRelative()))
-        m_loc = before;                     // a move past what the tiers hold: keep the last place
+        m_loc = before;
+    else
+        m_residualPc = m_loc.tier==Tier::Galaxy ? residual : DVec3(0);                     // a move past what the tiers hold: keep the last place
 }
 
 inline DVec3 UniverseNav::GalaxyPositionPc() const

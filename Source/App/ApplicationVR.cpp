@@ -289,7 +289,8 @@ void Application::UpdateVRControls()
     const double sens = std::max(m_scene.camera.GetLookSensitivity(), 1e-9) * std::max(static_cast<double>(m_flight.mouse), 1e-9);
     const double yawAccel = glm::radians(static_cast<double>(m_vrs->set.turnRate)) * 4.0;
     const double yawInput = tx * yawAccel * dt / sens;
-    if (const char* msg = StepShip(m_flight, m_scene, TracedBody(), dt, keys, yawInput, 0.0, 0.0, L.trigger > 0.5f, &thrustDir))
+    if (const char* msg = StepShip(m_flight, m_scene, TracedBody(), dt, keys, yawInput, 0.0, 0.0, L.trigger > 0.5f, &thrustDir,
+                                   m_nearStarsOn && TracedBody().skyProcedural ? &m_nearStars->Field() : nullptr))
         ShowToast(msg, 6.0);
 }
 

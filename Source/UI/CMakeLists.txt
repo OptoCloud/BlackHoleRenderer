@@ -2,6 +2,8 @@
 # and the shared look / small widgets (UiKit).
 add_library(UI STATIC
     ImGuiBackend.cpp
+    Cabin.cpp
+    CabinMesh.cpp
     UiKit.cpp
     PauseMenu.cpp
 )

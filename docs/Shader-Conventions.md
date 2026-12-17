@@ -6,14 +6,14 @@ rebuilding) on [Building](Building.md); the GPU test harness on [Testing](Testin
 
 ## Compilation
 
-- All shaders are HLSL compute shaders, compiled to SPIR-V by DXC: profile `cs_6_6`,
+- DXC compiles HLSL to SPIR-V. The default is `cs_6_6`. The suffixes
+  `.vert.hlsl` and `.frag.hlsl` select `vs_6_6` and `ps_6_6`. Flags include
   `-spirv -fspv-target-env=vulkan1.3 -fvk-use-dx-layout`, include root `Shaders/`, entry
   point `main` (`cmake/CompileShaders.cmake`). Release builds use `-O3`; a single-config
   Debug build uses `-Zi -Od`.
 - A new entry-point shader is one more line in `BHR_SHADERS` there. It compiles to
   `build/Shaders/<folder>/<name>.spv`, which the build copies to `<bin dir>/Shaders/`.
-- Every shader depends on every `.hlsl` / `.hlsli`, so an include edit rebuilds all
-  shaders. There is no hot reload.
+- DXC depfiles track the includes used by each entry point. There is no hot reload.
 - Entry points are `.hlsl`; pure includes are `.hlsli` or `.hlsl` (both are used).
 - Shader files are pure ASCII, comments included: a non-ASCII character in a comment has
   silently broken compilation.

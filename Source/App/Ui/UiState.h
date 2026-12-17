@@ -4,6 +4,7 @@
 // step, the HUD and the side panel.
 
 #include "UI/UiKit.h"
+#include "UI/CabinPose.h"
 
 #include <array>
 #include <cstddef>
@@ -50,8 +51,10 @@ struct StartupUI
 // The HUD (App/Ui/Hud.cpp and the painters next to it).
 struct HudState
 {
+    CabinPose   cabin;
+    bool        showCabin = false;
     bool        showCorner  = true;     // corner HUD while flying
-    bool        showCockpit = false;    // cockpit overlay (H)
+    bool        showCockpit = true;    // cockpit overlay (H)
     bool        showStats   = false;    // frame counter and graphs (F3)
     int         distUnit    = 0;        // units::Dist (0 = Auto)
     int         speedUnit   = 0;        // units::Speed (0 = Auto)

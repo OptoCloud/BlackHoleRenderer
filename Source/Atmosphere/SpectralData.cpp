@@ -1,3 +1,4 @@
+#include "Utils/PhysicalConstants.h"
 #include "Atmosphere/SpectralData.h"
 
 #include "Atmosphere/AtmoMath.h"
@@ -115,7 +116,7 @@ double No2CrossSection(double l)
 
 double SolarIrradiance(double lambdaNm)
 {
-    const double T = 5772.0, h = 6.62607015e-34, c = 299792458.0, k = kBoltzmann, sigma = 5.670374419e-8;
+    const double T = 5772.0, h = 6.62607015e-34, c = physical::kLightSpeed, k = kBoltzmann, sigma = 5.670374419e-8;
     const double lam = lambdaNm * 1e-9;
     const double B = 2.0 * h * c * c / (std::pow(lam, 5) * (std::exp(h * c / (lam * k * T)) - 1.0));   // W / sr / m^2 / m
     return 1361.0 * kPi * B / (sigma * T * T * T * T) * 1e-9;

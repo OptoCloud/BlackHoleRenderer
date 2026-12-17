@@ -399,3 +399,19 @@ TEST(FlightModel, OrbitIsIndependentOfFrameRateAndTimeRate)
         EXPECT_LT(glm::length(r.ship.ship - first), 1e-10 * glm::length(first)) << run.dt;
     }
 }
+
+TEST(FlightModel, BoostAndPartialBrakeTravelMatchTheWorldline)
+{
+    Rig r(DVec3(50,0,0));
+    r.ship.thrust = .25f;
+    r.ship.timeRate = 1;
+    r.keys[CameraKey_Forward] = true;
+    r.Step(2);
+    const double leg = (std::cosh(.5)-1)/.25;
+    EXPECT_NEAR(r.ship.lastMove.x, leg, 1e-13);
+    r.keys[CameraKey_Forward] = false;
+    const DVec3 stick(0);
+    r.ship.Update(r.cam,r.bp,3,r.keys,0,0,0,true,&stick);
+    EXPECT_NEAR(r.ship.lastMove.x, leg, 1e-13);
+    EXPECT_EQ(r.ship.mom,DVec3(0));
+}

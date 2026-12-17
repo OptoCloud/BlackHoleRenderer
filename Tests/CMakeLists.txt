@@ -19,12 +19,16 @@ add_executable(BlackHoleTests
     TestModeState.cpp
     TestFrameView.cpp
     TestShipState.cpp
+    TestPixelConversion.cpp
     TestChangeWatch.cpp
     TestTimelinePlayer.cpp
     TestPostState.cpp
     TestUniverseCoords.cpp
     TestUniverseTiers.cpp
     TestUniverseGenerator.cpp
+    TestPlanetSystem.cpp
+    TestGpuGrove.cpp
+    ../Source/Tools/TerrainRaster.cpp
     TestUniverseNav.cpp
     TestUnitCosts.cpp
     TestUniverseNearStars.cpp
@@ -141,5 +145,14 @@ if(TARGET BlackHoleRenderer)
 endif()
 if(TARGET Shaders)
     add_dependencies(BlackHoleTests Shaders)
+endif()
+if(BHR_SIMD OR BHR_TERRAIN_SIMD)
+    target_link_libraries(BlackHoleTests PRIVATE hwy::hwy)
+endif()
+if(BHR_SIMD)
+    set_source_files_properties(TestPixelConversion.cpp PROPERTIES COMPILE_DEFINITIONS BHR_SIMD=1)
+endif()
+if(BHR_TERRAIN_SIMD)
+    set_source_files_properties(TestPlanetSystem.cpp PROPERTIES COMPILE_DEFINITIONS BHR_TERRAIN_SIMD=1)
 endif()
 gtest_discover_tests(BlackHoleTests)

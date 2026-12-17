@@ -2,6 +2,7 @@
 // write. The per-format encoders are ImageWritePng/Tiff/Jxl/Avif.cpp.
 
 #include "Assets/ImageWrite.h"
+#include "Utils/PixelConversion.h"
 #include "Assets/ImageWriteDetail.h"
 
 #include <fmt/format.h>
@@ -111,13 +112,7 @@ std::string_view Unsupported(PictureFormat f, ColorSpace c)
 std::vector<float> HalfToFloat(std::span<const geo::Half4> pixels)
 {
     std::vector<float> out(pixels.size() * 4);
-    for (size_t i = 0; i < pixels.size(); ++i)
-    {
-        out[i * 4 + 0] = geo::HalfBitsToFloat(pixels[i].x);
-        out[i * 4 + 1] = geo::HalfBitsToFloat(pixels[i].y);
-        out[i * 4 + 2] = geo::HalfBitsToFloat(pixels[i].z);
-        out[i * 4 + 3] = geo::HalfBitsToFloat(pixels[i].w);
-    }
+    geo::UnpackHalfPixels(pixels, out);
     return out;
 }
 

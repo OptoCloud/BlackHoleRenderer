@@ -151,6 +151,7 @@ public:
     /// headset's lenses never show the pixel (VR/HiddenAreaMask.h). It covers the full view
     /// at any active extent. Those pixels are written black and never traced. nullptr
     /// removes it. Setup-time call: it waits for the device to go idle.
+    void SetCockpit(bool on) { if (on != m_cockpit) { m_cockpit = on; Invalidate(); } }
     void SetHiddenAreaMask(const uint8_t* mask, uint32_t width, uint32_t height);
     [[nodiscard]] bool HasHiddenAreaMask() const { return m_hiddenMaskW != 0; }
 
@@ -197,6 +198,7 @@ private:
     Buffer m_sampleListBuf;     // uint[width*height]
     Buffer m_sampleCountBuf;    // uint[4]: count, indirectX, indirectY, indirectZ
     Buffer m_hiddenMaskBuf;     // 1 bit per mask pixel (one zero word without a mask)
+    bool m_cockpit = false;
     uint32_t m_hiddenMaskW = 0; // 0 = no mask
     uint32_t m_hiddenMaskH = 0;
 

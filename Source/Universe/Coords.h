@@ -33,6 +33,7 @@
 // the frames are taken to be at rest relative to each other, so a handoff leaves it alone.
 // The galaxies' and stars' own motion is a later addition.
 
+#include "Utils/PhysicalConstants.h"
 #include "Utils/Math.h"
 
 #include <cmath>
@@ -40,8 +41,8 @@
 
 namespace bhr::universe {
 
-constexpr double kMetersPerAu  = 1.495978707e11;
-constexpr double kMetersPerPc  = 3.0856775814913673e16;
+using physical::kMetersPerAu;
+using physical::kMetersPerPc;
 constexpr double kPcPerMpc     = 1.0e6;
 constexpr double kAuPerPc      = kMetersPerPc / kMetersPerAu;   // about 206265
 

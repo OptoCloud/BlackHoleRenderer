@@ -12,7 +12,7 @@
 [[vk::binding(0, 0)]] ConstantBuffer<CameraData> camera;
 
 // Set 0, binding 1: Output storage image
-[[vk::binding(1, 0)]] RWTexture2D<float4> OutputImage;
+[[vk::binding(1, 0)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> OutputImage;
 
 // Set 1, binding 0: Sky cubemap (sampled image)
 [[vk::binding(0, 1)]] TextureCube<float4> SkyCubemap;
@@ -48,12 +48,19 @@ float3 PointLight(float3 rayDir)
     return pc.glowPt.rgb * (exp(-0.5 * s2 / sig2) / (6.2831853 * sig2));
 }
 
+#include "CockpitMask.hlsli"
+
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
     if (id.x >= pc.width || id.y >= pc.height)
         return;
 
+    if (pc.pad0 != 0 && BehindConsole(id.xy, pc.width, pc.height))
+    {
+        OutputImage[id.xy] = float4(0,0,0,1);
+        return;
+    }
     float3 rayDir = ReconstructWorldRay(id.xy, float2(pc.width, pc.height), camera.invViewProj);
     float pixelAngle = SkyPixelAngle(float2(id.xy), rayDir, float2(pc.width, pc.height), camera.invViewProj);
 

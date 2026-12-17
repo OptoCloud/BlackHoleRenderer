@@ -15,16 +15,22 @@ set(SHADER_OUTPUT_DIR "${CMAKE_BINARY_DIR}/Shaders")
 # edit to an included header (GeodesicKS.hlsl, Post/PostBloom.hlsli, ...) rebuilds exactly
 # the entry points that include it, also when an #include line is added or removed.
 
-function(compile_hlsl_compute SOURCE_FILE ENTRY_POINT)
+function(compile_hlsl SOURCE_FILE ENTRY_POINT)
     cmake_path(RELATIVE_PATH SOURCE_FILE BASE_DIRECTORY "${SHADER_SOURCE_DIR}" OUTPUT_VARIABLE REL_PATH)
-    cmake_path(REPLACE_EXTENSION REL_PATH ".spv" OUTPUT_VARIABLE SPV_REL)
+    cmake_path(REPLACE_EXTENSION REL_PATH LAST_ONLY ".spv" OUTPUT_VARIABLE SPV_REL)
     set(OUTPUT_FILE "${SHADER_OUTPUT_DIR}/${SPV_REL}")
 
     get_filename_component(OUTPUT_DIR "${OUTPUT_FILE}" DIRECTORY)
     file(MAKE_DIRECTORY "${OUTPUT_DIR}")
 
+    set(profile cs_6_6)
+    if(SOURCE_FILE MATCHES "[.]vert[.]hlsl$")
+        set(profile vs_6_6)
+    elseif(SOURCE_FILE MATCHES "[.]frag[.]hlsl$")
+        set(profile ps_6_6)
+    endif()
     set(DXC_FLAGS
-        -T cs_6_6
+        -T ${profile}
         -E ${ENTRY_POINT}
         -spirv
         -fspv-target-env=vulkan1.3
@@ -62,6 +68,19 @@ endfunction()
 
 # Entry-point shaders: one .spv each, entry point main. Add a file by adding a line.
 set(BHR_SHADERS
+    Composite/Cabin.vert.hlsl
+    Composite/Cabin.frag.hlsl
+    Planet/Tree.vert.hlsl
+    Planet/Tree.frag.hlsl
+    Planet/Grove.vert.hlsl
+    Planet/Grove.frag.hlsl
+    Planet/Canopy.vert.hlsl
+    Planet/Canopy.frag.hlsl
+    Planet/Crown.vert.hlsl
+    Planet/Crown.frag.hlsl
+    Planet/CrownResolve.hlsl
+    Planet/Terrain.vert.hlsl
+    Planet/Terrain.frag.hlsl
     # Sky passes
     FlatSpace/SkyBackground.hlsl
     FlatSpace/StarGen.hlsl
@@ -126,7 +145,7 @@ set(BHR_SHADERS
 )
 set(ALL_SPIRV_OUTPUTS "")
 foreach(shader IN LISTS BHR_SHADERS)
-    compile_hlsl_compute("${SHADER_SOURCE_DIR}/${shader}" "main")
+    compile_hlsl("${SHADER_SOURCE_DIR}/${shader}" "main")
 endforeach()
 
 add_custom_target(Shaders ALL DEPENDS ${ALL_SPIRV_OUTPUTS})

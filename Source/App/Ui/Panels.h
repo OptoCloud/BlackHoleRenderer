@@ -47,7 +47,7 @@ bool RenderStateText(const UiView& v, char* buf, std::size_t n, bool job);
 void DrawStatusBar(const UiView& v, const HudState& hud);           // menu open / job running
 void DrawRenderProgressHud(const UiView& v, const HudState& hud);   // full render: progress, then a clean picture
 void DrawCornerHud(const UiView& v, const HudState& hud);           // layout B: flying in a realtime view
-void DrawCockpit(const UiView& v, const HudState& hud, const FlightModel& flight);   // layout D: optional, H
+void DrawCockpit(const UiView& v, HudState& hud, const FlightModel& flight);   // layout D: optional, H
 
 // Everything drawn over the view in the current state (App/Ui/Hud.cpp).
 void DrawHud(const UiView& view, HudState& hud, const shell::State& shellState, const SidePanelState& panel,

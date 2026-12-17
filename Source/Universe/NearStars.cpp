@@ -39,25 +39,31 @@ std::string StarDesignation(uint64_t id)
 
 std::vector<NearStarInfo> NearStarField::Nearest(const DVec3& cam, const glm::dmat3& m, size_t n) const
 {
-    std::vector<NearStarInfo> all;
-    all.reserve(m_cache.size());
+    std::vector<NearStarInfo> result(std::min(n, m_cache.size()));
+    NearestInto(cam, m, result);
+    return result;
+}
+
+// The cockpit requests eight contacts every frame. Keep just the closest in caller storage.
+size_t NearStarField::NearestInto(const DVec3& cam, const glm::dmat3& m, std::span<NearStarInfo> out) const
+{
+    if (out.empty()) return 0;
+    size_t count = 0;
     for (const Cached& c : m_cache)
     {
-        NearStarInfo s;
-        s.id       = c.id;
-        s.rel      = m * (c.pos - cam);
-        s.distPc   = glm::length(s.rel);
-        s.lum      = c.lum;
-        s.temp     = c.temp;
-        s.radiusPc = NearStarRadiusPc(c.lum, c.temp);
-        s.cls      = SpectralClass(c.temp);
-        all.push_back(s);
+        const DVec3 offset = c.pos - cam;
+        const double distance = glm::length(offset);
+        if (count == out.size() && distance >= out.back().distPc) continue;
+        if (count < out.size()) ++count;
+        size_t i = count - 1;
+        while (i && distance < out[i - 1].distPc)
+        {
+            out[i] = out[i - 1];
+            --i;
+        }
+        out[i] = {c.id, m * offset, distance, c.lum, c.temp, NearStarRadiusPc(c.lum, c.temp), SpectralClass(c.temp)};
     }
-    n = std::min(n, all.size());
-    std::partial_sort(all.begin(), all.begin() + n, all.end(),
-                      [](const NearStarInfo& a, const NearStarInfo& b) { return a.distPc < b.distPc; });
-    all.resize(n);
-    return all;
+    return count;
 }
 
 double NearStarRadiusPc(double L, double T)
@@ -89,6 +95,7 @@ void NearStarBuffer::Write(void* dst) const
 void NearStarField::Build(const Galaxy& g, const DVec3& cam, const glm::dmat3& modelToTier,
                           double radiusPc, int bins, NearStarBuffer& out)
 {
+    out.bodies = {};
     out.bins = bins;
     out.count = 0;
     out.stars.clear();
@@ -125,7 +132,7 @@ void NearStarField::Build(const Galaxy& g, const DVec3& cam, const glm::dmat3& m
                     {
                         const DVec3 pos = DVec3(double(s.cell.x), double(s.cell.y), double(s.cell.z)) * kStarCellPc + s.off;
                         if (glm::length(pos - cam) <= R)
-                            m_cache.push_back({pos, s.luminositySolar, s.temperatureK, s.id});
+                            m_cache.push_back({pos, s.luminositySolar, s.temperatureK, s.id, s.massSolar, s.radiusSolar});
                     }
         m_cacheCentre = cam;
         m_cacheRadius = R;
@@ -148,6 +155,27 @@ void NearStarField::Build(const Galaxy& g, const DVec3& cam, const glm::dmat3& m
         const bool close = NearStarRadiusPc(c.lum, c.temp) / d > kNearStarCloseRad;
         items.push_back({rel, c.lum, c.temp, close ? static_cast<int>(nb) : NearStarBin(rel / d, bins)});
     }
+    // Only the closest system needs resolved bodies. Keep their positions in
+    // double until after subtracting the observer, as for the stars.
+    const Cached* host = nullptr;
+    double nearest = kSystemRangePc;
+    for (const auto& c : m_cache)
+    {
+        const double d = glm::length(c.pos - cam);
+        if (d < nearest) { nearest = d; host = &c; }
+    }
+    if (!host) { m_planets.clear(); m_star = {}; }
+    else if (m_star.id != host->id || m_planets.empty())
+    {
+        Star& s = m_star;
+        m_hostPosition = host->pos;
+        s.id = host->id;
+        s.massSolar = host->mass;
+        s.radiusSolar = host->radius;
+        s.temperatureK = host->temp;
+        s.luminositySolar = host->lum;
+        m_planets = GeneratePlanets(s);
+    }
     for (const Item& it : items)
         ++out.binStart[it.bin + 1];
     for (size_t i = 0; i < nb + 1; ++i)
@@ -163,6 +191,30 @@ void NearStarField::Build(const Galaxy& g, const DVec3& cam, const glm::dmat3& m
         s[2] = static_cast<float>(it.rel.z);
         s[3] = it.lum;
         s[4] = it.temp;
+    }
+    if (!host) return;
+    const DVec3 centre = modelToTier * (host->pos - cam);
+    // Append opaque spheres after all stars, in the always-tested close bin.
+    // Negative radius (pc) tags a planet, followed by type and light direction.
+    for (const Planet& planet : m_planets)
+    {
+        const DVec3 orbit = planet.body.orbit.PositionKm(0);
+        const auto append = [&](const Satellite& body, DVec3 offset, PlanetType type) {
+            const DVec3 rel = centre + offset * (1000.0 / kMetersPerPc);
+            const double radius = body.radiusKm * (1000.0 / kMetersPerPc);
+            if (radius < glm::length(rel) * 1e-5) return;
+            OrbitalBody candidate{body.id,out.count,radius/std::max(1e-30,glm::length(rel))};
+            for (auto& selected : out.bodies)
+                if (candidate.apparent > selected.apparent) std::swap(candidate,selected);
+            const DVec3 light = -glm::normalize(offset);
+            out.stars.insert(out.stars.end(), {float(rel.x), float(rel.y), float(rel.z), float(-radius),
+                static_cast<float>(type), float(light.x), float(light.y), float(light.z)});
+            ++out.count;
+            ++out.binStart.back();
+        };
+        append(planet.body, orbit, planet.type);
+        for (const Satellite& moon : planet.moons)
+            append(moon, orbit + moon.orbit.PositionKm(0), PlanetType::Airless);
     }
 }
 

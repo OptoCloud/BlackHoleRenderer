@@ -27,6 +27,7 @@
 #include "Utils/Format.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -36,7 +37,7 @@ namespace bhr {
 
 namespace {
 // The TAB panel's list of the nearest generated stars, each with a Fly to button.
-void DrawNearestStars(const Scene& scene, const universe::NearStarField& field, UiCommands& cmds);
+void DrawNearestStars(const FlightModel& flight, const Scene& scene, const universe::NearStarField& field, UiCommands& cmds);
 // The Renderer group's Display section: output mode, paper white, peak, UI white, dither.
 void DrawDisplaySection(const UiView& view, DisplaySettings& display, float& ditherStrength);
 } // namespace
@@ -221,10 +222,15 @@ void DrawFlightGroup(const UiView& view, FlightModel& flight, HudState& hud, con
                               ImGui::GetKeyName(view.binds->Key(Action::Brake)), ImGui::GetKeyName(view.binds->Key(Action::Level)));
         ImGui::BeginDisabled(!flight.on);
         if (ImGui::Checkbox("Gravity acts on the ship", &flight.gravity)) flight.seeded = false;
-        ImGui::SetItemTooltip("Opt-in. The ship follows a timelike geodesic of the hole: it falls, orbits and is dragged\n"
-                              "around a spinning hole. Thrust changes its momentum. Time is the ship's own (proper) time.\n"
-                              "The ship's attitude is not affected. The flight stops at the horizon.");
-        ImGui::SliderFloat("Thrust", &flight.thrust, 0.0005f, 2.0f, "%.4f c^2/M", ImGuiSliderFlags_Logarithmic);
+        ImGui::SetItemTooltip("Kerr gravity at the hole. In a resolved star system the ship follows the local body "
+                              "using a stationary, single-body gravity approximation.");
+        if (ImGui::Button("Jump to 12 M orbit")) cmds.Push(cmd::HomeOrbit{});
+        ImGui::SameLine();
+        if (ImGui::Button("Warp home")) cmds.Push(cmd::FlyToStar{{}, true, -2});
+        ImGui::Checkbox("Auto-brake in free space", &flight.assist);
+        ImGui::Checkbox("Adaptive thrust", &flight.adaptive);
+        ImGui::SetItemTooltip("Fine control near bodies. Brake and sprint retain full authority.");
+        ImGui::SliderFloat("Local thrust", &flight.thrust, 0.00005f, 0.01f, "%.5f c^2/M", ImGuiSliderFlags_Logarithmic);
         ImGui::SliderFloat("Time rate", &flight.timeRate, 0.1f, 100.0f, "%.1f M per second", ImGuiSliderFlags_Logarithmic);
         ImGui::SetItemTooltip("Ship time that passes per real second. An orbit at r = 10 M takes about 200 M.");
         ImGui::SliderFloat("Spin damping", &flight.spinDamping, 0.0f, 8.0f, "%.1f /s");
@@ -255,18 +261,26 @@ void DrawFlightGroup(const UiView& view, FlightModel& flight, HudState& hud, con
                 ui::Readout("%s tier   %.1f pc from the galactic centre", tiers[static_cast<int>(scene.nav.CurrentTier())],
                             glm::length(gp));
             }
-            DrawNearestStars(scene, stars, cmds);
+            if (flight.course.Active())
+            {
+                ui::Readout("Autopilot  %s   %s", flight.course.name.c_str(), flight.course.action);
+                if (ImGui::Button("Disengage"))
+                {
+                    flight.course = {};
+                }
+            }
+            DrawNearestStars(flight, scene, stars, cmds);
         }
         ImGui::EndDisabled();
         ImGui::EndDisabled();
         ImGui::Checkbox("Corner HUD", &hud.showCorner);
         ImGui::SetItemTooltip("Speed, position and ship time in the corners. Switched on with flight mode.");
-        ImGui::Checkbox(view.binds->Label("Cockpit overlay", Action::Cockpit).c_str(), &hud.showCockpit);
-        ImGui::SetItemTooltip("Pitch ladder, heading and the other cockpit instruments. Switched on with flight mode.");
-        const char* frames[] = {"Disk plane", "The hole (like a planet)"};
-        ImGui::Combo(view.binds->Label("HUD reference", Action::HudFrame).c_str(), &flight.hudFrame, frames, 2);
-        ImGui::SetItemTooltip("What the pitch ladder, heading and Level (V) refer to. 'The hole': down is toward the\n"
-                              "hole, the zero line is the local horizon, heading is from north (the spin axis).");
+        ImGui::Checkbox(view.binds->Label("Flight HUD", Action::Cockpit).c_str(), &hud.showCockpit);
+        ImGui::Checkbox("3D cabin (desktop)", &hud.showCabin);
+        ImGui::SetItemTooltip("Use physical instruments in place of the fighter HUD.");
+        constexpr std::array frames{"Disk plane", "Home hole", "Automatic orbit"};
+        ImGui::Combo(view.binds->Label("HUD reference", Action::HudFrame).c_str(), &flight.hudFrame, frames.data(), 3);
+        ImGui::SetItemTooltip("Automatic tracks the local horizon in bound flight. Free flight uses inertial axes.");
         ImGui::Combo("Distance units", &hud.distUnit, units::DistNames(), static_cast<int>(units::Dist::Count));
         ImGui::SetItemTooltip("HUD and status bar distances. M = GM/c^2 of the hole (the scene's own unit);\n"
                               "physical units follow from the hole's mass (Companion star page). Auto keeps M\n"
@@ -425,9 +439,9 @@ void DrawStatsGroup(const UiView& view)
 }
 
 namespace {
-void DrawNearestStars(const Scene& scene, const universe::NearStarField& field, UiCommands& cmds)
+void DrawNearestStars(const FlightModel& flight, const Scene& scene, const universe::NearStarField& field, UiCommands& cmds)
 {
-    if (!ImGui::TreeNode("Nearest stars"))
+    if (!ImGui::TreeNodeEx("Systems and warp", ImGuiTreeNodeFlags_DefaultOpen))
         return;
     const auto stars = field.Nearest(scene.nav.GalaxyModelPositionPc(), scene.nav.GalaxyToTierMatrix(), 8);
     if (stars.empty())
@@ -436,17 +450,31 @@ void DrawNearestStars(const Scene& scene, const universe::NearStarField& field, 
     {
         const universe::NearStarInfo& s = stars[i];
         char dist[48];
-        if (s.distPc < 0.01)
+        if (s.distPc < universe::kSystemRangePc)
             FormatTo(dist, "{:.1f} AU", s.distPc * universe::kAuPerPc);
         else
             FormatTo(dist, "{:.2f} pc ({:.2f} ly)", s.distPc, s.distPc * 3.26156);
-        ImGui::PushID(static_cast<int>(i));
-        ImGui::Text("%s  %c  %.3g Lsun  %.0f K", universe::StarDesignation(s.id).c_str(), s.cls, s.lum, s.temp);
+        const auto name = universe::StarDesignation(s.id);
+        ImGui::PushID(name.c_str());
+        ImGui::Text("%s  %c  %.3g Lsun  %.0f K", name.c_str(), s.cls, s.lum, s.temp);
         ImGui::SameLine();
         ImGui::TextDisabled("%s", dist);
+        if (ImGui::SmallButton("Warp autopilot")) cmds.Push(cmd::FlyToStar{s, true});
+        ImGui::SetItemTooltip("Leaves gravity mode. Clears nearby bodies, aligns and charges before warp.");
         ImGui::SameLine();
-        if (ImGui::SmallButton("Fly to"))
-            cmds.Push(cmd::FlyToStar{s});
+        if (ImGui::SmallButton("Jump")) cmds.Push(cmd::FlyToStar{s});
+        const auto planets = field.Planets(s.id);
+        static constexpr std::array types = {"Rock", "Arid", "Temperate", "Ice", "Steam", "Sub-Neptune", "Ice giant", "Gas giant"};
+        for (size_t j = 0; j < planets.size(); ++j)
+        {
+            const auto& p = planets[j];
+            ImGui::PushID(static_cast<int>(j));
+            if (ImGui::SmallButton("Approach")) cmds.Push(cmd::FlyToStar{s, true, static_cast<int>(j)});
+            ImGui::SameLine();
+            ImGui::Text("%d  %s   %.2f AU   %d moons", int(j+1), types[static_cast<int>(p.type)],
+                        p.body.orbit.radiusKm * 1000 / universe::kMetersPerAu, static_cast<int>(p.moons.size()));
+            ImGui::PopID();
+        }
         ImGui::PopID();
     }
     ImGui::TreePop();

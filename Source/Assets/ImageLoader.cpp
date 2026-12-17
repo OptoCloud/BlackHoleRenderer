@@ -78,7 +78,8 @@ HdrImage LoadLdrWithSrgbDecode(const std::string& path)
             const float byteVal = (channels > c) ? data[i * channels + c] / 255.f : 0.f;
             img.pixels[i * 4 + c] = SrgbToLinear(byteVal);
         }
-        img.pixels[i * 4 + 3] = 1.f;
+        // PNG coverage is already linear, even when RGB is sRGB.
+        img.pixels[i * 4 + 3] = channels == 4 ? data[i * channels + 3] / 255.f : 1.f;
     }
     stbi_image_free(data);
     return img;

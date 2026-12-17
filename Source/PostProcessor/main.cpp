@@ -17,6 +17,7 @@
 // device, no window) instead.
 
 #include "Assets/ExrReader.h"
+#include "Utils/PixelConversion.h"
 #include "Assets/ExrWriter.h"
 #include "Assets/ImageLoader.h"
 #include "Assets/ImageWriter.h"
@@ -247,9 +248,7 @@ std::vector<Half4> PackRaw(const HdrImage& img)
 {
     const size_t n = static_cast<size_t>(img.width) * img.height;
     std::vector<Half4> raw(n);
-    for (size_t i = 0; i < n; ++i)
-        raw[i] = geo::ToHalf4(Vec3(img.pixels[i * 4 + 0], img.pixels[i * 4 + 1], img.pixels[i * 4 + 2]),
-                              img.pixels[i * 4 + 3]);
+    geo::PackHalfPixels(img.pixels, raw);
     return raw;
 }
 

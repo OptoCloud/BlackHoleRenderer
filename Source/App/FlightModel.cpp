@@ -24,6 +24,10 @@ void FlightModel::SetEnabled(bool enable)
 
 void FlightModel::Stop()
 {
+    course = {};
+    local = {};
+    bound = false;
+    throttleScale = 1;
     mom  = DVec3(0.0);
     spin = DVec3(0.0);
     seeded = false;
@@ -44,7 +48,7 @@ double FlightModel::Speed(const Camera& camera, const BlackHoleParams& bp) const
     // speed is that model's own: |u| / sqrt(1 + |u|^2). (Measuring it against a hovering
     // observer of the curved metric would mix two models: near light speed the reading
     // jumped as the coordinate velocity crossed the metric's light cone.)
-    if (!gravity || u.x <= 0.0)
+    if (!gravity || local.id || u.x <= 0.0)
     {
         const double u2 = glm::dot(mom, mom);
         return std::sqrt(u2 / (1.0 + u2));
@@ -55,7 +59,7 @@ double FlightModel::Speed(const Camera& camera, const BlackHoleParams& bp) const
 
 double FlightModel::Gamma(const Camera& camera, const BlackHoleParams& bp) const
 {
-    if (!gravity || u.x <= 0.0)
+    if (!gravity || local.id || u.x <= 0.0)
         return std::sqrt(1.0 + glm::dot(mom, mom));
     const DVec3 rel = camera.GetWorldPosition() - bp.center;
     const double g = -physics::Dot<double>(physics::Metric<double>(rel, bp.mass, bp.spin), u,
@@ -65,7 +69,7 @@ double FlightModel::Gamma(const Camera& camera, const BlackHoleParams& bp) const
 
 double FlightModel::SpeedDeficit(const Camera& camera, const BlackHoleParams& bp) const
 {
-    if (!gravity || u.x <= 0.0)
+    if (!gravity || local.id || u.x <= 0.0)
     {
         // 1 - p / sqrt(1 + p^2) = 1 / (sqrt(1 + p^2) (sqrt(1 + p^2) + p)), p = |mom|: no cancellation.
         const double p = glm::length(mom), G = std::sqrt(1.0 + p * p);
@@ -74,16 +78,15 @@ double FlightModel::SpeedDeficit(const Camera& camera, const BlackHoleParams& bp
     return physics::SpeedDeficitFromGamma(Gamma(camera, bp));
 }
 
-// Attitude for the HUD. Reference 0: the disk (equatorial) plane and the scene's axes.
-// Reference 1: the hole as if it were a planet. Down is toward the hole, pitch is measured
-// from the local horizon, heading clockwise from north (the spin axis), east = with the spin.
+// Keep the camera's own Euler convention for inertial flight. Local frames
+// share the same basis calculation on the desktop and in a headset.
 void FlightModel::Attitude(const Camera& camera, const BlackHoleParams& bp,
                            double& pitchDeg, double& rollRad, double& headingDeg) const
 {
     const double deg = 180.0 / PI;
-    const DVec3 rel = camera.GetWorldPosition() - bp.center;
-    const double rl = glm::length(rel);
-    if (hudFrame == 0 || rl < 1e-9 || camera.GetMode() != CameraMode::FreeFly)
+    const DVec3 holeRel = camera.GetWorldPosition() - bp.center;
+    const double rl = glm::length(hudFrame==2 ? local.radial : holeRel);
+    if (DiskAxes() || rl < 1e-9 || camera.GetMode() != CameraMode::FreeFly)
     {
         pitchDeg = camera.GetPitch() * deg;
         rollRad  = camera.GetRoll();
@@ -93,35 +96,24 @@ void FlightModel::Attitude(const Camera& camera, const BlackHoleParams& bp,
     }
     DVec3 f, r, u;
     camera.GetBasis(f, r, u);
-    const DVec3 zen = rel / rl;                                   // away from the hole
-    pitchDeg = std::asin(std::clamp(glm::dot(f, zen), -1.0, 1.0)) * deg;
-    DVec3 lr = glm::cross(f, zen);
-    const double lrl = glm::length(lr);
-    lr = lrl > 1e-9 ? lr / lrl : r;                               // looking straight up or down
-    const DVec3 lu = glm::cross(lr, f);
-    rollRad = std::atan2(glm::dot(u, lr), glm::dot(u, lu));
-    DVec3 north = DVec3(0.0, 0.0, 1.0) - zen.z * zen;
-    const double nl = glm::length(north);
-    north = nl > 1e-9 ? north / nl : DVec3(1.0, 0.0, 0.0);        // over a pole
-    const DVec3 east = glm::cross(north, zen);                    // direction of increasing phi
-    headingDeg = std::atan2(glm::dot(f, east), glm::dot(f, north)) * deg;
-    if (headingDeg < 0.0) headingDeg += 360.0;
+    Attitude(f, u, holeRel, pitchDeg, rollRad, headingDeg);
 }
 
-void FlightModel::Attitude(const DVec3& f, const DVec3& u, const DVec3& rel,
+void FlightModel::Attitude(const DVec3& f, const DVec3& u, const DVec3& holeRel,
                            double& pitchDeg, double& rollRad, double& headingDeg) const
 {
     const double deg = 180.0 / PI;
+    const DVec3 rel = hudFrame==2 ? local.radial : holeRel;
     const double rl  = glm::length(rel);
-    // The reference's zenith: the disk's spin axis (+Z) or away from the hole.
-    const DVec3 zen = (hudFrame == 0 || rl < 1e-9) ? DVec3(0.0, 0.0, 1.0) : rel / rl;
+    // The reference's zenith: the disk's spin axis (+Z) or away from the selected body.
+    const DVec3 zen = (DiskAxes() || rl < 1e-9) ? DVec3(0.0, 0.0, 1.0) : rel / rl;
     pitchDeg = std::asin(std::clamp(glm::dot(f, zen), -1.0, 1.0)) * deg;
     DVec3 lr = glm::cross(f, zen);
     const double lrl = glm::length(lr);
     lr = lrl > 1e-9 ? lr / lrl : glm::cross(u, f);               // looking straight up or down
     const DVec3 lu = glm::cross(lr, f);
     rollRad = std::atan2(glm::dot(u, lr), glm::dot(u, lu));
-    if (hudFrame == 0 || rl < 1e-9)
+    if (DiskAxes() || rl < 1e-9)
         headingDeg = std::atan2(f.y, f.x) * deg;                  // the camera's yaw about +Z
     else
     {
@@ -137,7 +129,7 @@ void FlightModel::Attitude(const DVec3& f, const DVec3& u, const DVec3& rel,
 
 void FlightModel::Level(Camera& camera, const BlackHoleParams& bp)
 {
-    if (hudFrame == 0)
+    if (DiskAxes())
         camera.SetLook(camera.GetWorldPosition(), camera.GetYaw(), camera.GetPitch(), 0.0);
     else
     {
@@ -148,13 +140,8 @@ void FlightModel::Level(Camera& camera, const BlackHoleParams& bp)
     spin = DVec3(0.0);
 }
 
-bool FlightModel::Update(Camera& camera, const BlackHoleParams& bp, double dt, const bool* keys,
-                         double mouseDx, double mouseDy, double rollDir, bool brake, const DVec3* analogDir)
+void FlightModel::UpdateAttitude(Camera& camera, double dt, double mouseDx, double mouseDy, double rollDir, bool brake)
 {
-    const double M = bp.mass, a = bp.spin;
-    lastMove  = DVec3(0.0);
-    lastReset = false;
-
     // ---- Attitude: the mouse and the roll keys add spin, which persists. Stabilised RCS
     //      damps it; with that off the ship turns until the pilot counters it. ----
     const double sens = camera.GetLookSensitivity();
@@ -165,6 +152,16 @@ bool FlightModel::Update(Camera& camera, const BlackHoleParams& bp, double dt, c
     if (damp > 0.0) spin *= std::exp(-damp * dt);
     if (glm::dot(spin, spin) > 1e-16)
         camera.RotateLocal(spin.x * dt, spin.y * dt, spin.z * dt);
+}
+
+bool FlightModel::Update(Camera& camera, const BlackHoleParams& bp, double dt, const bool* keys,
+                         double mouseDx, double mouseDy, double rollDir, bool brake, const DVec3* analogDir)
+{
+    const double M = bp.mass, a = bp.spin;
+    lastMove  = DVec3(0.0);
+    lastReset = false;
+
+    UpdateAttitude(camera, dt, mouseDx, mouseDy, rollDir, brake);
 
     // ---- Thrust: a proper acceleration along the ship's own axes, for dT of ship time ----
     DVec3 fwd, right, up;
@@ -184,27 +181,63 @@ bool FlightModel::Update(Camera& camera, const BlackHoleParams& bp, double dt, c
     }
     const bool thrusting = glm::dot(dir, dir) > 1e-12;
     if (thrusting) dir = glm::normalize(dir);
+    const bool stopping = brake || (assist && !gravity && !thrusting);
+    if (adaptive && !stopping && !keys[CameraKey_Sprint]) fraction *= throttleScale;
+    if (stopping) fraction = 1.0; // a centred analog stick still has full brake authority
     const double acc = static_cast<double>(thrust) * fraction * (keys[CameraKey_Sprint] ? 4.0 : 1.0);
     const double dT  = dt * static_cast<double>(timeRate);
     const double dw  = std::min(acc * dT, kMaxFrameRapidity);       // rapidity gained this frame
     DVec3 rel = camera.GetWorldPosition() - bp.center;
 
-    if (!gravity)
+    if (!gravity || local.id)
     {
-        // No gravity: special relativity in the scene's coordinates (Physics/Ship.h).
+        // Local engine impulse in the stationary system frame.
         seeded = false;
-        if (thrusting) mom = physics::FlatThrust(mom, dir, dw);
-        if (brake)     mom = physics::FlatBrake(mom, dw);
+        const DVec3 before = mom;
+        const double impulse = stopping ? std::min(dw, std::asinh(glm::length(before))) : dw;
+        if (stopping) mom = physics::FlatBrake(before, impulse);
+        else if (thrusting) mom = physics::FlatThrust(before, dir, impulse);
+        course.force = stopping && impulse > 0 ? -glm::normalize(before) : dir;
+        course.power = dw > 0 && (stopping || thrusting) ? fraction * impulse / dw : 0;
+        course.action = stopping && impulse > 0 ? "BRAKE" : thrusting && !stopping ? "THRUST" : "COAST";
         // Thrust adds rapidity, so |mom| grows exponentially: hold gamma at kMaxGamma (1 - v ~
         // 5e-25) so it can never overflow. The ship still never reaches c.
-        if (const double pm = glm::length(mom); pm > kMaxGamma) mom *= kMaxGamma / pm;
+        const double pm = glm::length(mom);
+        if (pm > kMaxGamma) mom *= kMaxGamma / pm;
         if (!IsFinite(mom))
         {
             ResetNonFinite("gravity off");
             return false;
         }
-        rel += mom * dT;                                            // dx/dtau = proper velocity
-        lastMove = mom * dT;
+        // Integrate the boost over the frame, including a partial last brake
+        // pulse. The hyperbolic half-angle form also works for sideways burns.
+        lastMove = (stopping || thrusting) && acc > 0 && pm <= kMaxGamma ?
+            (before + mom) * (std::tanh(impulse * 0.5) / acc) : mom * dT;
+        if (gravity && local.id)
+        {
+            // Split the weak-field gravity kick around each drift. Keep the
+            // exact flat-space impulse above as the engine contribution.
+            const auto gravityAt = [&](const DVec3& x) {
+                const double r=std::max(local.radius,glm::length(x));
+                return x*(-local.mu/(r*r*r));
+            };
+            const double r=std::max(local.radius,glm::length(local.radial));
+            const double angle=dT*std::sqrt(local.mu/(r*r*r));
+            const int count=int(std::clamp(std::ceil(angle/.02),1.,256.));
+            const double h=dT/count;
+            const DVec3 drift=lastMove/double(count);
+            DVec3 dv(0);
+            lastMove=DVec3(0);
+            for (int i=0;i<count;++i)
+            {
+                dv+=gravityAt(local.radial+lastMove)*(.5*h);
+                lastMove+=drift+dv*h;
+                dv+=gravityAt(local.radial+lastMove)*(.5*h);
+            }
+            mom+=dv;
+            tau+=dT;
+        }
+        rel += lastMove;
         camera.SetPosition(bp.center + rel);
 
         // The 4-velocity the camera sees with: the proper velocity `mom` taken relative to the
@@ -217,6 +250,8 @@ bool FlightModel::Update(Camera& camera, const BlackHoleParams& bp, double dt, c
         return false;
     }
 
+    course.power = brake || thrusting ? fraction : 0;
+    course.action = brake ? "BRAKE" : thrusting ? "THRUST" : "COAST";
     // ---- Gravity on: a unit-mass body on a timelike geodesic of the hole (Physics/Ship.h) ----
     if (!seeded || glm::length(rel - pos) > 1e-9 * (1.0 + glm::length(rel)))
     {

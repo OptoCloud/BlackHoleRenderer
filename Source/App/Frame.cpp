@@ -138,6 +138,12 @@ bool Application::Frame(bool poll, const ShotRequest& shot, FrameClock& clock)
                                {.width = extent.width, .height = extent.height, .clockNow = clock.now,
                                 .wallNow = glfwGetTime(), .mode = ModeIn(), .headless = headless, .paused = Paused()});
     UpdateUniverseNav(m_scene, TracedBody(), *m_nearStars, m_nearStarsOn);
+    if (TracedBody().starfieldNearAddress && m_nearStars->MapsChanged())
+    {
+        m_live->skyOnlyDrawn = false;
+        m_live->sparse.Invalidate();
+        if (view.effective == RenderMode::Full) m_tile->Restart();
+    }
     const TracerDeps deps = Tracers();
     ApplyModeChange({m_mode, *m_live, *m_tile, *m_renderer}, view);
     SetTracerUnloaded(deps, *m_live, *m_farProbe, WantTracerUnloaded(view.effective, m_mode.renderMode, m_far.tier));
@@ -153,6 +159,10 @@ bool Application::Frame(bool poll, const ShotRequest& shot, FrameClock& clock)
         m_mode.lastChangeTime = glfwGetTime();
     }
 
+    const bool cockpit = m_shell.ui == UiState::Fly && FlightActive() && m_gui->hud.showCockpit && m_gui->hud.showCabin
+        && !Scripted() && !JobActive() && !m_vr->IsActive() && view.effective != RenderMode::Full;
+    m_live->sparse.SetCockpit(cockpit);
+    if (m_live->skyPass.SetCockpit(cockpit)) m_live->skyOnlyDrawn = false;
     if (view.effective == RenderMode::SkyOnly)
         UpdateSkyLens({deps, *m_farProbe, *m_live}, TracedBody(), m_scene.camera, m_mode.renderMode, view.height,
                       glfwGetTime());
@@ -217,7 +227,9 @@ bool Application::MinimizedFrame()
 void Application::DrawUiStep(bool jobOverlayOnly)
 {
     m_imgui->NewFrame();
+    m_gui->hud.cabin.visible = false;
     DrawUI(jobOverlayOnly);
+    m_imgui->DrawCabin(m_gui->hud.cabin);
     m_imgui->Render(m_renderer->GetCurrentCmd(), m_renderer->GetCurrentImageView(), m_renderer->GetSwapchainExtent());
 }
 
@@ -270,6 +282,7 @@ void Application::RenderJobFrameMinimized()
         m_mode.lastEffectiveMode = RenderMode::Full;
     }
     UpdateUniverseNav(m_scene, TracedBody(), *m_nearStars, m_nearStarsOn);   // the starfield inputs, as in Frame
+    if (TracedBody().starfieldNearAddress && m_nearStars->MapsChanged()) m_tile->Restart();
     SyncCameraVelocity();
     (void)PrepareTrace({m_bhEdits, m_mode, m_live->sparse, *m_tile, m_jobs, *m_bodyGpu, *m_renderer}, TracedBody(),
                        RenderMode::Full);   // a minimised frame only exists while a job runs

@@ -19,6 +19,7 @@
 //
 // Frame times are ship (proper) times; divide by the ship's timeRate for wall time.
 
+#include "Utils/PhysicalConstants.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -26,8 +27,8 @@
 
 namespace bhr::universe::stale {
 
-inline constexpr double kLightSpeed = 299792458.0;           // m / s
-inline constexpr double kParsec     = 3.0856775814913673e16; // m
+using physical::kLightSpeed;
+inline constexpr double kParsec     = physical::kMetersPerPc; // m
 inline constexpr double kPixelEps   = 2.5e-4;
 inline constexpr double kBinEps     = 0.045;
 inline constexpr double kFluxTol    = 1.0 / 128.0;

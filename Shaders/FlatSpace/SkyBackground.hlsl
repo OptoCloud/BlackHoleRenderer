@@ -4,7 +4,7 @@
 // cubemap + the star catalog's dust attenuation), so this pass is only the
 // cube-face -> direction mapping around it.
 
-[[vk::binding(0, 0)]] RWTexture2DArray<float4> Cubemap;
+[[vk::binding(0, 0)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2DArray<float4> Cubemap;
 
 struct PushConstants
 {

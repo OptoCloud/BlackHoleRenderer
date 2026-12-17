@@ -14,7 +14,29 @@
 #include "View/Camera.h"
 #include "Utils/Math.h"
 
+#include <string>
+
 namespace bhr {
+
+// A locked course uses scene lengths and proper time. Looking around does not steer it.
+struct StarCourse
+{
+    enum class Phase { Warp, Manual, Arrest, Accelerate, Cruise, Brake };
+    Phase phase = Phase::Manual;
+    std::string name;
+    DVec3 target{0.0}, direction{0.0};
+    double unitsPc = 0, standoff = 0, acceleration = 0;
+    double arrest = 0, burn = 0, cruise = 0, remaining = 0;
+    enum class Stage { Clear, Align, Charge, Transit, Approach, Settle };
+    Stage stage = Stage::Clear;
+    DVec3 escape{0}, arrival{0}, force{0};
+    DVec3 entry{0}, exit{0}, peak{0}, field{0};
+    double clock = 0, duration = 0, power = 0;
+    double clearance = 0, ramp = 0;
+    const char* action = "COAST";
+    bool Warping() const { return phase == Phase::Warp; }
+    bool Active() const { return phase != Phase::Manual; }
+};
 
 class FlightModel
 {
@@ -24,13 +46,31 @@ public:
     bool   gravity     = false;     // the hole acts on the ship (opt-in)
     bool   stabilize   = true;      // stabilised RCS: the ship damps its own spin
     bool   shipView    = true;      // render from the ship's 4-velocity (aberration, Doppler)
-    float  thrust      = 0.02f;     // proper acceleration, c^2 per unit length
+    bool   assist = false;
+    float  thrust      = 0.003f;     // proper acceleration, c^2 per unit length
     float  turn        = 2.5f;      // angular acceleration from the roll keys, rad/s^2
     float  mouse       = 4.0f;      // mouse: angular speed gained per radian of classic look, 1/s
     float  spinDamping = 1.5f;      // what stabilised RCS removes, 1/s
     float  timeRate    = 5.0f;      // ship time per real second
-    int    hudFrame    = 0;         // HUD reference: 0 disk plane, 1 the hole, like a planet
+    int    hudFrame    = 2;         // disk, home hole, automatic
+    bool adaptive = true;
+    struct LocalBody
+    {
+        DVec3 radial{0};
+        double mu = 0, radius = 0; // geometric units, GM/c^2 and surface radius
+        uint64_t id = 0;           // zero identifies the traced hole
+        const char* label = "HOLE";
+    } local;
+    double throttleScale = 1;
+    bool bound = false;
+    bool Inertial() const { return hudFrame==2 && (!gravity || !bound || course.Active()); }
+    bool DiskAxes() const { return hudFrame==0 || Inertial(); }
+    const char* Reference() const
+    {
+        return hudFrame==0 ? "DISK" : hudFrame==1 ? "HOLE" : Inertial() ? "INERTIAL" : local.label;
+    }
 
+    StarCourse course;
     // ---- state ----
     DVec3  mom{0.0};                // proper velocity gamma*v (spatial part of u); no upper bound
     DVec3  spin{0.0};               // yaw right, pitch up, roll clockwise, rad/s
@@ -53,6 +93,7 @@ public:
     // direction whose length (0..1) is the fraction of full thrust; it replaces the movement keys. Returns true when the ship reached the
     // horizon this frame (gravity is then switched off and the ship stopped). A state that went
     // non-finite (a numerical failure) stops the ship where it was and sets lastReset instead.
+    void UpdateAttitude(Camera& camera, double dt, double mouseDx, double mouseDy, double rollDir, bool brake);
     bool Update(Camera& camera, const BlackHoleParams& bp, double dt, const bool* keys,
                 double mouseDx, double mouseDy, double rollDir, bool brake, const DVec3* analogDir = nullptr);
     void SetEnabled(bool enable);   // resets speed, spin and ship time

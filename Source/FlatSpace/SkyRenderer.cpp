@@ -3,7 +3,7 @@
 
 #include "Assets/ImageLoader.h"
 #include "Sky/SkyGenCore.h"
-#include "Utils/Half.h"
+#include "Utils/PixelConversion.h"
 #include "Utils/Log.h"
 #include "Utils/Math.h"
 #include "Renderer/VkCheck.h"
@@ -705,20 +705,15 @@ void SkyRenderer::UploadCubeFaces(VkDevice device, VmaAllocator allocator,
     // (This used to upload RGBA16F data, 8 bytes per texel, into that image, which read
     // the first half of the buffer as garbage colours.)
     const size_t   texelsPerFace = static_cast<size_t>(faceSize) * faceSize;
-    const VkDeviceSize totalBytes = texelsPerFace * 6 * sizeof(uint32_t);
-    std::vector<uint32_t> half(texelsPerFace * 6);
-    for (int face = 0; face < 6; face++)
-    {
-        const float* src = faceRGBA[face].data();
-        uint32_t*    dst = half.data() + static_cast<size_t>(face) * texelsPerFace;
-        for (size_t i = 0; i < texelsPerFace; i++)
-            dst[i] = geo::PackB10G11R11(src[4 * i], src[4 * i + 1], src[4 * i + 2]);
-    }
-
+    const size_t totalTexels = texelsPerFace * faceRGBA.size();
     Buffer staging;
-    staging.Create(allocator, totalBytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VMA_MEMORY_USAGE_CPU_ONLY);
-    void* mapped = staging.Map(allocator);
-    std::memcpy(mapped, half.data(), totalBytes);
+    staging.Create(allocator, totalTexels * sizeof(uint32_t), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VMA_MEMORY_USAGE_CPU_ONLY);
+    std::span packed(static_cast<uint32_t*>(staging.Map(allocator)), totalTexels);
+    for (const auto& face : faceRGBA)
+    {
+        geo::PackCubePixels(face, packed.first(texelsPerFace));
+        packed = packed.subspan(texelsPerFace);
+    }
     staging.Unmap(allocator);
 
     OneShot shot = BeginOneShot(device, queue, queueFamily);

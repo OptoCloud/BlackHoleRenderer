@@ -115,8 +115,8 @@ Stars within 30 pc of the camera are not the hashed ones above: they are generat
 is a real object with an id, a position, a luminosity and a temperature, and parallax is
 exact as the camera moves. They are streamed to the GPU binned by direction
 (`Source/Universe/NearStars.h`); inside that radius the hashed stars are skipped, so each
-star is drawn once. The Flight panel's "Nearest stars" lists the 8 closest, with a Fly to
-button. `BHR_NO_NEAR_STARS=1` turns the generated near stars off.
+star is drawn once. The Flight panel's "Systems and warp" lists the 8 closest, with [Warp autopilot and Jump](Flight-Mode.md#interstellar-navigation)
+controls. `BHR_NO_NEAR_STARS=1` turns the generated near stars off.
 
 A fast camera sees the sky aberrated and Doppler shifted. The traced views do it through
 the camera's tetrad; the far "sky only" pass applies special-relativistic aberration, the

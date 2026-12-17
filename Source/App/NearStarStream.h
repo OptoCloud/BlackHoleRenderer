@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdint>
 
+#include "App/OrbitalMaps.h"
 #include "Renderer/Buffer.h"
 #include "Renderer/FrameResources.h"
 #include "Universe/NearStarGate.h"
@@ -38,7 +39,7 @@ public:
     {
         m_allocator = allocator;
         m_device    = device;
-        const VkDeviceSize bytes = TableBytes() + static_cast<VkDeviceSize>(kMaxStars) * 32;
+        const VkDeviceSize bytes = TableBytes() + static_cast<VkDeviceSize>(kMaxStars) * 32 + OrbitalMaps::bytes;
         for (auto& b : m_buf)
         {
             b.Create(allocator, bytes,
@@ -61,6 +62,7 @@ public:
         m_ready = false;
     }
 
+    bool MapsChanged() const { return m_changed; }
     bool Ready() const { return m_ready; }
 
     // Builds the stars around `cameraModelPc` into the next slot (only when the inputs changed
@@ -78,7 +80,8 @@ public:
         if (!m_ready)
             return 0;
         const universe::NearStarGate::Set set{g.seed, g.radiusPc, g.densityMul, modelToTier};
-        if (!m_gate.NeedsBuild(set, cameraModelPc))
+        m_changed = m_maps.Update(m_field,m_set);
+        if (!m_changed && !m_gate.NeedsBuild(set, cameraModelPc))
         {
             radiusOut = m_cachedRadius;
             shiftOut  = m_gate.Shift(cameraModelPc);
@@ -105,6 +108,7 @@ public:
         m_slot = (m_slot + 1) % m_buf.size();
         void* dst = m_buf[m_slot].Map(m_allocator);
         m_set.Write(dst);
+        m_maps.Write(m_set,dst,kMaxStars*8,m_resident[m_slot]);
         m_buf[m_slot].Flush(m_allocator);
         m_buf[m_slot].Unmap(m_allocator);
         radiusOut      = r;
@@ -142,6 +146,9 @@ private:
     VkDevice     m_device    = VK_NULL_HANDLE;
     std::array<Buffer, FRAMES_IN_FLIGHT>   m_buf;
     std::array<uint64_t, FRAMES_IN_FLIGHT> m_addr{};
+    OrbitalMaps m_maps;
+    std::array<OrbitalMaps::Residency,FRAMES_IN_FLIGHT> m_resident{};
+    bool m_changed = false;
     universe::NearStarField  m_field;
     universe::NearStarBuffer m_set;
     bool m_ready = false;

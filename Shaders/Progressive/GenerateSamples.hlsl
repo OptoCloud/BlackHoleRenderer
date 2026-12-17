@@ -26,6 +26,7 @@
 #include "../BlackHole/WeakField.hlsl"
 #include "../BlackHole/SkyLookup.hlsl"
 #include "Foveation.hlsli"
+#include "../FlatSpace/CockpitMask.hlsli"
 
 struct Push
 {
@@ -75,6 +76,7 @@ struct Push
 
 bool PixelHidden(uint2 px)
 {
+    if (pc.maskWidth == 0xffffffffu) return BehindConsole(px, pc.width, pc.height);
     if (pc.maskWidth == 0u)
         return false;
     // The mask pixel under this pixel's centre: floor((px + 0.5) * mask / frame).

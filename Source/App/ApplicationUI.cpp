@@ -244,7 +244,12 @@ UiView Application::MakeUiView() const
         m_flight.Attitude(m_scene.camera, bp, v.attPitchDeg, v.attRollRad, v.attHeadingDeg);
     v.flightSpeed = m_flight.Speed(m_scene.camera, bp);
     if (m_flight.on)
+    {
         v.flightSpeedDeficit = m_flight.SpeedDeficit(m_scene.camera, bp);
+        if (m_nearStarsOn && bp.skyProcedural && (m_flight.course.Active() || v.flightSpeedDeficit <= 0.01))
+            v.contactCount = m_nearStars->Field().NearestInto(m_scene.nav.GalaxyModelPositionPc(),
+                                                              m_scene.nav.GalaxyToTierMatrix(), v.contacts);
+    }
     v.moveSpeed = m_scene.camera.GetMoveSpeed();
     v.mass      = bp.mass;
     v.vrHud = m_vr->IsActive() && VrHeadBasis(v.viewF, v.viewR, v.viewU);

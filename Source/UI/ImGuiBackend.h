@@ -7,6 +7,7 @@
 #include <imgui.h>
 #include <vulkan/vulkan.h>
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,8 @@ struct GLFWwindow;
 namespace bhr {
 
 class Renderer;
+class Cabin;
+struct CabinPose;
 
 class ImGuiBackend
 {
@@ -32,6 +35,7 @@ public:
     using FrameHook = void (*)(void* context);
     void NewFrame(FrameHook afterPlatform = nullptr, void* context = nullptr);
 
+    void DrawCabin(const CabinPose& pose);
     static void Render(VkCommandBuffer cmd, VkImageView targetView, VkExtent2D extent);
     // Draws the frame that Render() just finished a second time, into another target
     // of the swapchain's format (the in-headset VR panel). clear = start from a
@@ -59,6 +63,7 @@ private:
         VkDescriptorSet set = VK_NULL_HANDLE;
     };
 
+    std::unique_ptr<Cabin> m_cabin;
     GLFWwindow*      m_window = nullptr;
     Renderer*        m_renderer = nullptr;
     VkDescriptorPool m_pool = VK_NULL_HANDLE;

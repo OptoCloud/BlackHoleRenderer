@@ -3,7 +3,7 @@
 # tools/check-file-size.sh --update. Do not add or raise entries.
 Source/App/Application.cpp	910
 Source/App/Timeline.cpp	808
-Source/FlatSpace/SkyRenderer.cpp	758
+Source/FlatSpace/SkyRenderer.cpp	753
 Source/PostProcessBackend/CpuPostProcessBackend.cpp	633
 Source/Trace/TileRenderer.cpp	816
 Tests/TestGpuShaders.cpp	1627

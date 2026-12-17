@@ -67,24 +67,28 @@ void DrawCornerHud(const UiView& v, const HudState& hud)
         FormatTo(buf, "frame {:.1f} ms   trace {:.1f} ms", ms, hud.traceMs.Last());
         h.Text(fonts.mono, cap + 1.0f * sc, ImVec2(xr, y), cDim, buf, 1);
     }
+    // Keep the lower telemetry clear of the desktop instrument bays.
+    const bool cabin = hud.showCockpit && hud.showCabin && !v.vrHud;
+    const float lower = cabin ? o.y + m + 84*sc : o.y + d.y - m - 3.0f*line - cap - 4.0f*sc;
+    const float inset = cabin ? std::max(m,d.x*.09f) : m;
     // Bottom left: position.
     {
-        float y = o.y + d.y - m - 3.0f * line - cap - 4.0f * sc;
-        SpacedText(h.dl, fonts.title, cap, ImVec2(o.x + m, y), cDim, "POSITION", cap * 0.22f);
+        float y = lower;
+        SpacedText(h.dl, fonts.title, cap, ImVec2(o.x + inset, y), cDim, "POSITION", cap * 0.22f);
         y += cap + 5.0f * sc;
         char q[64];
         const units::Value vr = HudDist(v, hud.distUnit, r), va = HudDist(v, hud.distUnit, alt);
         units::Format(q, sizeof(q), vr.v);
-        FormatTo(buf, "r      {:>9} {}", q, vr.unit);  h.Text(fonts.mono, val, ImVec2(o.x + m, y), cText, buf); y += line;
+        FormatTo(buf, "r      {:>9} {}", q, vr.unit);  h.Text(fonts.mono, val, ImVec2(o.x + inset, y), cText, buf); y += line;
         units::Format(q, sizeof(q), va.v);
-        FormatTo(buf, "r - r+ {:>9} {}", q, va.unit);  h.Text(fonts.mono, val, ImVec2(o.x + m, y), cText, buf); y += line;
-        FormatTo(buf, "lat    {:+9.2f} deg", lat);   h.Text(fonts.mono, val, ImVec2(o.x + m, y), cText, buf);
+        FormatTo(buf, "r - r+ {:>9} {}", q, va.unit);  h.Text(fonts.mono, val, ImVec2(o.x + inset, y), cText, buf); y += line;
+        FormatTo(buf, "lat    {:+9.2f} deg", lat);   h.Text(fonts.mono, val, ImVec2(o.x + inset, y), cText, buf);
     }
     // Bottom right: attitude and the key hint.
     {
         const double deg = 180.0 / PI;
-        const float xr = o.x + d.x - m;
-        float y = o.y + d.y - m - 3.0f * line - cap - 4.0f * sc;
+        const float xr = o.x + d.x - inset;
+        float y = lower;
         SpacedTextRight(h.dl, fonts.title, cap, ImVec2(xr, y), cDim, "ATTITUDE", cap * 0.22f);
         y += cap + 5.0f * sc;
         FormatTo(buf, "yaw {:+7.1f}  pitch {:+6.1f}", v.yawRad * deg, v.pitchRad * deg);

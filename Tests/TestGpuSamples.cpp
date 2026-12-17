@@ -325,3 +325,35 @@ TEST(GpuShaders, GenerateSamplesCapKeepsTheListValid)
     EXPECT_GE(r.count, c.sure);
     EXPECT_LE(r.count, c.sure + c.maybe);
 }
+
+TEST(GpuShaders, DesktopConsoleSkipsOnlyOpaquePixels)
+{
+    REQUIRE_GPU();
+    Push pc = Basic(320,180,1.f,1);
+    pc.maskWidth = 0xffffffffu;
+    const Result r = RunGenerate(pc, {});
+    ASSERT_TRUE(r.ran);
+    ASSERT_LE(r.count,pc.width*pc.height);
+    std::vector<bool> listed(pc.width*pc.height);
+    for (uint32_t i=0; i<r.count; ++i)
+    {
+        const uint32_t x = r.list[i]&65535u, y = r.list[i]>>16;
+        ASSERT_LT(x,pc.width);
+        ASSERT_LT(y,pc.height);
+        listed[y*pc.width+x] = true;
+    }
+    for (uint32_t y=0; y<pc.height; ++y)
+        for (uint32_t x=0; x<pc.width; ++x)
+        {
+            const double edge = (std::min(x,pc.width-1-x)+.5)/pc.width;
+            const double sill = std::min(.90,.735+edge*.165/.32);
+            if ((y+.5)/pc.height < sill)
+                ASSERT_TRUE(listed[y*pc.width+x]) << x << "," << y;
+        }
+    // The masked trapezoids total 7% + 2 * 0.30 * 0.16 / 2 of the screen.
+    EXPECT_NEAR(double(r.count)/(pc.width*pc.height),.882,1./pc.height);
+    pc.maskWidth = 0;
+    const auto open = RunGenerate(pc,{});
+    ASSERT_TRUE(open.ran);
+    EXPECT_EQ(open.count,pc.width*pc.height);
+}

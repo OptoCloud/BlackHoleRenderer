@@ -4,6 +4,7 @@
   "dependencies": [
     "glfw3",
     "glm",
+    "highway",
     {
       "name": "imgui",
       "features": [

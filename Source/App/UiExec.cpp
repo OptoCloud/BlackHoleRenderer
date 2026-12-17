@@ -136,7 +136,11 @@ void Application::ExecUiCommands()
         [&](const cmd::SetFlightMode& c)     { SetFlightMode(c.on); },
         [&](const cmd::StopShip&)            { m_flight.Stop(); },
         [&](const cmd::LevelShip&)           { m_flight.Level(m_scene.camera, TracedBody()); },
-        [&](const cmd::FlyToStar& c)         { ShowToast(FlyToStar(m_flight, m_scene, TracedBody(), c.star), 3.0); },
+        [&](const cmd::HomeOrbit&) { HomeOrbit(m_flight, m_scene, TracedBody()); },
+        [&](const cmd::FlyToStar& c)         {
+            ShowToast(c.autopilot ? EngageWarp(m_flight, m_scene, TracedBody(), m_nearStars->Field(), c.star, c.planet)
+                                  : FlyToStar(m_flight, m_scene, TracedBody(), c.star), 3.0);
+        },
         [&](const cmd::RecenterVR&)          { RecenterVR(); },
         [&](const cmd::TogglePlay&)          { TogglePlay(m_player, m_timeline.Duration()); },
         [&](const cmd::StopPlayback&)        { StopPlayback(); },

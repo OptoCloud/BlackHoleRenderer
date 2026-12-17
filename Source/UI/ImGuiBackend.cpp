@@ -1,5 +1,6 @@
 #include "ImGuiBackend.h"
-#include "Utils/Half.h"
+#include "Cabin.h"
+#include "Utils/PixelConversion.h"
 #include "Renderer/VkHelpers.h"
 #include "UiKit.h"
 #include "Assets/ImageLoader.h"
@@ -118,6 +119,7 @@ void ImGuiBackend::Shutdown()
     if (!m_initialized) return;
 
     vkDeviceWaitIdle(m_device);
+    m_cabin.reset();
     for (OwnedTexture& t : m_textures)
     {
         ImGui_ImplVulkan_RemoveTexture(t.set);
@@ -158,6 +160,13 @@ void ImGuiBackend::NewFrame(FrameHook afterPlatform, void* context)
     if (afterPlatform)
         afterPlatform(context);
     ImGui::NewFrame();
+}
+
+void ImGuiBackend::DrawCabin(const CabinPose& pose)
+{
+    if (!pose.visible) return;
+    if (!m_cabin) m_cabin = std::make_unique<Cabin>();
+    m_cabin->Draw(*m_renderer,pose);
 }
 
 void ImGuiBackend::Render(VkCommandBuffer cmd, VkImageView targetView, VkExtent2D extent)
@@ -215,12 +224,6 @@ GuiTexture ImGuiBackend::LoadTexture(const std::string& path)
         return out;
     }
 
-    // Linear half floats: the sRGB swapchain encodes them for display.
-    const size_t count = static_cast<size_t>(img.width) * img.height * 4;
-    std::vector<uint16_t> halfs(count);
-    for (size_t i = 0; i < count; ++i)
-        halfs[i] = geo::FloatToHalfBits(img.pixels[i]);
-
     VmaAllocator allocator = m_renderer->GetAllocator();
     const uint32_t w = static_cast<uint32_t>(img.width), h = static_cast<uint32_t>(img.height);
     uint32_t mips = 1;
@@ -253,8 +256,9 @@ GuiTexture ImGuiBackend::LoadTexture(const std::string& path)
     }
 
     Buffer staging;
-    staging.Create(allocator, halfs.size() * sizeof(uint16_t), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VMA_MEMORY_USAGE_CPU_ONLY);
-    std::memcpy(staging.Map(allocator), halfs.data(), halfs.size() * sizeof(uint16_t));
+    const size_t texels = static_cast<size_t>(w) * h;
+    staging.Create(allocator, texels * sizeof(geo::Half4), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VMA_MEMORY_USAGE_CPU_ONLY);
+    geo::PackHalfPixels(img.pixels, {static_cast<geo::Half4*>(staging.Map(allocator)), texels});
     staging.Unmap(allocator);
 
     // One-time synchronous upload.

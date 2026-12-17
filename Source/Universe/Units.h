@@ -8,6 +8,7 @@
 // solar masses (BlackHoleParams::bhLog10SolarMass): 1 M = 1476.6 m x M_bh / M_sun.
 // "M" (upper case) is that geometric unit; "m" is the metre.
 
+#include "Utils/PhysicalConstants.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -20,11 +21,11 @@ enum class Dist : int { Auto = 0, Geometric, Metre, Kilometre, AU, LightYear, Pa
                        Gigaparsec, Count };   // append only: saved settings store the index
 enum class Speed : int { Auto = 0, C, KmPerS, MPerS, KmPerH, Count };
 
-constexpr double kC          = 299792458.0;          // m/s
-constexpr double kAU         = 1.495978707e11;       // m
+constexpr double kC          = physical::kLightSpeed;          // m/s
+constexpr double kAU         = physical::kMetersPerAu;       // m
 constexpr double kLightYear  = kC * 86400.0 * 365.25;
-constexpr double kParsec     = 3.0856775814913673e16;
-constexpr double kGeomMetres = 1476.6250;            // G M_sun / c^2 in metres
+constexpr double kParsec     = physical::kMetersPerPc;
+constexpr double kGeomMetres = physical::kSolarMassMetres;            // G M_sun / c^2 in metres
 
 // Labels for the settings combo boxes (index = enum value).
 inline const char* const* DistNames()

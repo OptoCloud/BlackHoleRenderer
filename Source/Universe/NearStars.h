@@ -23,15 +23,20 @@
 //                                 float4 temp  = (temperature K, 0, 0, 0)
 // Positions are in the tier frame (the world's axes), the frame rays are in.
 
+#include <array>
 #include <cstdint>
 #include <string>
+#include <span>
 #include <vector>
 
 #include "Universe/Generator.h"
+#include "Universe/PlanetSystem.h"
 #include "Utils/Math.h"
 
 namespace bhr::universe {
 
+// The renderer, navigation list and gravity model resolve the same system.
+inline constexpr double kSystemRangePc = 0.01;
 constexpr int kNearStarBins = 16;     // per face side
 constexpr double kNearStarCloseRad = 0.002;  // rad: a star looking bigger than this goes in the close list (the shader reads the 3 x 3 bins within 5 sigma + 0.001, about 0.0035 at 1080p and under 0.002 at 4K: a disc past that would be cut at its bin edge; stars this big are only giants seen from within a few 1e-4 pc, so the list stays short)
 
@@ -42,8 +47,17 @@ double NearStarRadiusPc(double lumSolar, double tempK);
 // The same function is in Starfield.hlsli (NearStarBin).
 int NearStarBin(const DVec3& dir, int bins);
 
+// CPU-only identities for resolving the two largest apparent bodies.
+struct OrbitalBody
+{
+    ObjectId id{};
+    uint32_t record = 0;
+    double apparent = 0;
+};
+
 struct NearStarBuffer
 {
+    std::array<OrbitalBody,2> bodies{};
     int                   bins = kNearStarBins;
     std::vector<uint32_t> binStart;     // 6*N*N + 1
     std::vector<float>    stars;        // 8 floats per star, grouped by bin
@@ -85,14 +99,26 @@ public:
 
     // The `n` stars nearest `cam` (model frame) in the cache, nearest first, with positions
     // rotated into the tier frame. Only stars the last Build covered are certain to be found.
+    size_t NearestInto(const DVec3& cam, const glm::dmat3& modelToTier, std::span<NearStarInfo> out) const;
     std::vector<NearStarInfo> Nearest(const DVec3& cam, const glm::dmat3& modelToTier, size_t n) const;
+
+    DVec3 HostPositionPc() const { return m_hostPosition; }
+    const Star& Host() const { return m_star; }
+    // Local system at the common orbital epoch. Offsets are in tier axes.
+    std::span<const Planet> Planets(uint64_t id) const
+    {
+        return id == m_star.id ? std::span<const Planet>(m_planets) : std::span<const Planet>{};
+    }
 
     // Stars generated into the cache so far (for tests).
     size_t CachedCount() const { return m_cache.size(); }
     uint32_t CacheRebuilds() const { return m_rebuilds; }
 
 private:
-    struct Cached { DVec3 pos; float lum; float temp; uint64_t id; };
+    DVec3 m_hostPosition{0};
+    Star m_star{};
+    std::vector<Planet> m_planets;
+    struct Cached { DVec3 pos; float lum; float temp; uint64_t id; float mass, radius; };
     std::vector<Cached> m_cache;
     DVec3    m_cacheCentre{0.0};
     double   m_cacheRadius = -1.0;

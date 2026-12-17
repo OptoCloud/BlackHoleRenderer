@@ -142,7 +142,7 @@ void SkyTracePass::Dispatch(Renderer& renderer, const CameraData& camData)
 
     // Push constants: width, height, the far tier's point lens and point of light.
     struct { uint32_t width, height, pad0, pad1; std::array<float, 4> lens; std::array<float, 4> point; } pc{
-        extent.width, extent.height, 0u, 0u, m_lens, m_point};
+        extent.width, extent.height, m_cockpit ? 1u : 0u, 0u, m_lens, m_point};
     static_assert(sizeof(pc) == 48);
     m_pass.Push(cmd, pc);
 

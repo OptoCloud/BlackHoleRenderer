@@ -41,6 +41,7 @@ public:
     void SetPoint(float r, float g, float b, float sigma) { m_point = {r, g, b, sigma}; }
 
     // Records the pass into the renderer's current frame, over its whole storage image.
+    bool SetCockpit(bool on) { const bool changed = on != m_cockpit; m_cockpit = on; return changed; }
     void Dispatch(Renderer& renderer, const CameraData& camData);
 
 private:
@@ -48,6 +49,7 @@ private:
     void BindTarget(const Renderer& renderer);
     void BindBlackHoleBuffer(VkBuffer buffer, VkDeviceSize size);
 
+    bool m_cockpit = false;
     VkDevice             m_device = VK_NULL_HANDLE;
     Buffer               m_cameraUBO;
     ComputePass          m_pass;                        // set 0: camera + output, set 1: cubemap, body

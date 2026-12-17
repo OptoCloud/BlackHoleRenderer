@@ -10,7 +10,7 @@ struct Star
     float  pad;
 };
 
-[[vk::binding(0, 0)]] RWTexture2DArray<float4> Cubemap;
+[[vk::binding(0, 0)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2DArray<float4> Cubemap;
 [[vk::binding(1, 0)]] StructuredBuffer<Star>   Stars;
 
 struct PushConstants

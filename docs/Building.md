@@ -266,3 +266,20 @@ configurations share `build/bin/`; use a second build directory instead.
 | Link error "cannot open file ... .exe" on Windows | That executable is running. Close it or build another configuration (see above). |
 | App exits at start with "Failed to open file: Shaders/..." | Started outside the bin directory. |
 | App exits with "GPU does not support shaderFloat64" | The first Vulkan device lacks fp64 shader support (see [Requirements](#requirements)). |
+
+## CPU acceleration
+
+Google Highway selects SIMD targets at runtime for bulk image conversion
+in the post-processor, image exporter, GUI upload and sky cubemap upload.
+Use `-DBHR_SIMD=OFF` to run the scalar pixel reference. The terrain switch
+is independent. Turn both off for a build without Highway dispatch.
+
+### Terrain acceleration
+
+Configure with `cmake --preset default -DBHR_TERRAIN_SIMD=ON` to build
+the experimental Google Highway path for continental terrain generation.
+Rebuild PlanetPreview after changing this option. Highway selects a CPU
+target at runtime. The rest of the program keeps its usual CPU baseline.
+Use `-DBHR_TERRAIN_SIMD=OFF` (default) for the scalar GLM reference.
+Use separate empty `--cache` directories when measuring cold generation.
+Cached tiles skip noise evaluation. This flag does not change GPU shaders.

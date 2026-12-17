@@ -328,8 +328,8 @@ void Application::ProcessInput()
         }
         if (tapped(Key(Action::HudFrame)))
         {
-            m_flight.hudFrame = 1 - m_flight.hudFrame;
-            ShowToast(m_flight.hudFrame ? "HUD reference: the hole (down is toward it)" : "HUD reference: disk plane", 3.0);
+            m_flight.hudFrame = (m_flight.hudFrame+1)%3;
+            ShowToast(m_flight.hudFrame==2 ? "Automatic orbital reference" : m_flight.Reference(),3.0);
         }
     }
     if (m_shell.ui == UiState::Startup)
@@ -455,12 +455,12 @@ void Application::ApplyFreeFlyInput(double dx, double dy, double scroll, bool ui
     const double dt = std::min(static_cast<double>(m_timer.DeltaTime()), 0.1);
     if (m_flight.on)
     {
-        // Thrusters: keys and mouse push the ship; nothing moves it directly.
         if (const char* msg = StepShip(m_flight, m_scene, TracedBody(), dt, keys, dx, dy, rollDir,
-                                       held && ImGui::IsKeyDown(Key(Action::Brake))))
+                                       held && ImGui::IsKeyDown(Key(Action::Brake)),nullptr,
+                                       m_nearStarsOn && TracedBody().skyProcedural ? &m_nearStars->Field() : nullptr))
             ShowToast(msg, 6.0);
         if (scroll != 0.0)
-            m_flight.thrust = std::clamp(m_flight.thrust * static_cast<float>(std::pow(1.1, scroll)), 0.0005f, 2.0f);
+            m_flight.thrust = std::clamp(m_flight.thrust * static_cast<float>(std::pow(1.1, scroll)), 0.00005f, 0.01f);
     }
     else
     {

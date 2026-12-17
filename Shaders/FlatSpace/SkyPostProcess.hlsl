@@ -3,7 +3,7 @@
 
 #include "../Common/Rec709.hlsli"
 
-[[vk::binding(0, 0)]] RWTexture2DArray<float4> Cubemap;
+[[vk::binding(0, 0)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2DArray<float4> Cubemap;
 
 struct PushConstants
 {

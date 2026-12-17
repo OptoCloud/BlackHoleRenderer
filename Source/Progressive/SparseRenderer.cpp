@@ -471,7 +471,7 @@ void SparseRenderer::RenderBegin(VkCommandBuffer cmd, const CameraData& camData,
     pg.weakFieldB   = m_weakFieldB;
     // Automatic split (desktop): the integrated rays keep the progressive density ramp.
     pg.nearDensity  = m_weakFieldB < 0.0f ? m_density : m_nearDensity;
-    pg.maskWidth    = m_hiddenMaskW;
+    pg.maskWidth    = m_cockpit && !m_hiddenMaskW ? 0xffffffffu : m_hiddenMaskW;
     pg.maskHeight   = m_hiddenMaskH;
     pg.fovInnerDeg  = m_foveation.innerDeg;
     pg.fovWidthDeg  = m_foveation.widthDeg;

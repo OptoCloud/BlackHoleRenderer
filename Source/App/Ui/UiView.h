@@ -9,6 +9,8 @@
 #include "App/State/DisplaySettings.h"
 #include "App/State/ModeState.h"
 #include "Universe/Units.h"
+#include "Universe/NearStars.h"
+#include <array>
 #include "Utils/Math.h"
 
 #include <algorithm>
@@ -79,6 +81,8 @@ struct UiView
     double mass = 1.0;                  // of the traced body (world units per M)
     // The view axes the HUD reads against: the camera's, or the head's in a headset (vrHud).
     DVec3  viewF{0.0, 0.0, -1.0}, viewR{1.0, 0.0, 0.0}, viewU{0.0, 1.0, 0.0};
+    std::array<universe::NearStarInfo, 8> contacts{};
+    size_t contactCount = 0;
     bool   vrHud = false;               // the HUD is the headset's head-locked cylinder
     float  vrHudFovDeg = 90.0f;         // the angle it wraps around
     const TimelineTelemetry* telemetry = nullptr;   // at the playhead, while the camera is there

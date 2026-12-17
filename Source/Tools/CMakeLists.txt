@@ -8,6 +8,12 @@ target_link_libraries(SkyPreview PRIVATE Sky Utils Assets BlackHole CLI11::CLI11
 # are exposed by the standalone PostProcessor CLI (Source/PostProcessor).
 
 
+add_executable(PlanetPreview PlanetPreview.cpp TerrainRaster.cpp)
+target_link_libraries(PlanetPreview PRIVATE Universe Atmosphere Assets CLI11::CLI11 fmt::fmt Vulkan::Headers ${BHR_VULKAN_LIB})
+if(TARGET ShadersCopy)
+    add_dependencies(PlanetPreview ShadersCopy)
+endif()
+
 # GoldenTool: golden-image regression on EXR channels (derive tolerances from N renders, compare).
 add_executable(GoldenTool GoldenTool.cpp)
 target_link_libraries(GoldenTool PRIVATE Assets Utils CLI11::CLI11 fmt::fmt nlohmann_json::nlohmann_json)
