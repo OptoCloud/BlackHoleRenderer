@@ -10,7 +10,6 @@
 #include "Assets/ExrWriter.h"
 #include "BlackHole/UnitCosts.h"
 #include "Renderer/BootProgress.h"
-#include "Renderer/BootScreen.h"
 #include "Assets/MeshBvh.h"
 #include "Utils/Log.h"
 #include "Utils/Env.h"
@@ -244,26 +243,6 @@ void Application::Init()
     }
 
     LOG_INFO("Application initialized");
-}
-
-// One frame of the start-up progress screen, drawn between pipeline builds on a cold start.
-// It is a console-style panel drawn on the CPU (BootScreen), not ImGui: nothing here needs a
-// pipeline, so it works while the driver is still compiling them.
-void Application::DrawBootFrame(const boot::Step& step)
-{
-    static boot::ScreenState state;
-    glfwPollEvents();                          // keep the window answering while the driver compiles
-    state.lines.push_back(std::filesystem::path(step.what).stem().string());
-    state.done     = step.done;
-    state.expected = std::max(step.expected, 1);
-    state.before   = step.before;
-    state.share    = step.share;
-    const bool shown = m_renderer->PresentCpuFrame([](std::vector<uint32_t>& px, uint32_t w, uint32_t h) {
-        boot::DrawScreen(px, w, h, state);
-    });
-    static int calls = 0;
-    if (calls++ < 2)
-        LOG_INFO("Boot frame {}: {} ({} / {}, {})", calls, shown ? "presented" : "no frame", step.done, step.expected, step.what);
 }
 
 void Application::InitSparseRenderer()
