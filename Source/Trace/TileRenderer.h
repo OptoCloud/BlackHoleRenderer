@@ -5,6 +5,7 @@
 #include "Renderer/BloomPyramid.h"
 #include "Renderer/Image.h"
 #include "Renderer/ComputePass.h"
+#include "Trace/FullTraceState.h"
 #include "View/CameraData.h"
 #include "Utils/Math.h"
 
@@ -84,8 +85,6 @@ public:
     // the accumulation targets, so an in-progress or finished trace survives.
     void RebindOutput(const InitInfo& info);
     VkExtent2D GetExtent() const { return m_extent; }
-    // Approximate VRAM held by the full-frame targets for a w x h frame (bytes).
-    static uint64_t EstimateTargetBytes(uint32_t w, uint32_t h);
 
     void Render(VkCommandBuffer cmd, const CameraData& camData);
 
@@ -97,7 +96,7 @@ public:
     // Restart the render: clears the frame to black and re-traces the whole frame
     // on the next Render(). Call when the camera moves or the BH params change.
     void Restart() { m_complete = false; m_needsClear = true; m_bandCursor = 0; m_bandColumn = 0; m_bandTimed = false;
-                     m_traceStart = {}; m_traceSeconds = 0.0; m_compositeValid = false; m_seedImage = VK_NULL_HANDLE; }
+                     m_traceStart = {}; m_traceSeconds = 0.0; m_composite.Invalidate(); m_seedImage = VK_NULL_HANDLE; }
 
     // After Restart(): start the frame from `src` (an RGBA16F image of the same size, in GENERAL
     // layout, holding linear HDR such as the preview) instead of black, so the picture the user
@@ -166,7 +165,7 @@ public:
     // display keeps whatever it showed). The frame the trace completes composites.
     void SetSuppressCompositeWhileTracing(bool on) { m_suppressComposite = on; }
     bool GetSuppressCompositeWhileTracing() const { return m_suppressComposite; }
-    // A3: 0..1 fraction of pixels traced since the last Restart().
+    // 0..1 fraction of pixels traced since the last Restart().
     double   GetProgress() const;
     uint64_t GetTracedPixels() const;
     uint64_t GetTotalPixels() const { return static_cast<uint64_t>(m_extent.width) * m_extent.height; }
@@ -187,13 +186,12 @@ public:
     static constexpr int kCostClasses = 3;
     double   GetUnitCostMs(int cls) const { return m_costMs[cls]; }
     uint32_t GetUnitPixels() const      { return m_unitPixels; }
-    uint32_t GetOccupancyUnits() const  { return m_occupancyUnits; }
     // Calibration cache: seed / read the learned unit costs, keyed by the
     // caller (GPU + resolution + SSAA + quality).
     void SeedUnitCosts(const double (&ms)[kCostClasses], int ssaa);
     int  GetCostSsaa() const { return m_costSsaa; }
     std::string GetGpuName() const { return m_gpuName; }
-    // F1 (draft quality): supersample count the scheduler should assume (0 = use
+    // Draft quality: supersample count the scheduler should assume (0 = use
     // the black-hole params). The shader reads SSAA from the BH UBO; the caller
     // uploads matching params.
     void SetSsaaOverride(int n) { m_ssaaOverride = n; }
@@ -278,20 +276,11 @@ private:
     bool m_complete   = false;
     bool m_needsClear = true;
 
-    // What the last composite (bloom + tonemap) was made from. Once the trace is complete the
-    // composite only needs to run again when one of these changes: re-running it every frame
-    // cost six barriers, the bloom pyramid and a full-resolution tonemap for an identical image.
-    struct CompositeKey
-    {
-        VkImage  out = VK_NULL_HANDLE;
-        uint32_t w = 0, h = 0, debugView = 0, maxSteps = 0, ssaa = 0;
-        float    exposureEV = 0.f, bloom = 0.f, influence = 0.f, headroom = 1.f;
-        bool     skipNormal = false;
-        bool operator==(const CompositeKey&) const = default;
-    };
-    VkImage      m_seedImage = VK_NULL_HANDLE;
-    CompositeKey m_compositeKey{};
-    bool         m_compositeValid = false;
+    // When the composite runs again (Trace/FullTraceState.h). m_outputGeneration counts the
+    // output bindings (Init, Resize, RebindOutput): it names the output image in the key.
+    VkImage        m_seedImage = VK_NULL_HANDLE;
+    CompositeCache m_composite;
+    uint32_t       m_outputGeneration = 0;
 
     // Banded trace. The frame is traced in horizontal bands, one band per rendered
     // frame, so that no single queue submission can outlive the OS GPU watchdog
@@ -312,8 +301,6 @@ private:
     int      m_costSsaa       = 0;      // SSAA the costs were learned at (unit size depends on it)
     uint32_t m_unitPixels     = 0;      // pixels in a full unit at the current SSAA
     uint32_t m_unitsLastFrame = 0;
-    uint32_t m_concurrentThreads = 65536; // threads the GPU runs at once (SMs x warps x 32)
-    uint32_t m_occupancyUnits = 64;     // units needed to fill every SM once
     double   m_traceMsEma     = 0.0;
     double   m_lastTraceMs    = 0.0;
     double   m_predictedMsLast = 0.0;

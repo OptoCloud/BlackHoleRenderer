@@ -16,7 +16,6 @@
 #include <cstdlib>
 #include <array>
 #include <cmath>
-#include <cstring>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -66,6 +65,7 @@ void TileRenderer::Init(const InitInfo& info)
     m_allocator   = info.gpu.allocator;
     m_extent      = info.extent;
     m_outputImage = info.outputImage;
+    ++m_outputGeneration;               // a new binding: the composite key changes
     m_outputView  = info.outputImageView;
     m_bodyGpu     = info.bodyGpu;
     m_params      = info.params;
@@ -101,9 +101,7 @@ void TileRenderer::Init(const InitInfo& info)
         for (auto& sl : m_tsSlots) sl = TsSlot{};
     }
 
-    LOG_INFO("TileRenderer initialized ({}x{}, GPU '{}' ~{} concurrent threads)",
-             m_extent.width, m_extent.height,
-             m_gpuName, m_concurrentThreads);
+    LOG_INFO("TileRenderer initialized ({}x{}, GPU '{}')", m_extent.width, m_extent.height, m_gpuName);
 }
 
 void TileRenderer::QueryDeviceLimits(VkPhysicalDevice physicalDevice)
@@ -112,56 +110,12 @@ void TileRenderer::QueryDeviceLimits(VkPhysicalDevice physicalDevice)
     vkGetPhysicalDeviceProperties(physicalDevice, &props);
     m_gpuName    = props.deviceName;
     m_tsPeriodNs = props.limits.timestampPeriod > 0.0f ? props.limits.timestampPeriod : 1.0;
-
-    // How many threads the GPU keeps resident at once (to report how many units
-    // fill it). Vendor extensions only need to be SUPPORTED for the query.
-    uint32_t extCount = 0;
-    vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &extCount, nullptr);
-    std::vector<VkExtensionProperties> exts(extCount);
-    vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &extCount, exts.data());
-    auto has = [&](const char* name) {
-        for (const auto& e : exts)
-            if (std::strcmp(e.extensionName, name) == 0) return true;
-        return false;
-    };
-
-    m_concurrentThreads = 65536; // unknown vendor: assume a mid-size GPU
-    if (has(VK_NV_SHADER_SM_BUILTINS_EXTENSION_NAME))
-    {
-        VkPhysicalDeviceShaderSMBuiltinsPropertiesNV sm{};
-        sm.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_SM_BUILTINS_PROPERTIES_NV;
-        VkPhysicalDeviceProperties2 p2{};
-        p2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
-        p2.pNext = &sm;
-        vkGetPhysicalDeviceProperties2(physicalDevice, &p2);
-        if (sm.shaderSMCount > 0 && sm.shaderWarpsPerSM > 0)
-            m_concurrentThreads = sm.shaderSMCount * sm.shaderWarpsPerSM * 32u;
-    }
-    else if (has(VK_AMD_SHADER_CORE_PROPERTIES_EXTENSION_NAME))
-    {
-        VkPhysicalDeviceShaderCorePropertiesAMD core{};
-        core.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CORE_PROPERTIES_AMD;
-        VkPhysicalDeviceProperties2 p2{};
-        p2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
-        p2.pNext = &core;
-        vkGetPhysicalDeviceProperties2(physicalDevice, &p2);
-        const uint64_t t = static_cast<uint64_t>(core.shaderEngineCount) * core.shaderArraysPerEngineCount
-                         * core.computeUnitsPerShaderArray * core.simdPerComputeUnit
-                         * core.wavefrontsPerSimd * core.wavefrontSize;
-        if (t > 0) m_concurrentThreads = static_cast<uint32_t>(std::min<uint64_t>(t, 1u << 24));
-    }
-}
-
-uint64_t TileRenderer::EstimateTargetBytes(uint32_t w, uint32_t h)
-{
-    // hdr 8 + hitMask 4 + stepCount 4 + closestR 4 + ssaaCount 4 + escapeDir 8 = 32 B/px,
-    // bloom pyramid ~3 B/px, the app's display image 8 B/px.
-    return static_cast<uint64_t>(w) * h * 43u;
 }
 
 void TileRenderer::RebindOutput(const InitInfo& info)
 {
     m_outputImage = info.outputImage;
+    ++m_outputGeneration;               // a new binding: the composite key changes
     m_outputView  = info.outputImageView;
     WriteDescriptors(info.gpu.device, info);
 }
@@ -321,6 +275,7 @@ void TileRenderer::Resize(const InitInfo& info)
     DestroyTargets(info.gpu.device, info.gpu.allocator);
     m_extent      = info.extent;
     m_outputImage = info.outputImage;
+    ++m_outputGeneration;               // a new binding: the composite key changes
     m_outputView  = info.outputImageView;
     CreateTargets(info);
     WriteDescriptors(info.gpu.device, info);
@@ -689,7 +644,6 @@ void TileRenderer::TraceUnits(VkCommandBuffer cmd, const CameraData& camData)
     const uint32_t quality    = static_cast<uint32_t>(ssaa);
     const uint32_t batchWidth = std::max(8u, (256u / std::max(1u, quality / 4u)) & ~7u);
     m_unitPixels     = batchWidth * 8u;
-    m_occupancyUnits = std::max(1u, m_concurrentThreads / std::max(1u, m_unitPixels));
     if (m_costSsaa != ssaa)
     {
         // Unit size and per-ray work changed: the learned costs no longer apply.
@@ -825,14 +779,12 @@ void TileRenderer::RecordComposite(VkCommandBuffer cmd, const CameraData& camDat
     const uint32_t h = m_extent.height;
 
     CompositeKey key;
-    key.out = m_outputImage; key.w = w; key.h = h; key.debugView = static_cast<uint32_t>(m_debugView);
+    key.outputGeneration = m_outputGeneration; key.w = w; key.h = h; key.debugView = static_cast<uint32_t>(m_debugView);
     key.maxSteps = static_cast<uint32_t>(Params().maxSteps); key.ssaa = static_cast<uint32_t>(std::max(1, Params().ssaaSamples));
     key.exposureEV = m_exposureEV; key.bloom = m_bloomIntensity; key.headroom = m_headroom;
     key.influence = static_cast<float>(Params().InfluenceRadius()); key.skipNormal = m_skipNormalComposite;
-    if (m_complete && m_compositeValid && key == m_compositeKey)
+    if (!m_composite.Needed(key, m_complete))
         return;                         // the image on screen is already this composite
-    m_compositeKey   = key;
-    m_compositeValid = m_complete;      // a partial trace composites every frame
 
     // Fully rewritten by the tonemap: prior contents discarded (UNDEFINED), GENERAL for the write.
     BarrierImage(cmd, m_outputImage,
