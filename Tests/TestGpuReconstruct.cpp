@@ -115,15 +115,11 @@ std::vector<float> RunReconstruct(const Frame& f)
 // The rule in the shader's header: a traced pixel keeps its colour; else a Gaussian
 // (exp(-d^2 / 2)) gather over the traced pixels within 3 (Chebyshev); else the traced pixels of
 // the nearest square ring (4 .. 16) that has any, equally weighted; else zero.
-// `cornerMix` is set for a ring that holds a corner together with another traced pixel: the
-// shader reads each corner twice there (once as a row end, once as a column end), so those
-// pixels are not equally weighted and are not compared (a known deviation from the rule).
-std::array<double, 4> Expected(const Frame& f, int px, int py, int& ring, bool& cornerMix)
+std::array<double, 4> Expected(const Frame& f, int px, int py, int& ring)
 {
     std::array<double, 4> sum{};
     double w = 0.0;
     ring = 0;
-    cornerMix = false;
     auto add = [&](int x, int y, double weight) {
         for (int c = 0; c < 4; ++c) sum[c] += weight * f.colour[(static_cast<size_t>(y) * kW + x) * 4 + c];
         w += weight;
@@ -137,16 +133,13 @@ std::array<double, 4> Expected(const Frame& f, int px, int py, int& ring, bool& 
                 if (traced(x, y)) add(x, y, std::exp(-0.5 * ((x - px) * (x - px) + (y - py) * (y - py))));
         for (int r = 4; r <= 16 && w == 0.0; ++r)
         {
-            int corners = 0, total = 0;
             for (int y = py - r; y <= py + r; ++y)
                 for (int x = px - r; x <= px + r; ++x)
                     if (std::max(std::abs(x - px), std::abs(y - py)) == r && traced(x, y))
                     {
                         add(x, y, 1.0);
-                        ++total;
-                        corners += std::abs(x - px) == r && std::abs(y - py) == r;
                     }
-            if (total) { ring = r; cornerMix = corners > 0 && total > corners; }
+            if (w > 0.0) ring = r;
         }
     }
     if (w > 0.0)
@@ -164,7 +157,7 @@ TEST(GpuShaders, ReconstructFillsHolesFromTheNearestTracedPixels)
     REQUIRE_GPU();
     std::mt19937 rng(21);
     std::uniform_int_distribution<int> level(1, 64);
-    int ringPixels = 0, emptyPixels = 0, skipped = 0, compared = 0, farthest = 0;
+    int ringPixels = 0, emptyPixels = 0, compared = 0, farthest = 0;
     // One traced pixel in `spacing`^2 on average, over the left part of the image only, so the
     // right edge lies beyond the reach of every ring.
     for (int spacing : {2, 8, 16})
@@ -185,9 +178,7 @@ TEST(GpuShaders, ReconstructFillsHolesFromTheNearestTracedPixels)
             for (int x = 0; x < kW; ++x)
             {
                 int ring = 0;
-                bool cornerMix = false;
-                const auto want = Expected(f, x, y, ring, cornerMix);
-                if (cornerMix) { ++skipped; continue; }
+                const auto want = Expected(f, x, y, ring);
                 ++compared;
                 ringPixels += ring > 0;
                 farthest = std::max(farthest, ring);
@@ -202,8 +193,8 @@ TEST(GpuShaders, ReconstructFillsHolesFromTheNearestTracedPixels)
             }
         EXPECT_EQ(bad, 0) << "spacing " << spacing;
     }
-    fmt::print("[ FILL     ] {} pixels compared ({} from rings up to {}, {} beyond reach), {} with a mixed corner ring skipped\n",
-                compared, ringPixels, farthest, emptyPixels, skipped);
+    fmt::print("[ FILL     ] {} pixels compared ({} from rings up to {}, {} beyond reach)\n",
+                compared, ringPixels, farthest, emptyPixels);
     EXPECT_GT(ringPixels, 1000);
     EXPECT_GT(emptyPixels, 1000);
     EXPECT_EQ(farthest, 16);

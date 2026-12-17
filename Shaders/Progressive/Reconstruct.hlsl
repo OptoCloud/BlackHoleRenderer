@@ -58,12 +58,17 @@ float4 SpatialGather(int2 px, uint2 res)
     // traced pixels, equally weighted); the rings are cheap because only the holes get here.
     for (int r = kRadius + 1; r <= 16; ++r)
     {
+        // The ring is the top and bottom rows (corners included) and the columns between them:
+        // each of its 8 r pixels exactly once, so they are weighted equally.
         for (int i = -r; i <= r; ++i)
         {
-            const int2 offs[4] = {int2(i, -r), int2(i, r), int2(-r, i), int2(r, i)};
+            const bool  rowOnly = (i == -r || i == r);
+            const int2  offs[4] = {int2(i, -r), int2(i, r), int2(-r, i), int2(r, i)};
             [unroll]
             for (int k = 0; k < 4; ++k)
             {
+                if (k >= 2 && rowOnly)
+                    continue;               // the column ends are the rows' corners
                 int2 n = px + offs[k];
                 if (any(n < int2(0, 0)) || any(n >= int2(res)))
                     continue;
