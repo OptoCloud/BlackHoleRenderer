@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Golden-image regression driver (docs/Testing.md, "Golden images").
 
-  golden.py bless [--runs 5] [--margin 4] [SCENE...]   render each scene RUNS times, store run 0 as the
+  golden.py bless [--runs 5] [--margin 4] [--allow-nonfinite] [SCENE...]
+                                                       render each scene RUNS times, store run 0 as the
                                                        baseline and the measured tolerances beside it
-  golden.py check [SCENE...]                           render each scene once and compare with its baseline
+                                                       (refuses NaN or infinite colour in run 0)
+  golden.py check [SCENE...]                           render each scene once and compare with its baseline;
+                                                       a scene blessed on another GPU is skipped
   golden.py noise [--runs 5] [SCENE...]                render RUNS times and print the noise (writes nothing)
 
 Scenes are listed in Tests/Golden/scenes.json (timeline + size). Baselines are Tests/Golden/<scene>.exr
@@ -51,6 +54,7 @@ def main():
     ap.add_argument("scenes", nargs="*")
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--margin", type=float, default=4.0)
+    ap.add_argument("--allow-nonfinite", action="store_true", help="keep a baseline with NaN or infinite colour")
     a = ap.parse_args()
     cfg = json.load(open(os.path.join(GOLD, "scenes.json")))
     scenes = a.scenes or cfg["scenes"]
@@ -65,7 +69,7 @@ def main():
                 out = os.path.join(tmp, s + ".exr")
                 render(s, cfg["size"], out)
                 r = tool("compare", os.path.join(GOLD, s + ".exr"), out, "--tol", os.path.join(GOLD, s + ".tol.json"))
-                bad += r.returncode != 0
+                bad += r.returncode not in (0, 3)  # 3: blessed on another GPU, skipped
                 continue
             if a.runs < 2:
                 sys.exit("need --runs >= 2")
@@ -75,7 +79,8 @@ def main():
                 render(s, cfg["size"], out)
                 runs.append(out)
             tol = os.path.join(GOLD, s + ".tol.json") if a.cmd == "bless" else os.path.join(tmp, s + ".tol.json")
-            r = tool("tolerances", tol, *runs, "--margin", str(a.margin))
+            extra = ["--allow-nonfinite"] if a.allow_nonfinite else []
+            r = tool("tolerances", tol, *runs, "--margin", str(a.margin), *extra)
             bad += r.returncode != 0
             if a.cmd == "bless" and r.returncode == 0:
                 shutil.copyfile(runs[0], os.path.join(GOLD, s + ".exr"))

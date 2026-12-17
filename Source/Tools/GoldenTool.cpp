@@ -1,10 +1,12 @@
 // GoldenTool - golden-image regression on EXR channels (Assets/GoldenCompare.h).
 //
-//   GoldenTool tolerances OUT.json RUN1.exr RUN2.exr ... [--margin 4] [--device NAME]
+//   GoldenTool tolerances OUT.json RUN1.exr RUN2.exr ... [--margin 4] [--device NAME] [--allow-nonfinite]
 //       Compare every pair of renders of one scene and write per-channel tolerances: the worst
-//       observed noise times the margin, never below the stored precision.
+//       observed noise times the margin, never below the noise floor. Refuses a first run (the
+//       baseline) with NaN or infinite colour unless --allow-nonfinite.
 //   GoldenTool compare BASELINE.exr CANDIDATE.exr --tol TOL.json
-//       Exit 0 when every channel is inside its tolerances, 1 when not, 2 on an error.
+//       Exit 0 when every channel is inside its tolerances, 1 when not, 2 on an error, 3 when
+//       the candidate ran on another GPU than the tolerances (skipped: re-bless there).
 //
 // tools/golden.py drives the renders and calls this; docs/Testing.md describes the method.
 
@@ -43,7 +45,8 @@ std::string DeviceOf(const std::string& exr)
     return j["job"]["gpu"].get<std::string>();
 }
 
-int Tolerances(const std::string& out, const std::vector<std::string>& files, double margin, std::string device)
+int Tolerances(const std::string& out, const std::vector<std::string>& files, double margin, std::string device,
+               bool allowNonFinite)
 {
     if (files.size() < 2)
     {
@@ -59,6 +62,11 @@ int Tolerances(const std::string& out, const std::vector<std::string>& files, do
             fmt::print(stderr, "{}\n", err);
             return 2;
         }
+    }
+    if (const std::string bad = golden::NonFiniteColour(runs[0]); !bad.empty() && !allowNonFinite)
+    {
+        fmt::print(stderr, "{}: {}; refusing it as a baseline (--allow-nonfinite to keep it)\n", files[0], bad);
+        return 2;
     }
     golden::ToleranceSet t = golden::DeriveTolerances(runs, margin);
     if (t.channels.empty())
@@ -98,6 +106,11 @@ int Compare(const std::string& base, const std::string& cand, const std::string&
         fmt::print(stderr, "tolerances {}: {}\n", tolPath, err.empty() ? "cannot read" : err);
         return 2;
     }
+    if (const std::string skip = golden::DeviceMismatch(tol, DeviceOf(cand)); !skip.empty())
+    {
+        fmt::print("SKIP {}\n", skip);
+        return 3;
+    }
     const golden::Report r = golden::CompareImages(a, b, tol);
     fmt::print("{}", r.Summary());
     return r.pass ? 0 : 1;
@@ -117,6 +130,8 @@ int main(int argc, char** argv)
     tolCmd->add_option("runs", runs, "the renders (at least 2, 5 or more for a committed baseline)")->required();
     tolCmd->add_option("--margin", margin, "tolerance = margin x worst observed noise")->capture_default_str();
     tolCmd->add_option("--device", device, "device name to record (default: from the EXR)");
+    bool allowNonFinite = false;
+    tolCmd->add_flag("--allow-nonfinite", allowNonFinite, "keep a baseline with NaN or infinite colour");
     auto* cmpCmd = cli.add_subcommand("compare", "compare a candidate with a baseline");
     std::string base, cand, tolPath;
     cmpCmd->add_option("baseline", base)->required();
@@ -125,7 +140,7 @@ int main(int argc, char** argv)
     CLI11_PARSE(cli, argc, argv);
     try
     {
-        return tolCmd->parsed() ? Tolerances(out, runs, margin, device) : Compare(base, cand, tolPath);
+        return tolCmd->parsed() ? Tolerances(out, runs, margin, device, allowNonFinite) : Compare(base, cand, tolPath);
     }
     catch (const std::exception& e)
     {

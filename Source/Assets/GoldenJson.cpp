@@ -37,6 +37,7 @@ const char* KindName(ChannelKind k)
     case ChannelKind::Hdr:   return "hdr";
     case ChannelKind::Float: return "float";
     case ChannelKind::Count: return "count";
+    case ChannelKind::Statistic: return "statistic";
     }
     return "hdr";
 }
@@ -45,6 +46,7 @@ ChannelKind KindFromName(const std::string& s)
 {
     if (s == "float") return ChannelKind::Float;
     if (s == "count") return ChannelKind::Count;
+    if (s == "statistic") return ChannelKind::Statistic;
     return ChannelKind::Hdr;
 }
 

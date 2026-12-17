@@ -2,7 +2,8 @@
 // Tests/Golden is rendered with the shipped BlackHoleRenderer (--render-still) and compared
 // channel by channel with its committed baseline under the tolerances measured from run to
 // run noise (Assets/GoldenCompare.h, docs/Testing.md). Skipped without an fp64 device, without
-// the renderer executable, or without a baseline (create them with tools/golden.py bless).
+// the renderer executable, or on a GPU other than the one the baselines were blessed on
+// (re-bless there); a missing baseline fails (create them with tools/golden.py bless).
 
 #include <gtest/gtest.h>
 
@@ -10,10 +11,13 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <random>
 #include <string>
 #include <vector>
 
 #include <nlohmann/json.hpp>
+
+#include "Assets/ExrWriter.h"
 
 #include "Assets/ExrReader.h"
 #include "Assets/GoldenCompare.h"
@@ -39,6 +43,16 @@ fs::path RendererPath()
 #endif
 }
 
+// "job.gpu" of the renderer's EXR comments, or empty.
+std::string DeviceOf(const fs::path& exr)
+{
+    std::string comments;
+    if (!bhr::ReadExrComments(exr.string(), comments)) return {};
+    const auto j = nlohmann::json::parse(comments, nullptr, false);
+    if (j.is_discarded() || !j.contains("job") || !j["job"].contains("gpu")) return {};
+    return j["job"]["gpu"].get<std::string>();
+}
+
 } // namespace
 
 TEST(GpuGolden, ScenesMatchTheirBaselines)
@@ -50,7 +64,9 @@ TEST(GpuGolden, ScenesMatchTheirBaselines)
     const auto cfg = nlohmann::json::parse(ReadText(dir / "scenes.json"));
     const std::string size = cfg.at("size").get<std::string>();
 
-    const fs::path tmp = fs::temp_directory_path() / "bhr_golden";
+    // One folder per process, so two test runs never share their renders.
+    const fs::path tmp = fs::temp_directory_path() /
+                         ("bhr_golden_" + std::to_string(std::random_device{}()));
     fs::create_directories(tmp);
     const fs::path oldCwd = fs::current_path();
     int ran = 0;
@@ -85,10 +101,17 @@ TEST(GpuGolden, ScenesMatchTheirBaselines)
         ASSERT_TRUE(bhr::ReadExrChannels(base.string(), a, &err)) << err;
         ASSERT_TRUE(bhr::ReadExrChannels(out.string(), b, &err)) << err;
         ASSERT_TRUE(bhr::golden::ToleranceFromJson(ReadText(tolPath), tol, &err)) << err;
+        if (const std::string skip = bhr::golden::DeviceMismatch(tol, DeviceOf(out)); !skip.empty())
+        {
+            fs::remove_all(tmp);
+            GTEST_SKIP() << name << ": " << skip;
+        }
         const auto report = bhr::golden::CompareImages(a, b, tol);
         EXPECT_TRUE(report.pass) << name << " (tolerances measured on '" << tol.device << "')\n" << report.Summary();
         ++ran;
     }
     fs::current_path(oldCwd);
+    std::error_code ec;
+    fs::remove_all(tmp, ec);
     EXPECT_GT(ran, 0);
 }

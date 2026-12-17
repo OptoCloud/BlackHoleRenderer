@@ -135,7 +135,7 @@ Full renders are not bit reproducible (a few whole 64x8 trace units differ by ab
 
 **Scenes.** `Tests/Golden/scenes.json` lists them and the render size (160x96): `disk`, `photon_ring` (disk with ring gain, narrow field), `starfield` (lensed procedural starfield, no disk), `spin_high` and `spin_zero` (the same view at a = 0.998 and a = 0). Each has a timeline (`<scene>.timeline.json`), a baseline EXR (`<scene>.exr`, Git LFS, a few hundred KB) and its tolerances (`<scene>.tol.json`, which also record the device they were measured on). A scene takes a few seconds, far below the TDR limit.
 
-**Channels.** The colour layer (`R G B A`, half), `escapeDir.*` (half), `closestR.Y` (float32) and the uint layers `hitMask.Y`, `stepCount.Y`, `ssaaCount.Y` (compared as equal or not) are each judged on their own.
+**Channels.** The colour layer (`R G B A`, half), `escapeDir.*` (half), `closestR.Y` (float32) and the uint layers `hitMask.Y`, `ssaaCount.Y` (compared as equal or not) are each judged on their own. The step count (`stepCount.Y`, `steps.count` in the new layout) is compared statistically: it is a diagnostic that a 1e-4 change of a ray moves by a step, so both images are reduced to 16x16 tile means and a tile fails when its mean moves by more than the noise bound (one step per pixel plus four pixels by their whole count).
 
 **Metrics** (per channel; error `e = |a-b| / (max(|a|,|b|) + floor)`, floor = 1e-3 of the channel's mean magnitude so black stays stable; for the uint layers `e` is 0 or 1):
 
@@ -144,17 +144,19 @@ Full renders are not bit reproducible (a few whole 64x8 trace units differ by ab
 | `l1`, `l2` | whole-image drift (mean and RMS of `e`) |
 | `p999`, `maxErr` | a tail of bad pixels, the single worst pixel |
 | `grossFrac` | fraction of pixels more than 5 % off |
-| `tileMean`, `tileGross` | the worst 16x16 tile: a small wrong region that the image averages hide; the report names the tile |
+| `tileMean`, `tileGross` | the worst 16x16 tile: a small wrong region that the image averages hide (`tileMean` over the pixels that are not gross, `tileGross` counts the gross ones); the report names the tile |
 | `nonFinite` | pixels that are NaN or infinite in one image and not the other (limit is exactly 0) |
 
-**Tolerances.** `GoldenTool tolerances` renders nothing; it takes N renders of one scene (at least 5, so 10 pairs), computes every metric for every pair, takes the worst per channel and multiplies by a margin of 4. The limit is never below the stored precision: one half step (2^-10) for half channels, 2^-22 for the float layer, two pixels for the pixel-fraction metrics. Nothing is tuned until a test passes; to tighten or loosen, change the margin or the number of runs and regenerate. Consequence: colour noise below 1e-3 relative is invisible to the check by design (the half float step), while a 2 % scale error, a 12x12 region 4 % off, a moved edge or a NaN fail. At 160x96 on the RTX 4090 the five renders of every scene were identical (observed noise 0), so the committed limits are the precision floors; the noise runs matter at larger sizes and on other GPUs. Tolerances belong to the GPU they were measured on; a different GPU or driver may need its own measurement.
+**Tolerances.** `GoldenTool tolerances` renders nothing; it takes N renders of one scene (at least 5, so 10 pairs), computes every metric for every pair, takes the worst per channel and multiplies by a margin of 4. The limit is never below the noise floor (`NoiseFloor` in `GoldenCompare.h`), which `GoldenTool compare` and the test also apply to the committed limits: the stored precision (one half step, 2^-10, for half channels) and the documented run-to-run noise, a perturbed trace unit moving values by 1e-4 relative (4e-4 with the margin for float layers) and up to four pixels per image and per tile on the other side of an edge (any error: they count in `grossFrac`, `tileGross`, `l1`, `maxErr`). Nothing is tuned until a test passes; to tighten or loosen, change the margin or the number of runs and regenerate. Consequence: colour noise below 1e-3 relative is invisible to the check by design (the half float step), while a 2 % scale error, a 12x12 region 4 % off, a moved edge, ten per cent more integrator steps or a NaN fail. At 160x96 on the RTX 4090 the five renders of every scene were identical (observed noise 0), so the committed limits are the noise floors. `bless` refuses a first render with NaN or infinite colour (`--allow-nonfinite` keeps it).
+
+**Device.** Tolerances belong to the GPU they were measured on (`device` in the `.tol.json`, `job.gpu` in the render's metadata). On another GPU `GpuGolden` is skipped and `golden.py check` prints `SKIP` (GoldenTool exit code 3) with a hint to re-bless there; a missing baseline is a failure.
 
 **Commands** (GPU: not while a long render or a VR session runs; from the repository root after a Release build):
 
 ```
 python tools/golden.py noise                 # render every scene 5 times, print the measured noise, write nothing
 python tools/golden.py bless                 # regenerate baselines and tolerances (an intentional change only)
-python tools/golden.py check [scene...]      # render once and compare
+python tools/golden.py check [scene...]      # render once and compare (skips scenes blessed on another GPU)
 BlackHoleTests --gtest_filter=GpuGolden*     # the same check as a test
 GoldenTool compare base.exr new.exr --tol scene.tol.json
 ```

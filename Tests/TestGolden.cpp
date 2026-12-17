@@ -1,12 +1,15 @@
 // The golden-image compare library (Assets/GoldenCompare.h) on synthetic images: exact
-// metric values against independent formulas, injected run-to-run noise at the allowed level,
-// injected local defects, non-finite pixels, the derived tolerances and their JSON.
+// metric values against independent formulas, injected run-to-run noise at the allowed level
+// (also against tolerances derived from bit-identical runs: the noise floor), injected local
+// defects, non-finite pixels, the statistical step-count compare, structural mismatches, the
+// device check, the derived tolerances and their JSON.
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -46,13 +49,16 @@ Image MakeImage(const std::vector<float>& colour)
     im.height = kH;
     im.channels.push_back({"R", ChannelKind::Hdr, colour});
     // A float data layer (distance of closest approach) and a count layer (hit codes).
-    std::vector<float> closest(colour.size()), hit(colour.size());
+    // and a step count (whole steps, so a 1e-4 change moves some pixels by one step).
+    std::vector<float> closest(colour.size()), hit(colour.size()), steps(colour.size());
     for (std::size_t i = 0; i < colour.size(); ++i)
     {
         closest[i] = 3.0f + 0.5f * colour[i];
         hit[i] = colour[i] == 0.0f ? 1.0f : (colour[i] > 1.0f ? 2.0f : 0.0f);
+        steps[i] = std::round(20.0f + 10.0f * colour[i]);
     }
     im.channels.push_back({"closestR.Z", ChannelKind::Float, closest});
+    im.channels.push_back({"steps.count", ChannelKind::Statistic, steps});
     im.channels.push_back({"hit.id", ChannelKind::Count, hit});
     return im;
 }
@@ -137,7 +143,7 @@ TEST(Golden, UniformScaleMatchesTheClosedForm)
     EXPECT_NEAR(m.l2, e, 1e-6);
     EXPECT_NEAR(m.p999, e, 1e-6);
     EXPECT_NEAR(m.maxErr, e, 1e-6);
-    EXPECT_NEAR(m.tileMean, e, 1e-6);
+    EXPECT_EQ(m.tileMean, 0.0);  // every pixel is gross: tileGross counts them, tileMean leaves them out
     EXPECT_DOUBLE_EQ(m.grossFrac, 1.0);
     EXPECT_DOUBLE_EQ(m.tileGross, 1.0);
 }
@@ -183,17 +189,84 @@ TEST(Golden, DerivedLimitIsMarginTimesObservedAboveTheFloor)
     EXPECT_EQ(t.runs, 2);
 }
 
-TEST(Golden, IdenticalRunsStillGetTheStoragePrecisionFloor)
+TEST(Golden, IdenticalRunsStillGetTheNoiseFloor)
 {
     const std::vector<Image> runs = {MakeImage(SceneColour()), MakeImage(SceneColour())};
     const ToleranceSet t = DeriveTolerances(runs);
     const ChannelTolerance* r = t.Find("R");
     ASSERT_NE(r, nullptr);
     EXPECT_EQ(r->observedWorst.l1, 0.0);
-    EXPECT_DOUBLE_EQ(r->limit.l1, 1.0 / 1024.0);                // one half step
-    EXPECT_DOUBLE_EQ(r->limit.grossFrac, 2.0 / (kW * kH));      // two pixels
-    EXPECT_GT(t.Find("closestR.Z")->limit.l1, 0.0);
-    EXPECT_LT(t.Find("closestR.Z")->limit.l1, r->limit.l1);     // float is tighter than half
+    const double n = static_cast<double>(kW) * kH;
+    // Half step plus kEdgePixels pixels at the largest error; the tile mean is the half step.
+    EXPECT_DOUBLE_EQ(r->limit.l1, 1.0 / 1024.0 + kMaxPixelError * kEdgePixels / n);
+    EXPECT_DOUBLE_EQ(r->limit.tileMean, 1.0 / 1024.0);
+    EXPECT_DOUBLE_EQ(r->limit.grossFrac, kEdgePixels / n);
+    EXPECT_DOUBLE_EQ(r->limit.tileGross, kEdgePixels / 256.0);
+    // Float layers: the unit noise times the margin (4e-4), above the float rounding, below half.
+    EXPECT_DOUBLE_EQ(t.Find("closestR.Z")->limit.tileMean, kNoiseMargin * kUnitNoise);
+    EXPECT_LT(t.Find("closestR.Z")->limit.l1, r->limit.l1);
+    // Counts: kEdgePixels flips per image and per tile.
+    EXPECT_DOUBLE_EQ(t.Find("hit.id")->limit.l1, kEdgePixels / n);
+    EXPECT_DOUBLE_EQ(t.Find("hit.id")->limit.tileMean, kEdgePixels / 256.0);
+    // The step count's metric is in units of its noise bound.
+    EXPECT_DOUBLE_EQ(t.Find("steps.count")->limit.maxErr, 1.0);
+}
+
+TEST(Golden, DocumentedNoisePassesAgainstTolerancesFromBitIdenticalRuns)
+{
+    // The committed situation: the bless runs were bit-identical (observed noise 0). The
+    // documented noise (a third of the units scaled 1 +- 1e-4, three edge pixels 40 % off)
+    // must still pass, through the noise floor.
+    const Image clean = MakeImage(SceneColour());
+    const std::vector<Image> runs(kMinNoiseRuns, clean);
+    const ToleranceSet tol = DeriveTolerances(runs);
+    for (const ChannelTolerance& c : tol.channels)
+        EXPECT_EQ(c.observedWorst.maxErr, 0.0) << c.name;
+    for (std::uint32_t seed = 900; seed < 930; ++seed)
+    {
+        const Report r = CompareImages(clean, NoisyRun(seed, kMeasuredNoise), tol);
+        EXPECT_TRUE(r.pass) << "seed " << seed << "\n" << r.Summary();
+    }
+    // A committed tolerance file holds only the precision floors: CompareImages applies the
+    // noise floor itself, so a file written before it existed passes the same noise.
+    ToleranceSet old = tol;
+    for (ChannelTolerance& c : old.channels)
+        c.limit = Metrics{};
+    EXPECT_TRUE(CompareImages(clean, NoisyRun(901, kMeasuredNoise), old).pass);
+    // ... and a real change still fails against it.
+    Image bad = clean;
+    for (float& v : Ch(bad, "closestR.Z").data) v *= 1.002f;
+    EXPECT_FALSE(CompareImages(clean, bad, old).pass);
+}
+
+TEST(Golden, StepCountIsComparedStatistically)
+{
+    Image clean = MakeImage(SceneColour());
+    const std::vector<Image> runs(kMinNoiseRuns, clean);
+    const ToleranceSet tol = DeriveTolerances(runs);
+    std::mt19937 g(17);
+    // Every pixel one step up or down at random: inside the noise bound (an exact compare fails it).
+    Image jitter = clean;
+    for (float& v : Ch(jitter, "steps.count").data) v += Uniform(g) < 0.5 ? -1.0f : 1.0f;
+    EXPECT_TRUE(CompareImages(clean, jitter, tol).pass) << CompareImages(clean, jitter, tol).Summary();
+    EXPECT_GT(CompareChannel(Ch(jitter, "steps.count").data, Ch(clean, "steps.count").data,
+                             kW, kH, ChannelKind::Count).l1, 0.9);
+    // Ten per cent more steps everywhere (a changed step control) fails.
+    Image more = clean;
+    for (float& v : Ch(more, "steps.count").data) v = std::round(v * 1.1f);
+    const Report r = CompareImages(clean, more, tol);
+    EXPECT_FALSE(r.pass);
+    EXPECT_NE(r.Summary().find("steps.count"), std::string::npos);
+    // Twice the steps in one 16x16 tile only fails too, and the report names the tile.
+    Image local = clean;
+    for (int y = 48; y < 64; ++y)
+        for (int x = 32; x < 48; ++x) Ch(local, "steps.count").data[static_cast<std::size_t>(y) * kW + x] *= 2.0f;
+    const Metrics m = CompareChannel(Ch(clean, "steps.count").data, Ch(local, "steps.count").data,
+                                     kW, kH, ChannelKind::Statistic);
+    EXPECT_GT(m.maxErr, 1.0);
+    EXPECT_EQ(m.worstTileX, 2);
+    EXPECT_EQ(m.worstTileY, 3);
+    EXPECT_FALSE(CompareImages(clean, local, tol).pass);
 }
 
 TEST(Golden, NoiseAtTheMeasuredLevelPasses)
@@ -220,7 +293,7 @@ TEST(Golden, GlobalScaleErrorFails)
     EXPECT_FALSE(r.channels.empty());
 }
 
-TEST(Golden, NoiseTenTimesTheAllowedFailsAndTwoTimesPasses)
+TEST(Golden, NoiseThirtyTimesTheMeasuredFailsAndTwoTimesPasses)
 {
     // The tolerance floor is one half step (1e-3); noise 30x the measured level is 3e-3.
     const std::vector<Image> runs = NoiseRuns(kMinNoiseRuns, kMeasuredNoise);
@@ -233,10 +306,11 @@ TEST(Golden, LocalDefectBelowTheGlobalMetricsIsCaughtByTheTileDetector)
 {
     const std::vector<Image> runs = NoiseRuns(kMinNoiseRuns, kMeasuredNoise);
     const ToleranceSet tol = DeriveTolerances(runs);
-    // A 4 x 2 patch (8 pixels, 0.09 % of the image, under the 0.1 % the p999 tail looks at) twice as bright.
-    // The run-to-run edge jumps loosened maxErr and grossFrac, so only the tile mean is left to see it.
+    // A 4 x 2 patch (8 pixels, 0.09 % of the image, under the 0.1 % the p999 tail looks at) 4 % too
+    // bright (under the 5 % gross threshold). The edge flips allowed by the noise model loosen
+    // maxErr and grossFrac, so only the tile mean is left to see it.
     Image bad = runs[0];
-    AddPatch(bad, 66, 20, 4, 2, 2.0f);
+    AddPatch(bad, 66, 20, 4, 2, 1.04f);
     const Report r = CompareImages(runs[0], bad, tol);
     ASSERT_FALSE(r.channels.empty());
     const ChannelReport& red = r.channels[0];
@@ -309,6 +383,14 @@ TEST(Golden, StructuralMismatchesAreReported)
     small.width = 64;
     EXPECT_FALSE(CompareImages(runs[0], small, tol).pass);
 
+    // A channel shorter than width x height is a failure, not an all-zero match.
+    Image truncated = runs[0];
+    Ch(truncated, "closestR.Z").data.resize(100);
+    const Report t = CompareImages(runs[0], truncated, tol);
+    EXPECT_FALSE(t.pass);
+    ASSERT_FALSE(t.problems.empty());
+    EXPECT_NE(t.problems[0].find("closestR.Z"), std::string::npos);
+
     Image missing = runs[0];
     missing.channels.pop_back();
     const Report r = CompareImages(runs[0], missing, tol);
@@ -326,7 +408,8 @@ TEST(Golden, ChannelKindFromName)
     EXPECT_EQ(KindForChannel("hit.id", false, true), ChannelKind::Count);
     EXPECT_EQ(KindForChannel("hit.maxed", false, true), ChannelKind::Count);
     EXPECT_EQ(KindForChannel("samples.count", false, true), ChannelKind::Count);
-    EXPECT_EQ(KindForChannel("steps.count", false, true), ChannelKind::Count);
+    EXPECT_EQ(KindForChannel("steps.count", false, true), ChannelKind::Statistic);
+    EXPECT_EQ(KindForChannel("stepCount.Y", true, false), ChannelKind::Statistic);  // the old name
     EXPECT_EQ(KindForChannel("anything", true, false), ChannelKind::Count);   // stored uint
 }
 
@@ -350,4 +433,30 @@ TEST(Golden, ToleranceJsonRoundTrips)
         EXPECT_EQ(back.channels[i].limit.tileGross, t.channels[i].limit.tileGross);
     }
     EXPECT_FALSE(ToleranceFromJson("{\"margin\": 1}", back, &err));
+}
+
+TEST(Golden, AnotherDeviceIsASkipNotAFailure)
+{
+    ToleranceSet t;
+    t.device = "GPU A";
+    EXPECT_TRUE(DeviceMismatch(t, "GPU A").empty());
+    EXPECT_TRUE(DeviceMismatch(t, "").empty());  // unknown: compare
+    const std::string why = DeviceMismatch(t, "GPU B");
+    EXPECT_NE(why.find("GPU A"), std::string::npos);
+    EXPECT_NE(why.find("GPU B"), std::string::npos);
+    EXPECT_NE(why.find("bless"), std::string::npos);
+    t.device.clear();
+    EXPECT_TRUE(DeviceMismatch(t, "GPU B").empty());
+}
+
+TEST(Golden, NonFiniteColourIsRefusedAsABaseline)
+{
+    Image im = MakeImage(SceneColour());
+    EXPECT_TRUE(NonFiniteColour(im).empty());
+    Ch(im, "closestR.Z").data[3] = std::numeric_limits<float>::infinity();  // data layers are not colour
+    EXPECT_TRUE(NonFiniteColour(im).empty());
+    Ch(im, "R").data[static_cast<std::size_t>(2) * kW + 5] = std::nanf("");
+    const std::string why = NonFiniteColour(im);
+    EXPECT_NE(why.find("R"), std::string::npos);
+    EXPECT_NE(why.find("(5, 2)"), std::string::npos);
 }

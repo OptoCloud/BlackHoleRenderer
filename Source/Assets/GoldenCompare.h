@@ -15,15 +15,26 @@
 //   p999        99.9th percentile of e (the tail, not the mean)
 //   maxErr      largest e
 //   grossFrac   fraction of pixels with e > kGrossError
-//   tileMean    worst tile (kTile x kTile pixels) mean of e       } localised failures:
+//   tileMean    worst tile (kTile x kTile pixels) mean of e of the } localised failures:
+//               pixels that are not gross (count channels: all)  }
 //   tileGross   worst tile fraction of pixels with e > kGross...  } a small wrong region is
 //                                                                 } not averaged away
 //   nonFinite   pixels whose finiteness differs, or non-finite values that differ (always 0)
 //
+// Statistic channels (the integrator step count) are not compared pixel by pixel: a 1e-4
+// change of a ray moves its step count by a step. Both images are reduced to kTile x kTile
+// tile means and e is the tile-mean difference divided by the documented noise bound of that
+// tile (the noise model below), so e <= 1 is noise; l1, l2 are the mean and RMS of the tile e,
+// p999, maxErr and tileMean its maximum, grossFrac and tileGross are 0.
+//
 // Tolerances: DeriveTolerances() compares every pair of N renders of the same scene, takes
-// the worst value of each metric per channel and multiplies by a margin, with a floor set by
-// the stored precision (half or float rounding, or two pixels), never by what makes a test
-// pass. Pure CPU, no OpenEXR: Assets/ExrReader.h loads files into these images.
+// the worst value of each metric per channel and multiplies by a margin, never below
+// NoiseFloor(): the stored precision (half or float rounding) and the documented run-to-run
+// noise of the renderer (a perturbed 64x8 trace unit moves values by kUnitNoise relative and
+// may flip up to kEdgePixels pixels per image and per tile on either side of an edge).
+// CompareImages applies the same floor, so tolerances derived from bit-identical runs still
+// pass the documented noise. Never set by what makes a test pass. Pure CPU, no OpenEXR:
+// Assets/ExrReader.h loads files into these images.
 
 #include <cstddef>
 #include <cstdint>
@@ -40,12 +51,22 @@ inline constexpr int    kTile          = 16;     // localisation tile edge in pi
 inline constexpr double kDefaultMargin = 4.0;    // tolerance = margin x worst observed noise
 inline constexpr int    kMinNoiseRuns  = 5;      // pairs = N (N-1) / 2
 
+// The documented run-to-run noise of a full render (AGENTS.md, docs/Testing.md): whole 64x8
+// trace units differ by about kUnitNoise relative, and a ray that lands on the other side of
+// an edge (shadow rim, disk edge) changes its pixel completely.
+inline constexpr double kUnitNoise     = 1e-4;   // relative, per trace unit
+inline constexpr double kNoiseMargin   = 4.0;    // floor = kNoiseMargin x kUnitNoise for float layers
+inline constexpr int    kEdgePixels    = 4;      // pixels per image and per tile that may flip
+inline constexpr double kMaxPixelError = 2.0;    // largest e of one pixel (opposite signs)
+inline constexpr double kStepNoise     = 1.0;    // integrator steps a 1e-4 perturbation may add or remove
+
 // How a channel is compared; chosen from the EXR channel name and storage type.
 enum class ChannelKind : std::uint8_t
 {
     Hdr,    // half float colour: noise floor is one half rounding step
     Float,  // float32 data layer (closestR, escapeDir): noise floor is one float rounding step
-    Count,  // ids, flags and counts (hit.id, hit.maxed, samples.count, steps.count, any uint): equal or not
+    Count,  // ids, flags and counts (hit.id, hit.maxed, samples.count, any uint): equal or not
+    Statistic,  // integrator step count (steps.count): tile means within the noise bound
 };
 
 struct Channel
@@ -121,8 +142,18 @@ Report CompareImages(const Image& baseline, const Image& candidate, const Tolera
 // minimum for a baseline that is committed; fewer is allowed for experiments.
 ToleranceSet DeriveTolerances(std::span<const Image> runs, double margin = kDefaultMargin);
 
-// The lowest limit each metric may have, from the stored precision (documented in Testing.md).
-Metrics PrecisionFloor(ChannelKind kind, int width, int height);
+// The lowest limit each metric may have: the stored precision and the documented noise
+// model (docs/Testing.md). Used by DeriveTolerances and again by CompareImages.
+Metrics NoiseFloor(ChannelKind kind, int width, int height);
+
+// Tolerances belong to the GPU they were measured on. Empty when `candidateDevice` (the
+// render's job.gpu) is the blessed device or either name is unknown, else the reason to skip
+// the check and re-bless on this GPU.
+std::string DeviceMismatch(const ToleranceSet& tol, std::string_view candidateDevice);
+
+// A baseline must not hold NaN or infinite colour: NaN would compare equal to NaN. Empty when
+// every Hdr channel is finite, else the first offending channel and pixel.
+std::string NonFiniteColour(const Image& image);
 
 // JSON (implemented in GoldenJson.cpp so the header stays free of json.hpp).
 std::string ToleranceToJson(const ToleranceSet& t);
