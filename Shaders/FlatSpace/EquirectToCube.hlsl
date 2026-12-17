@@ -23,10 +23,7 @@ void main(uint3 id : SV_DispatchThreadID)
     if (id.x >= pc.faceSize || id.y >= pc.faceSize)
         return;
 
-    float fSize = float(pc.faceSize);
-    float u = (2.0 * (float(id.x) + 0.5) / fSize) - 1.0;
-    float v = (2.0 * (float(id.y) + 0.5) / fSize) - 1.0;
-    float3 dir = CubeFaceDir(pc.faceIndex, u, v);
+    float3 dir = CubeTexelDir(pc.faceIndex, id.xy, pc.faceSize);
 
     // Direction to equirectangular UV. This renderer is Z-up (spin axis +Z,
     // Z-up camera), so the panorama's zenith must map to +Z - measuring the

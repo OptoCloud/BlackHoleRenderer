@@ -23,13 +23,10 @@ void main(uint3 id : SV_DispatchThreadID)
     if (id.x >= pc.faceSize || id.y >= pc.faceSize)
         return;
 
-    float fSize = float(pc.faceSize);
-    float u = (2.0 * (float(id.x) + 0.5) / fSize) - 1.0;
-    float v = (2.0 * (float(id.y) + 0.5) / fSize) - 1.0;
-    float3 dir = CubeFaceDir(pc.faceIndex, u, v);
+    float3 dir = CubeTexelDir(pc.faceIndex, id.xy, pc.faceSize);
 
     // Texture mode bakes the SAME function the procedural mode evaluates per ray,
     // band-limited to this texel (stars included, so no separate splat pass).
-    float texelRadius = 0.5 * 1.5707963 / fSize;
+    float texelRadius = 0.5 * 1.5707963 / float(pc.faceSize);
     Cubemap[uint3(id.xy, pc.faceIndex)] = float4(SkyColor(dir, texelRadius), 1.0);
 }

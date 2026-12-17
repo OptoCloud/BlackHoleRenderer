@@ -22,6 +22,15 @@ float3 CubeFaceDir(uint face, float u, float v)
     return dir;
 }
 
+// Unit ray through the centre of one cubemap texel.
+float3 CubeTexelDir(uint face, uint2 pixel, uint faceSize)
+{
+    float size = float(faceSize);
+    float u = 2.0 * (float(pixel.x) + 0.5) / size - 1.0;
+    float v = 2.0 * (float(pixel.y) + 0.5) / size - 1.0;
+    return CubeFaceDir(face, u, v);
+}
+
 // The inverse: the face `dir` points into, and its face coordinate in [-1, 1].
 float2 CubeFaceUV(float3 dir, out uint face)
 {

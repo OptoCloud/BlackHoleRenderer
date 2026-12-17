@@ -453,6 +453,27 @@ std::vector<Half4> PointImage(int w, int h, int px, int py, float v)
 
 } // namespace
 
+// Exposure belongs to every tap before thresholding and Karis weighting.
+// Scaling a half-exact impulse by a power of two commutes exactly with the
+// bilinear reads. Compare the full footprint, including the centre group.
+TEST(PostBloom, ExposureMatchesScalingTheSource)
+{
+    constexpr int size = 16;
+    const auto source = PointImage(size, size, 8, 8, 8.0f);
+    for (float exposure : {0.25f, 4.0f})
+    {
+        const auto scaled = PointImage(size, size, 8, 8, 8.0f * exposure);
+        for (int y = 0; y < size / 2; ++y)
+            for (int x = 0; x < size / 2; ++x)
+            {
+                const auto sample = [&](const auto& img, float gain) {
+                    return BloomBrightDownsamplePixel(img.data(), size, size, x, y, gain, 0.25f, 0.1f);
+                };
+                EXPECT_FLOAT_EQ(sample(source, exposure).x, sample(scaled, 1.0f).x) << x << ", " << y;
+            }
+    }
+}
+
 // Each half-resolution texel covers a 2 x 2 block of the source, centred at 2 d + 0.5 in source
 // texel coordinates (the bilinear helper reads integer positions as texel centres). The 13-tap box
 // then gives every source texel the same total weight, 1/4, so one bright texel carries the same

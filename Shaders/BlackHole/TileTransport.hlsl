@@ -38,21 +38,7 @@ struct PushTile
 
 [[vk::push_constant]] PushTile tile;
 
-// set 0: camera + full-frame outputs (classification is done inline now)
-[[vk::binding(0, 0)]] ConstantBuffer<CameraData>                         camera;
-[[vk::binding(1, 0)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> g_HdrColor;
-[[vk::binding(2, 0)]] [[vk::image_format("r32ui")]]   RWTexture2D<uint>   g_HitMask;
-[[vk::binding(3, 0)]] [[vk::image_format("r32ui")]]   RWTexture2D<uint>   g_StepCount;
-[[vk::binding(4, 0)]] [[vk::image_format("r32f")]]    RWTexture2D<float>  g_ClosestR;
-[[vk::binding(5, 0)]] [[vk::image_format("r32ui")]]   RWTexture2D<uint>   g_SsaaCount;
-[[vk::binding(6, 0)]] [[vk::image_format("rgba32f")]] RWTexture2D<float4> g_EscapeDir;
-
-// set 1: black hole UBO
-[[vk::binding(0, 1)]] ConstantBuffer<GpuBlackHole>                       bh;
-
-// set 2: sky cubemap
-[[vk::binding(0, 2)]] TextureCube<float4>                                SkyCubemap;
-[[vk::binding(0, 2)]] SamplerState                                       SkySampler;
+#include "TransportBindings.hlsli"
 
 // Hit mask packing: Codes.hlsli (HIT_*), included through GeodesicKS.hlsl.
 

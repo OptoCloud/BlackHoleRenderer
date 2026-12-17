@@ -35,17 +35,7 @@ struct PushTile
 
 [[vk::push_constant]] PushTile tile;
 
-[[vk::binding(0, 0)]] ConstantBuffer<CameraData>                         camera;
-[[vk::binding(1, 0)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> g_HdrColor;
-[[vk::binding(2, 0)]] [[vk::image_format("r32ui")]]   RWTexture2D<uint>   g_HitMask;
-[[vk::binding(3, 0)]] [[vk::image_format("r32ui")]]   RWTexture2D<uint>   g_StepCount;
-[[vk::binding(4, 0)]] [[vk::image_format("r32f")]]    RWTexture2D<float>  g_ClosestR;
-[[vk::binding(5, 0)]] [[vk::image_format("r32ui")]]   RWTexture2D<uint>   g_SsaaCount;
-[[vk::binding(6, 0)]] [[vk::image_format("rgba32f")]] RWTexture2D<float4> g_EscapeDir;
-[[vk::binding(0, 1)]] ConstantBuffer<GpuBlackHole>                       bh;
-[[vk::binding(0, 2)]] TextureCube<float4>                                SkyCubemap;
-[[vk::binding(0, 2)]] SamplerState                                       SkySampler;
-
+#include "TransportBindings.hlsli"
 
 // Radial potential R(r) = r^4 + (a^2 - lam^2 - eta) r^2 + 2 M C r - a^2 eta,
 // C = (lam - a)^2 + eta. Pure polynomial - exact in FP64.

@@ -6,20 +6,7 @@
 #ifndef BLACKHOLE_DISK_HLSL
 #define BLACKHOLE_DISK_HLSL
 
-// Blackbody temperature (K) -> linear sRGB (Tanner Helland approx; matches the
-// CPU Utils/Math.h BlackbodyToRGB used by the analytic preview).
-float3 BlackbodyRGB(float kelvin)
-{
-    float t = kelvin / 100.0;
-    float r, g, b;
-    if (t <= 66.0) { r = 1.0; g = (99.4708025861 * log(t) - 161.1195681661) / 255.0; }
-    else { r = 329.698727446 * pow(t - 60.0, -0.1332047592) / 255.0;
-           g = 288.1221695283 * pow(t - 60.0, -0.0755148492) / 255.0; }
-    if (t >= 66.0) b = 1.0;
-    else if (t <= 19.0) b = 0.0;
-    else b = (138.5177312231 * log(t - 10.0) - 305.0447927307) / 255.0;
-    return float3(saturate(r), saturate(g), saturate(b));
-}
+#include "../Common/Blackbody.hlsli"
 
 // Angular velocity of the disk's circular equatorial orbit. Which way the disk orbits is its
 // own property (diskDirection, s = +1 counterclockwise about +Z, -1 clockwise), not the hole's:

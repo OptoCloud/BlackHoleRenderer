@@ -37,6 +37,7 @@
 #define FLATSPACE_STARFIELD_HLSLI
 
 #include "SkyModel.hlsli"
+#include "../Common/Blackbody.hlsli"
 #include "../BlackHole/SkyDoppler.hlsli"
 
 #define SF_BANDS   14
@@ -104,15 +105,7 @@ float SfFadeMean(float a, float b, float x0, float x1)
 // V-band (550 nm) Planck ratio times the blackbody hue at unit luminance.
 float3 SfDiscRadiance(float T)
 {
-    float t  = T / 100.0;
-    float r, g, b;
-    if (t <= 66.0) { r = 1.0; g = (99.4708025861 * log(t) - 161.1195681661) / 255.0; }
-    else { r = 329.698727446 * pow(t - 60.0, -0.1332047592) / 255.0;
-           g = 288.1221695283 * pow(t - 60.0, -0.0755148492) / 255.0; }
-    if (t >= 66.0) b = 1.0;
-    else if (t <= 19.0) b = 0.0;
-    else b = (138.5177312231 * log(t - 10.0) - 305.0447927307) / 255.0;
-    float3 hue = saturate(float3(r, g, b));
+    float3 hue = BlackbodyRGB(T);
     float  lum = max(dot(hue, float3(0.2126, 0.7152, 0.0722)), 1e-4);
     float  v   = (exp(26160.0 / 5772.0) - 1.0) / SkyExpm1(min(26160.0 / T, 80.0));
     return hue * (600.0 * v / lum);
