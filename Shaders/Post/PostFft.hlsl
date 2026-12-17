@@ -3,6 +3,7 @@
 // `gid.y` starts at gid.y*chanStride + gid.x*lineStride; its elements are elemStride apart.
 // sign -1 forward, +1 inverse. n <= kPostFftMaxN, a power of two.
 #include "Post/PostGpu.hlsli"
+#include "Post/PostFftMath.hlsli"
 
 groupshared float2 s_line[kPostFftMaxN];
 
@@ -28,7 +29,7 @@ void main(uint3 gid : SV_GroupID, uint3 tid : SV_GroupThreadID)
             if (pc.sign > 0) tw.y = -tw.y;
             const float2 u = s_line[i0];
             const float2 v = s_line[i1];
-            const float2 vw = float2(v.x * tw.x - v.y * tw.y, v.x * tw.y + v.y * tw.x);
+            const float2 vw = FftMultiply(v, tw);
             s_line[i0] = u + vw;
             s_line[i1] = u - vw;
         }

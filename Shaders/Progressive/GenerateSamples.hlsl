@@ -117,7 +117,8 @@ void main(uint3 id : SV_DispatchThreadID)
     {
         float2 res    = float2(pc.width, pc.height);
         float3 rayDir = ReconstructWorldRayF(float2(px) + 0.5, res, camera.invViewProj);
-        float  skyRad = 0.5 * length(ReconstructWorldRayF(float2(px) + float2(1.5, 0.5), res, camera.invViewProj) - rayDir);
+        float  pixelAngle = SkyPixelAngle(float2(px), rayDir, res, camera.invViewProj);
+        float  skyRad = 0.5 * pixelAngle;
         float3 x0     = camera.positionWS - BH_Center(bh);
         float  M      = BH_Mass(bh), a = BH_Spin(bh);
         float4 P0     = GenerateCameraRayObsKS(x0, rayDir, M, a, bh.diskLook3.y, bh.camVel, bh.diskLook3.z);
@@ -137,7 +138,7 @@ void main(uint3 id : SV_DispatchThreadID)
                                             starMin, bent);
         if (alpha >= 0.0)
         {
-            float  skyLod = SkyPixelLod(SkyCubemap, float2(px) + 0.5, res, camera.invViewProj);
+            float  skyLod = SkyPixelLod(SkyCubemap, pixelAngle);
             float  skyFoot = skyRad;
             SkyFootprintKS((float) P0.x, skyFoot, skyLod);
             float3 c = SampleSkyShiftedKS(SkyCubemap, SkySampler, bent, skyFoot, skyLod, bh, (float) P0.x);

@@ -37,19 +37,24 @@ float3 ReconstructWorldRay(uint2 pixel, float2 resolution, float4x4 invViewProj)
     return ReconstructWorldRayF(float2(pixel) + 0.5, resolution, invViewProj);
 }
 
-// Sky cubemap mip level whose texels match ONE UNLENSED screen pixel at samplePos.
+// Angular spacing of adjacent pixel centres. Use the unjittered direction
+// even when the transport sample itself is jittered.
+float SkyPixelAngle(float2 pixel, float3 centre, float2 resolution, float4x4 invViewProj)
+{
+    return length(ReconstructWorldRayF(pixel + float2(1.5, 0.5), resolution, invViewProj) - centre);
+}
+
+// Sky cubemap mip level whose texels match ONE UNLENSED screen pixel.
 // For the single-sample paths (preview, flat-space sky, analytic shadow): sampling
 // mip 0 of a 16k face from a 1080p frame skips ~10x10 texels per pixel, so stars
 // flicker in and out as the camera moves. (The final transport pass measures the
 // true lensed footprint instead; see TileTransport.hlsl.)
-float SkyPixelLod(TextureCube<float4> sky, float2 samplePos, float2 resolution, float4x4 invViewProj)
+float SkyPixelLod(TextureCube<float4> sky, float pixelAngle)
 {
     uint w, h, mips;
     sky.GetDimensions(0, w, h, mips);
-    float3 d0 = ReconstructWorldRayF(samplePos, resolution, invViewProj);
-    float3 d1 = ReconstructWorldRayF(samplePos + float2(1.0, 0.0), resolution, invViewProj);
     float  texelAngle = 1.5707963 / float(w);
-    return clamp(log2(max(length(d1 - d0) / texelAngle, 1.0)), 0.0, float(mips - 1u));
+    return clamp(log2(max(pixelAngle / texelAngle, 1.0)), 0.0, float(mips - 1u));
 }
 
 #endif // COMMON_CAMERA_HLSL

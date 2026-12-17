@@ -76,9 +76,10 @@ void main(uint3 tid : SV_DispatchThreadID)
     float  rInf     = BH_InfluenceRadius(bh);
 
     // Baseline sky sample for the unbent ray.
-    float  skyLod = SkyPixelLod(SkyCubemap, float2(px) + 0.5, res, camera.invViewProj);
-    float  skyRad = 0.5 * length(ReconstructWorldRayF(float2(px) + float2(1.5, 0.5), res, camera.invViewProj)
-                                 - ReconstructWorldRayF(float2(px) + 0.5, res, camera.invViewProj));
+    float3 centre = ReconstructWorldRayF(float2(px) + 0.5, res, camera.invViewProj);
+    float  pixelAngle = SkyPixelAngle(float2(px), centre, res, camera.invViewProj);
+    float  skyLod = SkyPixelLod(SkyCubemap, pixelAngle);
+    float  skyRad = 0.5 * pixelAngle;
     // NOTE: sky lookups below use real branches, not `cond ? a : b`. HLSL evaluates
     // both arms of a ternary, and the procedural sky is the most expensive thing a
     // typical ray does, so a ternary paid for it even with the texture sky selected.
@@ -95,9 +96,7 @@ void main(uint3 tid : SV_DispatchThreadID)
     double3 startBH = double3(rayOrigin - bhCenter);
     // The star is tested with at least about 0.75 px of radius at its distance from the camera.
     KSScene scene   = MakeKSScene(bh,
-        0.75 * length(ReconstructWorldRayF(float2(px) + float2(1.5, 0.5), res, camera.invViewProj)
-                      - ReconstructWorldRayF(float2(px) + 0.5, res, camera.invViewProj))
-             * length(bh.starPosRadius.xyz - float3(startBH)));
+        0.75 * pixelAngle * length(bh.starPosRadius.xyz - float3(startBH)));
     double  rEscape = EscapeRadiusKS(startBH, bh, scene.starMinRadius);
 
     double4 P0 = GenerateCameraRayObsKS(startBH, rayDir, (double) M, (double) a, (double) bh.diskLook3.y,

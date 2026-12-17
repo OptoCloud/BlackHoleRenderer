@@ -55,7 +55,7 @@ void main(uint3 id : SV_DispatchThreadID)
         return;
 
     float3 rayDir = ReconstructWorldRay(id.xy, float2(pc.width, pc.height), camera.invViewProj);
-    const float3 camDir = rayDir;      // the pixel's direction in the camera's own frame
+    float pixelAngle = SkyPixelAngle(float2(id.xy), rayDir, float2(pc.width, pc.height), camera.invViewProj);
 
     // A fast camera (the flight's 4-velocity, flat space: the hole is too far to matter here):
     // the stars are at rest, so the ray is turned into the rest frame (aberration: the sky
@@ -98,10 +98,9 @@ void main(uint3 id : SV_DispatchThreadID)
     // It is the same lookup the tracers use, seen from the hole's position in the field.
     if (bh.starfield0.w > 0.5)
     {
-        float3 dx    = ReconstructWorldRay(id.xy + uint2(1, 0), float2(pc.width, pc.height), camera.invViewProj) - camDir;
         // A pixel covers g times the sky's angle in the rest frame (aberration squeezes the sky
         // ahead into few pixels): the footprint grows with it, so stars blend into glow there.
-        float  skyRad = SkyRadiusKS(0.5 * length(dx), skyG);
+        float  skyRad = SkyRadiusKS(0.5 * pixelAngle, skyG);
         float strength = BH_DiskDebug(bh) == 2 ? 0.0 : bh.diskLook3.w;
         float3 stars = StarfieldSky(bh.starfieldOrigin.xyz, rayDir, skyRad, bh.starfield0, bh.starfield1, bh.starfieldNear,
                                      bh.starfieldNearShift, SkyShiftKS(skyG, strength));
@@ -110,7 +109,7 @@ void main(uint3 id : SV_DispatchThreadID)
         return;
     }
 
-    float  skyLod = SkyPixelLod(SkyCubemap, float2(id.xy) + 0.5, float2(pc.width, pc.height), camera.invViewProj);
+    float  skyLod = SkyPixelLod(SkyCubemap, pixelAngle);
     float4 skyColor = SkyCubemap.SampleLevel(SkySampler, rayDir, skyLod);
 
     OutputImage[id.xy] = float4(min(skyColor.rgb + glow, kSkyRadianceMax), skyColor.a);

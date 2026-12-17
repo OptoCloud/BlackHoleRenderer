@@ -84,9 +84,9 @@ void main(uint3 id : SV_DispatchThreadID)
 
     // Background sky (unlensed) frames the hole: the sky the tracer uses (cubemap,
     // procedural or starfield), with the pixel's footprint for its filtering.
-    float  skyLod = SkyPixelLod(SkyCubemap, float2(globalPixel) + 0.5, res, camera.invViewProj);
-    float  skyRad = 0.5 * length(ReconstructWorldRayF(float2(globalPixel) + float2(1.5, 0.5), res, camera.invViewProj)
-                                 - ReconstructWorldRayF(float2(globalPixel) + 0.5, res, camera.invViewProj));
+    float  pixelAngle = SkyPixelAngle(float2(globalPixel), rayDir, res, camera.invViewProj);
+    float  skyLod = SkyPixelLod(SkyCubemap, pixelAngle);
+    float  skyRad = 0.5 * pixelAngle;
 
     // Camera ray -> covariant momentum; normalize to future-directed (E > 0).
     // The same observer as the numerical tracer (hover blend and flight velocity), or the

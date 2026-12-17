@@ -72,13 +72,18 @@ PP_FN float VhsGauss(uint h)
     return (StressU01(h) + StressU01(h1) + StressU01(h2) + StressU01(h3) - 2.0f) * 1.7320508f;
 }
 
+PP_FN float VhsCatmullRom(float a, float b, float c, float d, float t)
+{
+    return 0.5f * (2.0f * b + (c - a) * t + (2.0f * a - 5.0f * b + 4.0f * c - d) * t * t
+                   + (3.0f * b - a - 3.0f * c + d) * t * t * t);
+}
+
 // Smooth zero-mean noise (Catmull-Rom through knots in [-1, 1]) at knot coordinate k + t.
 PP_FN float VhsKnot(int k, uint seed) { return 2.0f * StressU01(StressHash(uint(k), seed, 0x7E0u, 0x5u)) - 1.0f; }
 PP_FN float VhsNoiseKnots(int k, float t, uint seed)
 {
     const float k0 = VhsKnot(k - 1, seed), k1 = VhsKnot(k, seed), k2 = VhsKnot(k + 1, seed), k3 = VhsKnot(k + 2, seed);
-    return 0.5f * (2.0f * k1 + (k2 - k0) * t + (2.0f * k0 - 5.0f * k1 + 4.0f * k2 - k3) * t * t
-                   + (3.0f * k1 - k0 - 3.0f * k2 + k3) * t * t * t);
+    return VhsCatmullRom(k0, k1, k2, k3, t);
 }
 
 // Noise over absolute tape time with a knot every `period` half lines. Time = fieldAbs fields
@@ -136,8 +141,7 @@ PP_FN float VhsReadCubic(PP_RWBUF(float) V, PP_BUF(VhsFrame) F, int plane, int f
     const float b = V[VhsAt(F, plane, VhsClampPos(F, R0, p))];
     const float c = V[VhsAt(F, plane, VhsClampPos(F, R0, p + 1))];
     const float d = V[VhsAt(F, plane, VhsClampPos(F, R0, p + 2))];
-    return 0.5f * (2.0f * b + (c - a) * t + (2.0f * a - 5.0f * b + 4.0f * c - d) * t * t
-                   + (3.0f * b - a - 3.0f * c + d) * t * t * t);
+    return VhsCatmullRom(a, b, c, d, t);
 }
 
 PP_FN uint VhsFieldAbs(PP_BUF(VhsFrame) F, int f) { return 2u * F[0].frameIndex + uint(f); }

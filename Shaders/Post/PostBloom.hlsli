@@ -80,13 +80,19 @@ PP_FN float3 BloomDownsamplePixel(PostImg src, int srcW, int srcH, int dstX, int
     return (A + B + C + D) * 0.125f + E * 0.5f;
 }
 
+// Map pixel centres between levels, including odd image sizes.
+PP_FN float2 BloomLevelPosition(int x, int y, int w, int h, int levelW, int levelH)
+{
+    return (float2(float(x), float(y)) + 0.5f) * float2(float(levelW), float(levelH))
+         / float2(float(w), float(h)) - 0.5f;
+}
+
 // Bloom upsample: 3x3 tent of the coarser level, accumulated into the finer level's
 // existing value. Returns the new finer-level texel.
 PP_FN float3 BloomUpsamplePixel(PostImg coarse, int coarseW, int coarseH, float3 fineExisting,
                                 int fineW, int fineH, int fineX, int fineY, float scatter)
 {
-    float2 coarsePos = (float2(float(fineX), float(fineY)) + 0.5f) * float2(float(coarseW), float(coarseH))
-                     / float2(float(fineW), float(fineH)) - 0.5f;
+    float2 coarsePos = BloomLevelPosition(fineX, fineY, fineW, fineH, coarseW, coarseH);
     float3 s = F3(0.0f);
     for (int dy = -1; dy <= 1; ++dy)
         for (int dx = -1; dx <= 1; ++dx)
@@ -102,8 +108,7 @@ PP_FN float3 BloomUpsamplePixel(PostImg coarse, int coarseW, int coarseH, float3
 // Bilinear sample of a half-res layer (bloom mip0 / flare buffer) at a full-frame pixel.
 PP_FN float3 BloomGlow(PostImg bloomMip0, int mipW, int mipH, int px, int py, int fullW, int fullH)
 {
-    float2 bc = (float2(float(px), float(py)) + 0.5f) * float2(float(mipW), float(mipH))
-              / float2(float(fullW), float(fullH)) - 0.5f;
+    float2 bc = BloomLevelPosition(px, py, fullW, fullH, mipW, mipH);
     return BloomBilinear(bloomMip0, mipW, mipH, bc, 1.0f);
 }
 

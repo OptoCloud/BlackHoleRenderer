@@ -320,38 +320,36 @@ inline GpuBlackHole ToGpu(const BlackHoleParams& p)
                                         static_cast<float>(p.starfieldNearDriftRad));
         }
     }
-    {
-        const float az = p.sunAzimuthDeg * 0.017453293f, el = p.sunElevationDeg * 0.017453293f;
-        const float radius = p.sunEnabled ? 0.5f * p.sunDiameterDeg * 0.017453293f : 0.0f;
-        g.sunDirSize = Vec4(std::cos(el) * std::cos(az), std::cos(el) * std::sin(az), std::sin(el), radius);
-        // Hue from the photosphere temperature, normalized to unit luminance so the
-        // radiance slider means the same thing for a red dwarf and a blue giant.
-        Vec3 c = BlackbodyToRGB(p.sunTempK);
+    // All three objects use azimuth in the XY plane and elevation above it.
+    const auto positionSize = [](float azimuthDeg, float elevationDeg, float distance, float size) {
+        const float az = azimuthDeg * 0.017453293f, el = elevationDeg * 0.017453293f;
+        return Vec4(distance * std::cos(el) * std::cos(az), distance * std::cos(el) * std::sin(az),
+                    distance * std::sin(el), size);
+    };
+    // Unit luminance keeps the radiance slider independent of temperature.
+    const auto photosphere = [](float temperature, float radiance) {
+        Vec3 c = BlackbodyToRGB(temperature);
         const float lum = c.x * 0.2126f + c.y * 0.7152f + c.z * 0.0722f;
-        c = c * (p.sunRadiance / (lum > 1e-4f ? lum : 1e-4f));
-        g.sunColor = Vec4(c.x, c.y, c.z, 0.f);
+        c = c * (radiance / std::max(lum, 1e-4f));
+        return Vec4(c.x, c.y, c.z, 0.f);
+    };
+    {
+        const float radius = p.sunEnabled ? 0.5f * p.sunDiameterDeg * 0.017453293f : 0.0f;
+        g.sunDirSize = positionSize(p.sunAzimuthDeg, p.sunElevationDeg, 1.f, radius);
+        g.sunColor = photosphere(p.sunTempK, p.sunRadiance);
     }
     {
         const double dist = std::max(static_cast<double>(p.starDistanceM), p.StarMinDistanceM()) * p.mass;
-        const float az = p.starAzimuthDeg * 0.017453293f, el = p.starElevationDeg * 0.017453293f;
         const float radius = p.starEnabled ? static_cast<float>(p.StarRadiusM() * p.mass) : 0.0f;
-        g.starPosRadius = Vec4(static_cast<float>(dist) * std::cos(el) * std::cos(az),
-                               static_cast<float>(dist) * std::cos(el) * std::sin(az),
-                               static_cast<float>(dist) * std::sin(el), radius);
-        Vec3 c = BlackbodyToRGB(p.starTempK);
-        const float lum = c.x * 0.2126f + c.y * 0.7152f + c.z * 0.0722f;
-        c = c * (p.starRadiance / (lum > 1e-4f ? lum : 1e-4f));
-        g.starColor = Vec4(c.x, c.y, c.z, 0.f);
+        g.starPosRadius = positionSize(p.starAzimuthDeg, p.starElevationDeg, static_cast<float>(dist), radius);
+        g.starColor = photosphere(p.starTempK, p.starRadiance);
     }
     {
         // Nothing solid survives at the horizon: keep the whole object outside 1.5 r_+.
         const double dMin = 1.5 * p.OuterHorizon() / p.mass + 1.8 * p.objHalfSizeM;
         const double dist = std::max(static_cast<double>(p.objDistanceM), dMin) * p.mass;
-        const float az = p.objAzimuthDeg * 0.017453293f, el = p.objElevationDeg * 0.017453293f;
         const float half = p.objEnabled ? static_cast<float>(p.objHalfSizeM * p.mass) : 0.0f;
-        g.objPosSize = Vec4(static_cast<float>(dist) * std::cos(el) * std::cos(az),
-                            static_cast<float>(dist) * std::cos(el) * std::sin(az),
-                            static_cast<float>(dist) * std::sin(el), half);
+        g.objPosSize = positionSize(p.objAzimuthDeg, p.objElevationDeg, static_cast<float>(dist), half);
         g.objParams  = Vec4(static_cast<float>(p.objShape), p.objSpinDeg * 0.017453293f,
                             p.objTiltDeg * 0.017453293f, 0.f);
         g.objColor   = Vec4(p.objColor[0], p.objColor[1], p.objColor[2], 0.f);

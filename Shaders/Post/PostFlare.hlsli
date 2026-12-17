@@ -145,9 +145,7 @@ PP_FN float3 FlareRenderPixel(float2 uv, float aspect, PostImg psf, int psfDim, 
 // Bilinear sample of the half-res flare buffer at a full-frame pixel.
 PP_FN float3 FlareSample(PostImg flareBuf, int fw, int fh, int px, int py, int fullW, int fullH)
 {
-    float2 fc = (float2(float(px), float(py)) + 0.5f) * float2(float(fw), float(fh))
-              / float2(float(fullW), float(fullH)) - 0.5f;
-    return BloomBilinear(flareBuf, fw, fh, fc, 1.0f);
+    return BloomGlow(flareBuf, fw, fh, px, py, fullW, fullH);
 }
 
 #endif // POST_FLARE_HLSLI
