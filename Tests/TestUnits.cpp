@@ -135,3 +135,14 @@ TEST(Units, FractionOfCNeverReachesOne)
     EXPECT_NEAR(SpeedDeficitFromGamma(1e6), 5e-13, 1e-18);
     EXPECT_NEAR(SpeedDeficitFromGamma(1.0 / std::sqrt(1.0 - 0.99 * 0.99)), 0.01, 1e-12);
 }
+
+TEST(Units, SpeedDeficitSurvivesRoundingToLightSpeed)
+{
+    // At gamma = 2^40 the next term in 1/(2 gamma^2) + O(gamma^-4)
+    // is far smaller than one double ulp. Both powers of two are exact.
+    constexpr double gamma = 0x1p40;
+    EXPECT_EQ(bhr::physics::SpeedFromGamma(gamma), 1.0);
+    EXPECT_EQ(SpeedDeficitFromGamma(gamma), 0x1p-81);
+    EXPECT_EQ(SpeedDeficitFromGamma(1.0), 1.0);
+    EXPECT_EQ(SpeedDeficitFromGamma(std::nextafter(1.0, 0.0)), 1.0);
+}

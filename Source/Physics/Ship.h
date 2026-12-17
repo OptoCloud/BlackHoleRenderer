@@ -12,6 +12,7 @@
 
 #include "Physics/Geodesic.h"
 #include "Physics/KerrSchild.h"
+#include "Physics/RelativisticSpeed.h"
 #include "Physics/Tetrad.h"
 #include "Utils/Math.h"
 
@@ -91,7 +92,7 @@ inline DVec4 FlatShipFourVelocity(const DVec3& rel, const DVec3& mom, double M, 
 inline double ShipSpeedOfU(const DVec3& rel, const DVec4& u, double M, double a)
 {
     const double gamma = -Dot<double>(Metric<double>(rel, M, a), u, ShipHoverObserver(rel, M, a));
-    return gamma > 1.0 ? std::sqrt(1.0 - 1.0 / (gamma * gamma)) : 0.0;
+    return SpeedFromGamma(gamma);
 }
 
 inline double ShipLocalSpeed(const DVec3& rel, const DVec4& p, double M, double a)

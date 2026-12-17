@@ -19,6 +19,7 @@
 #include "App/State/SettingRanges.h"
 #include "App/State/TimelinePlayer.h"
 #include "App/State/UiShell.h"
+#include "Physics/RelativisticSpeed.h"
 #include "Universe/NearStars.h"
 
 #include <imgui.h>
@@ -358,7 +359,7 @@ void DrawCameraGroup(const UiView& view, const Scene& scene, const BlackHolePara
             // 1 - v/c keeps its digits when v -> c.
             const double gm = tm->gamma;
             const std::string oneMinus = (std::isfinite(gm) && gm > 1.0)
-                                       ? num(1.0 / (gm * gm * (1.0 + std::sqrt(1.0 - 1.0 / (gm * gm)))))
+                                       ? num(physics::SpeedDeficitFromGamma(gm))
                                        : num(1.0 - tm->speedLocal);
             ui::Readout("Speed (vs ZAMO)  v/c %s   gamma %s   (1 - v/c %s)",
                         num(tm->speedLocal).c_str(), num(gm).c_str(), oneMinus.c_str());

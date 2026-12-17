@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include "Physics/RelativisticSpeed.h"
 #include "Utils/Format.h"
 
 namespace bhr::units {
@@ -141,13 +142,7 @@ inline void FormatFractionOfC(char* buf, size_t n, double v, double eps)
     FormatTo(buf, n, "0.{}{:02}", nn, 100 - m);
 }
 
-// 1 - v from the Lorentz factor, without cancellation: 1 / (gamma^2 (1 + v)).
-inline double SpeedDeficitFromGamma(double gamma)
-{
-    if (!(gamma > 1.0)) return 1.0;
-    const double v = std::sqrt(std::max(1.0 - 1.0 / (gamma * gamma), 0.0));
-    return 1.0 / (gamma * gamma * (1.0 + v));
-}
+using physics::SpeedDeficitFromGamma;
 
 // "12.34 km" etc.
 inline void FormatWithUnit(char* buf, size_t n, const Value& q)

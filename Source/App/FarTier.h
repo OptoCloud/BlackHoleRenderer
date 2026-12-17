@@ -15,6 +15,7 @@
 // For a fast camera the hole is looked for where it appears (aberration), not where it is.
 
 #include "BlackHole/BlackHoleParams.h"
+#include "Physics/RelativisticSpeed.h"
 #include "Utils/Math.h"
 
 #include <algorithm>
@@ -59,7 +60,7 @@ struct Apparent
     const DVec3  perp  = rest - c * bh;
     // 1 + beta c = (1 - beta) + beta (1 + c) and c + beta = (1 + c) - (1 - beta), without
     // cancellation straight behind.
-    const double omb   = 1.0 / (gamma * gamma * (1.0 + beta));                 // 1 - beta
+    const double omb   = physics::SpeedDeficit(gamma, beta);                 // 1 - beta
     const double opc   = c < 0.0 ? glm::dot(perp, perp) / (1.0 - c) : 1.0 + c; // 1 + c
     const double k     = omb + beta * opc;
     const DVec3  seen  = (opc - omb) / k * bh + perp / (gamma * k);

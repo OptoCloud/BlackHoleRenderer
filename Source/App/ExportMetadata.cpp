@@ -6,6 +6,7 @@
 #include "App/Timeline.h"
 #include "BlackHole/BlackHoleParams.h"
 #include "Physics/KerrSchild.h"
+#include "Physics/RelativisticSpeed.h"
 #include "Physics/Ship.h"
 #include "Physics/Tetrad.h"
 #include "View/Camera.h"
@@ -64,9 +65,9 @@ DVec4 Normalised(const DMat4& g, const DVec4& u, const DVec4& fallback)
 void SpeedAgainst(json& out, const DMat4& g, const DVec4& u, const DVec4& ref)
 {
     const double gamma = std::max(1.0, -physics::Dot<double>(g, u, ref));
-    const double v = std::sqrt(std::max(0.0, 1.0 - 1.0 / (gamma * gamma)));
+    const double v = physics::SpeedFromGamma(gamma);
     out["speed"] = v;
-    out["speedDeficit"] = 1.0 / (gamma * gamma * (1.0 + v));  // 1 - v without cancellation
+    out["speedDeficit"] = physics::SpeedDeficit(gamma, v);
     out["gamma"] = gamma;
 }
 

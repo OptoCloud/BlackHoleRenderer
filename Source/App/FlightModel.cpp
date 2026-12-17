@@ -1,5 +1,6 @@
 #include "App/FlightModel.h"
 
+#include "Physics/RelativisticSpeed.h"
 #include "Physics/Ship.h"
 #include "Utils/Log.h"
 
@@ -70,10 +71,7 @@ double FlightModel::SpeedDeficit(const Camera& camera, const BlackHoleParams& bp
         const double p = glm::length(mom), G = std::sqrt(1.0 + p * p);
         return 1.0 / (G * (G + p));
     }
-    const double g = Gamma(camera, bp);
-    if (g <= 1.0) return 1.0;
-    const double v = std::sqrt(std::max(1.0 - 1.0 / (g * g), 0.0));
-    return 1.0 / (g * g * (1.0 + v));
+    return physics::SpeedDeficitFromGamma(Gamma(camera, bp));
 }
 
 // Attitude for the HUD. Reference 0: the disk (equatorial) plane and the scene's axes.
