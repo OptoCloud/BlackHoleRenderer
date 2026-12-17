@@ -920,13 +920,13 @@ static void CheckWeakFieldShortcut(bool f32)
         const double modelErr = c.b > 0.0 ? bhr::WeakFieldModelError(static_cast<float>(c.a), static_cast<float>(bTrue), static_cast<float>(c.D)) : 0.0;
         fmt::print("[ {} ] D={:6.0f} b={:6.1f} a={:.1f} tilt={:.1f}{}: bend {:.3e}, shortcut error {:.2e} (model envelope {:.1e})\n",
                     f32 ? "f32 weak" : "weak    ", c.D, c.b, c.a, c.tilt, c.back > 0.0 ? " away" : "", bend, err, modelErr);
-        // Budget: the model envelope (WeakFieldModelError, which WeakFieldAutoB inverts) at the
-        // ray's true closest approach, plus what the reference leaves: the integrator's escape-sphere
-        // tail is first order in M / R, so (M / D)^2 remains (R = 1.25 D), and the direction handed to
-        // the shortcut is a float, an angle good to ~6e-8 that costs D / b times the bending.
-        // The near camera (D = 100) keeps the first-order spin term (4 a M^2 / b^2, 5.6e-4 at b = 80)
-        // above this budget, so a missing or wrong-signed spin term fails.
-        const double rounding = (f32 ? 4.0 : 1.5) * 6e-8 * (c.D / c.b) * (4.0 * M / c.b + 1e-3) + 2e-7;
+        // Budget: the model envelope at the ray's true closest approach, the integrator's (M / D)^2
+        // tail (it agrees with the CPU one to 1e-7: EscapeDirectionReferenceAccuracy), and float
+        // rounding: 24 ulp of 1 (2^-24) for the float direction in, about 20 roundings of the three
+        // Schwarzschild evaluations and spin terms, and the float vector out (measured: 16), plus
+        // the aimed line moving by D times the direction's rounding: 6e-8 (D / b) (4 M / b).
+        // At D = 100 the spin term (5.6e-4 at b = 80) stays above it: a wrong-signed spin fails.
+        const double rounding = 24.0 * std::ldexp(1.0, -24) + 1.5 * 6e-8 * (c.D / c.b) * (4.0 * M / c.b + 1e-3);
         if (c.back > 0.0)
             EXPECT_LT(err, 1e-5) << "case " << i;
         else

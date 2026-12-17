@@ -6,9 +6,13 @@
 #include "GpuHarness.h"
 
 #include "BlackHole/WeakFieldKerr.hlsli"
+#include "Physics/Geodesic.h"
+#include "Physics/KerrSchild.h"
 
 #include <fmt/format.h>
 #include <glm/glm.hpp>
+
+#include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -86,4 +90,80 @@ TEST(GpuShadersF32, WeakFieldKernelMatchesTheCppPort)
 {
     REQUIRE_GPU();
     CheckKernelMatchesPort(true);
+}
+
+// How well the GPU integrator's escape direction (the reference of WeakFieldShortcutMatchesIntegrator)
+// agrees with the double precision CPU integrator run to a sphere 40 times larger, both followed by
+// the first-order Schwarzschild tail. It bounds what the shortcut test can resolve.
+TEST(GpuShaders, EscapeDirectionReferenceAccuracy)
+{
+    REQUIRE_GPU();
+    using namespace bhr;
+    using namespace bhr::physics;
+    std::mt19937_64 rng(9);
+    const double M = 1.0;
+    struct Case { double D, b, a; };
+    std::vector<Case> cases;
+    for (double D : {2000.0, 20000.0})
+        for (double b : {60.0, 250.0, 600.0})
+            for (double a : {0.0, 0.9, -0.6}) cases.push_back({D, b, a});
+    std::vector<In> cam;
+    for (const Case& c : cases)
+    {
+        double ux, uy, uz, ex, ey, ez;
+        RandomUnit(rng, ux, uy, uz);
+        RandomUnit(rng, ex, ey, ez);
+        const double pe = ex * ux + ey * uy + ez * uz;
+        ex -= pe * ux; ey -= pe * uy; ez -= pe * uz;
+        const double el = std::sqrt(ex * ex + ey * ey + ez * ez), sT = c.b / c.D, cT = std::sqrt(1.0 - sT * sT);
+        cam.push_back(CamIn(c.D * ux, c.D * uy, c.D * uz, M, -cT * ux + sT * ex / el, -cT * uy + sT * ey / el,
+                            -cT * uz + sT * ez / el, c.a));
+    }
+    const auto rays = GpuContext::Get().Run(TEST_CAMRAY, cam);
+    for (const double D : {2000.0, 20000.0})
+    {
+        std::vector<In> part;
+        std::vector<size_t> idx;
+        for (size_t i = 0; i < cases.size(); ++i)
+        {
+            if (cases[i].D != D) continue;
+            In c;
+            c.v[0] = cam[i].v[0];
+            c.v[1] = rays[i].v[0];
+            c.v[2] = {cases[i].a, Horizon(M, cases[i].a), D * 1.0000001, 0.5};
+            c.v[3] = {40000.0, 0, 0, 0};
+            part.push_back(c);
+            idx.push_back(i);
+        }
+        const auto out = GpuContext::Get().Run(TEST_INTEGRATE, part);
+        for (size_t k = 0; k < idx.size(); ++k)
+        {
+            const Case& c = cases[idx[k]];
+            const In& ci = cam[idx[k]];
+            const glm::dvec3 x0(ci.v[0][0], ci.v[0][1], ci.v[0][2]);
+            const TVec4<double> p(rays[idx[k]].v[0][0], rays[idx[k]].v[0][1], rays[idx[k]].v[0][2], rays[idx[k]].v[0][3]);
+            IntegratorConfig cfg;
+            cfg.rEscape = 40.0 * D;
+            cfg.maxSteps = 400000;
+            cfg.relTol = 1e-11;
+            cfg.absTol = 1e-13;
+            cfg.nullTol = 1e-9;
+            const IntegrationResult res = Integrate(MakeState(x0, p), M, c.a, cfg);
+            ASSERT_EQ(res.outcome, Outcome::Escaped);
+            const TVec4<double> v = Raise<double>(InverseMetric<double>(PosOf(res.state), M, c.a), res.state.p);
+            glm::dvec3 dir(v[1], v[2], v[3]);
+            dir /= glm::length(dir);
+            const glm::dvec3 pos = PosOf(res.state);
+            const double r = glm::length(pos);
+            const glm::dvec3 nr = pos / r;
+            const double psi = std::acos(std::clamp(glm::dot(dir, nr), -1.0, 1.0));
+            const double delta = (M / r) * (2.0 * std::tan(0.5 * psi) - std::sin(psi) * std::cos(psi));
+            glm::dvec3 perp = -nr - glm::dot(-nr, dir) * dir;
+            const double pl = glm::length(perp);
+            if (pl > 1e-300) dir = dir * std::cos(delta) + perp / pl * std::sin(delta);
+            const glm::dvec3 g(out[k].v[1][0], out[k].v[1][1], out[k].v[1][2]);
+            const double err = std::atan2(glm::length(glm::cross(g, dir)), glm::dot(g, dir));
+            fmt::print("[ ref acc ] D={:6.0f} b={:5.0f} a={:4.1f}: GPU integrator vs CPU integrator {:.2e} rad\n", D, c.b, c.a, err);
+        }
+    }
 }

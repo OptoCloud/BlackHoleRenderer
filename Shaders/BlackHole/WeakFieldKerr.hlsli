@@ -151,11 +151,21 @@ BHR_WFK_FN WfAlpha WfSchwarzAlpha(float M, float r0, float sinT, float cosT)
     float pf  = WfPathIntegral(sm, eps, sqrt(sm));
     float c0  = abs(cosT) / sqrt(den);
     float q0  = -2.0f * eps * s0 * s0 + (1.0f - 2.0f * eps * sm) * (s0 + sm);
-    float jj  = WfPathIntegral(sm, eps, c0 / sqrt(q0));
+    // The path from the observer to the turning point is t^2 = s_m - s0. For a ray well aligned with
+    // the hole (s0 small) cosT is near 1 and its float rounding would be amplified by 1/sinT, so the
+    // difference is taken from s0 directly; near the periapsis s0 -> s_m cancels and c0^2 / Q(s0) is used.
+    float tmax = s0 < 0.5f ? sqrt(max(sm - s0, 0.0f)) : c0 / sqrt(q0);
+    float jj  = WfPathIntegral(sm, eps, tmax);
     float sig = cosT >= 0.0f ? 1.0f : -1.0f;
     WfAlpha r;
-    r.alpha = pf + sig * jj - 3.14159265f + atan2(sinT, cosT);
-    r.ainf  = 2.0f * pf - 3.14159265f;
+    // alpha = (pf - pi/2) + (sig jj + T - pi/2). The float pi/2 is split in a high part and a
+    // small remainder so that pf - hi is exact (Sterbenz), and the sum is formed from terms of
+    // size alpha instead of rounding a result of order 1 to the ulp of pi (2.4e-7) three times.
+    const float kHalfPiHi = 1.57079637f;      // float(pi/2), pi/2 - kHalfPiHi = -4.371139e-8
+    const float kHalfPiLo = -4.371139e-8f;
+    float pfd = (pf - kHalfPiHi) - kHalfPiLo;
+    r.alpha = pfd + ((sig * jj + atan2(sinT, cosT)) - kHalfPiHi - kHalfPiLo);
+    r.ainf  = 2.0f * pfd;
     r.b     = B;
     return r;
 }
