@@ -14,6 +14,7 @@
 #include "KerrSchildKS.hlsl"
 #include "WeakFieldAuto.hlsli"   // WeakFieldAutoB
 #include "WeakFieldKerr.hlsli"   // WeakFieldBendKerr
+#include "WeakFieldGate.hlsli"   // WfShortcutApplies, WfBendFinite
 
 // The core, independent of the UBO (the GPU test harness calls it directly).
 // Returns the deflection angle (radians, >= 0) when the ray qualifies, or -1.
@@ -24,24 +25,20 @@
 //   reach  : the ray (and its origin) must stay beyond this distance from the hole
 float WeakFieldDeflectionCore(float M, float a, float3 x0, float3 rayDir, float reach, inout float3 bentDir)
 {
-    float  r0     = max(length(x0), 1e-6);
-    float3 toHole = -x0 / r0;
-    float  cosT   = dot(rayDir, toHole);
-    float3 perp   = toHole - cosT * rayDir;           // from the ray toward the hole
-    float  sinT   = length(perp);
-    // The closest approach: on the line when the hole is ahead, else the start itself.
-    float  b      = cosT > 0.0 ? r0 * sinT : r0;
-
-    if (b <= reach || r0 <= reach)
-        return -1.0;
-
     // The exact Schwarzschild bending for this observer distance and the spin to the order the
-    // fits reach (WeakFieldKerr.hlsli); needs B >= 8 M, so closer rays are always traced.
-    if (b < 8.0 * M)
+    // fits reach (WeakFieldKerr.hlsli). The gate (WeakFieldGate.hlsli) tests the straight-line
+    // closest approach against the reach and the orbit's own impact parameter against 8 M, on
+    // both sides of the closest approach: a ray heading away from the hole with B < 8 M is traced.
+    if (!WfShortcutApplies(M, a, x0, rayDir, reach))
         return -1.0;
     WfBend r = WeakFieldBendKerr(M, a, x0, rayDir);
-    bentDir  = r.dir;
-    return r.alpha;
+    // A non-finite result is traced, decided here rather than by a NaN compare in the caller.
+    if (!WfBendFinite(r))
+        return -1.0;
+    bentDir = r.dir;
+    // Without spin alpha is a sum of order-one terms and can round to a few 1e-8 below zero for a
+    // ray far out heading away; the direction is right, so the ray stays accepted.
+    return max(r.alpha, 0.0);
 }
 
 // Everything the ray could hit must lie within its closest approach. starMinRadius is the
