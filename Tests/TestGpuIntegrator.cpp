@@ -237,3 +237,254 @@ TEST(GpuShaders, IntegratorKeepsTheSmallestStepWhenEveryRetryIsRejected)
     EXPECT_GT(escaped, 8);
     EXPECT_GT(captured, 0);
 }
+
+namespace {
+
+// Unit directions off the axis and off the plane, for the far-range tests below.
+constexpr double kFarDirs[4][3] = {{1.0, 0.0, 0.0}, {0.6, 0.48, 0.64}, {-0.3, 0.2, -0.9327379}, {0.0, 0.8, 0.6}};
+
+D4 UnitOf(double x, double y, double z)
+{
+    const double l = std::sqrt(x * x + y * y + z * z);
+    return {x / l, y / l, z / l, 0.0};
+}
+
+double AngleBetween(const D4& u, const D4& v)
+{
+    const double cx = u[1] * v[2] - u[2] * v[1], cy = u[2] * v[0] - u[0] * v[2], cz = u[0] * v[1] - u[1] * v[0];
+    return std::atan2(std::sqrt(cx * cx + cy * cy + cz * cz), u[0] * v[0] + u[1] * v[1] + u[2] * v[2]);
+}
+
+} // namespace
+
+// The fp32 build (preview and VR) evaluates the metric's force far from the hole. Its derivative
+// of f = 2 M r^3 / (r^4 + a^2 z^2) used to form (r^4 + a^2 z^2)^2 = r^8, which is infinite in
+// float beyond r = 6.6e4 M (the force became exactly 0) and made the numerator overflow beyond
+// about 2.1e6 M (inf / inf: a NaN force). The force of the fp32 kernel must match the fp64 one.
+//
+// Bound: the force is about fifty float operations on terms of size 2 M / r^2 |P|^2 (two of them,
+// 1/2 df (l.P)^2 and f (l.P) (dl.P), which may cancel), so 256 float ulps of 4 M / r^2 |P|^2
+// covers the rounding (the float positions shift r by one ulp, a 2e-7 relative change of it).
+TEST(GpuShadersF32, MetricForceMatchesDoublePrecisionFarFromTheHole)
+{
+    REQUIRE_GPU();
+    const double M = 1.0, a = 0.9;
+    const double radii[] = {1e3, 1e5, 1e6, 1e7, 1e9};
+    std::vector<In> in;
+    for (double r : radii)
+        for (const auto& d : kFarDirs)
+            for (int k = 0; k < 2; ++k)
+            {
+                const D4 n = UnitOf(d[0], d[1], d[2]);
+                // Outward along the radius, or across it (perpendicular, in the plane of n and z).
+                const D4 t = k == 0 ? n : UnitOf(-n[2] * n[0], -n[2] * n[1], n[0] * n[0] + n[1] * n[1] + 0.3);
+                In c;
+                c.v[0] = {r * n[0], r * n[1], r * n[2], M};
+                c.v[1] = {-1.0, t[0], t[1], t[2]};
+                c.v[2] = {a, 0.0, 0.0, 0.0};
+                in.push_back(c);
+            }
+    const auto d64 = GpuContext::Get().Run(TEST_EVAL, in);
+    const auto d32 = GpuContext::Get().Run(TEST_EVAL, in, true);
+    double worst = 0.0;
+    for (size_t i = 0; i < in.size(); ++i)
+    {
+        const double r = std::sqrt(in[i].v[0][0] * in[i].v[0][0] + in[i].v[0][1] * in[i].v[0][1] + in[i].v[0][2] * in[i].v[0][2]);
+        const D4& P = in[i].v[1];
+        const double scale = 4.0 * M / (r * r) * (P[0] * P[0] + P[1] * P[1] + P[2] * P[2] + P[3] * P[3]);
+        double err = 0.0;
+        for (int j = 1; j <= 3; ++j)
+        {
+            const double f = d32[i].v[4][j];
+            ASSERT_TRUE(std::isfinite(f)) << "r " << r << " case " << i << " component " << j;
+            err = std::max(err, std::abs(f - d64[i].v[4][j]));
+        }
+        worst = std::max(worst, err / scale);
+        EXPECT_LE(err, 256.0 * std::ldexp(1.0, -24) * scale)
+            << "r " << r << " case " << i << ": fp32 force " << d32[i].v[4][1] << " " << d32[i].v[4][2] << " " << d32[i].v[4][3]
+            << ", fp64 " << d64[i].v[4][1] << " " << d64[i].v[4][2] << " " << d64[i].v[4][3];
+    }
+    fmt::print("[ F32 FAR  ] worst force difference {:.2e} of 4 M / r^2 |P|^2\n", worst);
+
+    // The Kerr radius itself, to 1e15 M: sqrt((rho^2 - a^2)^2 + 4 a^2 z^2) overflowed in float
+    // beyond about 4e9 M. Against the fp64 reference to a few float ulps.
+    std::vector<In> rin;
+    for (double r : {1e3, 1e9, 1e12, 1e15})
+        for (const auto& d : kFarDirs)
+        {
+            const D4 n = UnitOf(d[0], d[1], d[2]);
+            In c;
+            c.v[1] = {r * n[0], r * n[1], r * n[2], a};
+            rin.push_back(c);
+        }
+    const auto r32 = GpuContext::Get().Run(TEST_SCALAR, rin, true);
+    for (size_t i = 0; i < rin.size(); ++i)
+    {
+        const D4& p = rin[i].v[1];
+        const double want = EvalRef(p[0], p[1], p[2], M, a).r;
+        EXPECT_NEAR(r32[i].v[0][1], want, 4.0 * std::ldexp(1.0, -24) * want) << "Kerr radius at r " << want;
+    }
+}
+
+// A ray far from the hole in the fp32 build: it leaves the escape sphere (1.5x its start radius)
+// in a few steps of about 0.1 r each, in the direction the fp64 build finds. Before the force
+// was rescaled, rays beyond 2.1e6 M turned NaN and ran to the step limit at nine RK4 attempts a
+// step (black pixels, full GPU load). A NaN ray must end on its first step.
+//
+// Bound: under ten steps, each rounding the direction by a few float ulps: 32 ulps (2^-19 rad).
+TEST(GpuShadersF32, RaysFarFromTheHoleEscapeInAFewSteps)
+{
+    REQUIRE_GPU();
+    const double M = 1.0, a = 0.9;
+    const double radii[] = {1e5, 1e7, 1e9};
+    const double tilts[] = {0.0, 0.5, 1.0};       // rad off the outward radius
+    std::vector<In> cam;
+    for (double r : radii)
+        for (const auto& d : kFarDirs)
+            for (double tilt : tilts)
+            {
+                const D4 n = UnitOf(d[0], d[1], d[2]);
+                const D4 t = UnitOf(-n[2] * n[0], -n[2] * n[1], n[0] * n[0] + n[1] * n[1] + 0.3);
+                const D4 w = UnitOf(std::cos(tilt) * n[0] + std::sin(tilt) * t[0], std::cos(tilt) * n[1] + std::sin(tilt) * t[1],
+                                    std::cos(tilt) * n[2] + std::sin(tilt) * t[2]);
+                cam.push_back(CamIn(r * n[0], r * n[1], r * n[2], M, w[0], w[1], w[2], a));
+            }
+    const auto rays = GpuContext::Get().Run(TEST_CAMRAY, cam);
+    std::vector<In> in;
+    for (size_t i = 0; i < cam.size(); ++i)
+    {
+        const D4& p = cam[i].v[0];
+        In c;
+        c.v[0] = p;
+        c.v[1] = rays[i].v[0];
+        c.v[2] = {a, Horizon(M, a), 1.5 * std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]), 0.5};
+        c.v[3] = {64.0, 0.0, 0.0, 0.0};
+        in.push_back(c);
+    }
+    In bad = in[0];                                   // a NaN momentum
+    bad.v[1] = {std::nan(""), std::nan(""), std::nan(""), std::nan("")};
+    in.push_back(bad);
+
+    const auto d = GpuContext::Get().Run(TEST_INTEGRATE, in);
+    const auto f = GpuContext::Get().Run(TEST_INTEGRATE, in, true);
+    double worst = 0.0, most = 0.0;
+    for (size_t i = 0; i + 1 < in.size(); ++i)
+    {
+        EXPECT_EQ(static_cast<int>(d[i].v[0][0]), KS_ESCAPED) << "fp64 ray " << i;
+        EXPECT_EQ(static_cast<int>(f[i].v[0][0]), KS_ESCAPED) << "fp32 ray " << i << " from r " << in[i].v[2][2] / 1.5;
+        EXPECT_LT(f[i].v[0][1], 10.0) << "fp32 ray " << i << " from r " << in[i].v[2][2] / 1.5;
+        most = std::max(most, f[i].v[2][0] / std::max(f[i].v[0][1], 1.0));
+        const double ang = AngleBetween(f[i].v[1], d[i].v[1]);
+        worst = std::max(worst, ang);
+        EXPECT_LE(ang, std::ldexp(1.0, -19)) << "fp32 ray " << i << " from r " << in[i].v[2][2] / 1.5;
+    }
+    fmt::print("[ F32 FAR  ] worst escape direction difference {:.2e} rad, most attempts per step {:.2f}\n", worst, most);
+    for (const auto* o : {&d, &f})
+    {
+        const Out& n = o->back();
+        EXPECT_EQ(static_cast<int>(n.v[0][0]), KS_MAXED);
+        EXPECT_LE(n.v[0][1], 1.0) << "a NaN ray ran " << n.v[0][1] << " steps";
+        EXPECT_LE(n.v[2][0], 1.0) << "a NaN ray took " << n.v[2][0] << " RK4 attempts";
+    }
+}
+
+// The fp32 build's Hamiltonian drift near the photon ring. A review expected it to sit at the
+// round-off floor there, so that every step would run all nine attempts (h .. h/256, three RHS
+// evaluations and a Hamiltonian each). Measured on near-critical rays (sweeps up to 10 rad), the
+// fp32 tolerance (3e-5) is never reached: one attempt a step, fewer than the fp64 build takes with
+// its 1e-8 tolerance. This keeps it so: the fp32 build spends at most twice the fp64 RHS
+// evaluations per accepted step on the same rays.
+TEST(GpuShadersF32, RetriesStayRareNearThePhotonRing)
+{
+    REQUIRE_GPU();
+    const double M = 1.0, a = 0.7, rho = 30.0;
+    std::vector<In> cam;
+    // Aim angles around the critical one (impact parameter about 3.5 .. 7 M from 30 M).
+    for (int i = 0; i < 256; ++i)
+    {
+        const double ang = std::asin((3.5 + 3.5 * i / 255.0) / rho);
+        cam.push_back(AimedCamera(rho, (i % 2) ? 0.0 : 0.5, std::tan(ang), 0.0, M, a));
+    }
+    const auto rays = GpuContext::Get().Run(TEST_CAMRAY, cam);
+    std::vector<In> in;
+    for (size_t i = 0; i < cam.size(); ++i)
+    {
+        In c;
+        c.v[0] = cam[i].v[0];
+        c.v[1] = rays[i].v[0];
+        c.v[2] = {a, Horizon(M, a), 60.0, 0.5};
+        c.v[3] = {4000.0, 0.0, 0.0, 0.0};
+        in.push_back(c);
+    }
+    const auto d = GpuContext::Get().Run(TEST_INTEGRATE, in);
+    const auto f = GpuContext::Get().Run(TEST_INTEGRATE, in, true);
+    double steps[2] = {0, 0}, rhs[2] = {0, 0};
+    int used = 0;
+    for (size_t i = 0; i < in.size(); ++i)
+    {
+        if (static_cast<int>(d[i].v[0][0]) == KS_MAXED || static_cast<int>(f[i].v[0][0]) == KS_MAXED) continue;
+        ++used;
+        const Out* o[2] = {&d[i], &f[i]};
+        for (int k = 0; k < 2; ++k)
+        {
+            steps[k] += o[k]->v[0][1];
+            rhs[k] += o[k]->v[0][1] + 3.0 * o[k]->v[2][0];   // k1 once a step, three per attempt
+        }
+    }
+    const double perStep64 = rhs[0] / steps[0], perStep32 = rhs[1] / steps[1];
+    fmt::print("[ F32 RING ] {} rays: RHS evaluations per accepted step fp64 {:.2f}, fp32 {:.2f}; steps {:.0f} / {:.0f}\n",
+                used, perStep64, perStep32, steps[0], steps[1]);
+    ASSERT_GT(used, 200);
+    EXPECT_LE(perStep32, 2.0 * perStep64);
+}
+
+// After every retry of a step is rejected the integrator keeps the smallest step. The thin-sheet
+// crossing (Hermite curve over the step) and the gas must see that step, not the half of it the
+// retry loop computed next. The forced run (every retry rejected, caps 8x larger, so each step is
+// the cap / 32) and a normal run with the caps scaled by 1/32 take the same steps; their crossing
+// radii must agree to fp64 round-off (the same arithmetic). With half the step the Hermite curve's
+// tangents are halved and the crossing moves off the integrated curve.
+TEST(GpuShaders, DiskCrossingUsesTheStepTakenWhenEveryRetryIsRejected)
+{
+    REQUIRE_GPU();
+    const double M = 1.0, a = 0.9, inner = 2.5, outer = 40.0;
+    std::vector<In> cam;
+    // Aimed 0.1 .. 0.3 rad below the hole from 20 M, 0.35 rad above the plane: the near side of the
+    // disk, a few M ahead (short rays, so the forced run's 32x more steps stay cheap).
+    for (int ia = -3; ia <= 3; ++ia)
+        for (int ib = 0; ib <= 4; ++ib)
+            cam.push_back(AimedCamera(20.0, 0.35, 0.05 * ia, -0.1 - 0.05 * ib, M, a));
+    const auto rays = GpuContext::Get().Run(TEST_CAMRAY, cam);
+    auto trace = [&](double bisections, double s) {
+        std::vector<In> in;
+        for (size_t i = 0; i < cam.size(); ++i)
+        {
+            In c;
+            c.v[0] = cam[i].v[0];
+            c.v[1] = rays[i].v[0];
+            c.v[2] = {a, Horizon(M, a), 120.0, 0.5};
+            c.v[3] = {bisections, s, inner, outer};
+            in.push_back(c);
+        }
+        return GpuContext::Get().Run(TEST_DISKCROSS, in);
+    };
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto forced = trace(-40.0, 8.0);
+    fmt::print("[ REJECT   ] forced dispatch {:.0f} ms\n",
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    const auto fine = trace(40.0, 1.0 / 32.0);
+    int hits = 0;
+    double worst = 0.0;
+    for (size_t i = 0; i < cam.size(); ++i)
+    {
+        EXPECT_EQ(forced[i].v[0][0], fine[i].v[0][0]) << "ray " << i;
+        EXPECT_EQ(forced[i].v[0][1], fine[i].v[0][1]) << "ray " << i << ": not the same step sequence";
+        if (static_cast<int>(fine[i].v[0][0]) != KS_DISK) continue;
+        ++hits;
+        const double dr = std::abs(forced[i].v[0][2] - fine[i].v[0][2]);
+        worst = std::max(worst, dr);
+        EXPECT_LE(dr, 1e-12 * fine[i].v[0][2]) << "ray " << i << " crossing radius " << fine[i].v[0][2];
+    }
+    fmt::print("[ REJECT   ] {} disk crossings, worst radius difference forced vs fine {:.2e} M\n", hits, worst);
+    EXPECT_GT(hits, 8);
+}

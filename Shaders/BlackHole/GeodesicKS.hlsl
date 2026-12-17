@@ -369,21 +369,33 @@ KSResult IntegrateKS(double3 startPos, double4 P0, double M, double a,
         // failure. Compare Hamiltonian DRIFT, not its accumulated residual.
         double oldH = curH;
         double4 nextX, nextP;
+        bool nonFinite = false;
         [loop] for (int retry = 0; retry < 9; ++retry)
         {
+            // Halve before a retry, not after a rejection: when all nine are rejected, h stays
+            // the step actually taken (the gas and the thin-sheet crossing below use it).
+            if (retry > 0) h *= 0.5;
             nextX = X; nextP = P;
             KS_ON_ATTEMPT();
             RK4StepK1KS(nextX, nextP, M, a, h, v, force);   // v, force = RhsKS(X, P) from above
             double newH  = HamiltonianKS(nextX.yzw, nextP, M, a);
+            // A NaN or infinite state is no step-size problem: no smaller step cures it, and the
+            // drift test would reject all nine attempts of every step until maxSteps.
+            float hf = (float) newH;
+            if (isnan(hf) || isinf(hf)) { nonFinite = true; break; }
             double drift = abs(newH - oldH);
             double tolerance = KS_H_TOL * max(dot(P, P), 1.0);
             curH = newH;                // the last attempt (the smallest step) stands if none is accepted
             if (drift <= tolerance) break;
-            h *= 0.5;
         }
-        // All retries rejected: the drift is round-off the step size cannot cure (fp32 near the
-        // photon ring), not a failing step. Keep the smallest-step result instead of killing the
-        // ray (which showed as a blinking black pixel); the next step's drift is measured from it.
+        if (nonFinite)
+        {
+            res.steps = i + 1;          // outcome stays KS_MAXED (a black pixel), after one step
+            return res;
+        }
+        // All retries rejected: the drift is round-off the step size cannot cure, not a failing
+        // step. Keep the smallest-step result instead of killing the ray (which showed as a
+        // blinking black pixel); the next step's drift is measured from it.
         X = nextX; P = nextP;
         res.steps = i + 1;
 

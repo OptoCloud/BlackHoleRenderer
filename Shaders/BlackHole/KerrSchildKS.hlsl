@@ -57,7 +57,11 @@ double KerrRadiusKS(double3 pos, double a)
 {
     double rho2 = pos.x * pos.x + pos.y * pos.y + pos.z * pos.z;
     double A    = rho2 - a * a;
-    double S    = SqrtKS(A * A + 4.0 * a * a * pos.z * pos.z);
+    // S = sqrt(A^2 + 4 a^2 z^2). A^2 overflows in float beyond r ~ 4e9 M: far out take |A| out
+    // of the root (|A| >= 2 |a z| keeps the ratio at most 1).
+    double t    = 2.0 * a * pos.z;
+    double S    = abs(A) >= abs(t) && A != 0.0 ? abs(A) * SqrtKS(1.0 + (t / A) * (t / A))
+                                               : SqrtKS(A * A + t * t);
     // A < 0 (inside the ring radius, deep inside the horizon): A + S cancels, so use
     // r^2 = 2 a^2 z^2 / (S - A) there (Physics/KerrSchild.h KerrRadius, same form).
     double r2   = A >= 0.0 ? 0.5 * (A + S) : (S - A > 0.0 ? 2.0 * a * a * pos.z * pos.z / (S - A) : 0.0);
@@ -153,19 +157,21 @@ KSDeriv EvalKSDeriv(double3 pos, double M, double a, KSPoint k)
     // dr/dx^i (index 0 = dr/dt = 0).
     double4 drdx = double4(0.0, SigmaGradRKS(pos, r, a) / Dsafe);
 
-    // df/dx^i.
-    double Q2 = Q * Q;
-    double4 dQ = double4(0.0,
-                         4.0 * r2 * r * drdx[1],
-                         4.0 * r2 * r * drdx[2],
-                         4.0 * r2 * r * drdx[3] + 2.0 * a * a * z);
+    // df/dx^i in scaled form. f = 2 M r^3 / Q = 2 M / (r q) with q = Q / r^4 = 1 + s^2,
+    // s = a z / r^2, so
+    //   df/dx^i = -2 M (dr/dx^i (1 - 3 s^2) + 2 a s delta_i3 / r) / (r^2 q^2).
+    // Every factor stays O(1) or O(1/r): the direct quotient formed Q^2 = r^8, which is
+    // infinite in float beyond r = 6.6e4 M (zero force), and its numerator overflowed beyond
+    // 2.1e6 M (inf / inf: a NaN force in the preview and VR tracer).
+    double invR = 1.0 / rSafe;
+    double s    = a * z * invR * invR;
+    double q    = 1.0 + s * s;
+    double pre  = -2.0 * M * invR * invR / (q * q);
 
     KSDeriv d;
     d.df[0] = 0.0;
     [unroll] for (int i = 1; i <= 3; ++i)
-        d.df[i] = (Q2 > 0.0)
-                ? 2.0 * M * (3.0 * r2 * drdx[i] * Q - r2 * r * dQ[i]) / Q2
-                : 0.0;
+        d.df[i] = pre * (drdx[i] * (1.0 - 3.0 * s * s) + ((i == 3) ? 2.0 * a * s * invR : 0.0));
 
     double W2 = W * W;
     d.dl_up[0] = double4(0.0, 0.0, 0.0, 0.0);
