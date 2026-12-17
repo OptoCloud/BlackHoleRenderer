@@ -140,7 +140,7 @@ void main(uint3 tid : SV_DispatchThreadID)
     }
 
     // Volumetric disk: the outcome is seen through the gas in front of it.
-    color = gr.volColor + gr.volT * color;
+    color = min(gr.volColor + gr.volT * color, kSkyRadianceMax);   // rgba16f target
 
     g_AccumColor[px] = float4(color, 1.0);
 }

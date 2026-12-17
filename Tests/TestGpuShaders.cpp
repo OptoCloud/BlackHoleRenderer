@@ -1058,8 +1058,7 @@ TEST(GpuShaders, SkyDopplerTurnsABlackbodyIntoTheBlackbodyAtGT)
         int bad = 0;
         for (size_t i = 0; i < in.size(); ++i)
         {
-            const double g = in[i].v[0][3], strength = in[i].v[1][0];
-            const double r = in[i].v[0][0], b = in[i].v[0][2];
+            const double g = in[i].v[0][3], strength = in[i].v[1][0], r = in[i].v[0][0], b = in[i].v[0][2];
             // Recover T from the input the same way the test built it (green = 1).
             double T = 0.0;
             for (double t : Ts)
@@ -1069,9 +1068,10 @@ TEST(GpuShaders, SkyDopplerTurnsABlackbodyIntoTheBlackbodyAtGT)
             const double k = 1.0 / PlanckNu(lam[1], T);
             const double gEff = strength > 0.0 ? g : 1.0;
             bool ok = std::abs(out[i].v[0][3] - T) <= 2e-3 * T;
-            for (int ch = 0; ch < 3; ++ch)
+            const double peak = strength > 0.0 ? k * std::max({PlanckNu(lam[0], gEff * T), PlanckNu(lam[1], gEff * T), PlanckNu(lam[2], gEff * T)}) : 1.0, fit = std::min(1.0, 6e4 / peak);
+            for (int ch = 0; ch < 3; ++ch)   // brighter than 6e4 (rgba16f) scaled down whole (SkyDoppler.hlsli)
             {
-                const double want = strength > 0.0 ? k * PlanckNu(lam[ch], gEff * T) : in[i].v[0][ch];
+                const double want = strength > 0.0 ? fit * k * PlanckNu(lam[ch], gEff * T) : in[i].v[0][ch];
                 const double got  = out[i].v[0][ch];
                 ok = ok && std::isfinite(got) && std::abs(got - want) <= 2e-3 * want + 1e-30;
             }

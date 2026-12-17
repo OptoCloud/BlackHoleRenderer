@@ -418,7 +418,8 @@ void main(uint3 id : SV_DispatchThreadID)
             ++total;
         }
     }
-    float3 color = acc / float(total) + starsPx;
+    // Each term is at most kSkyRadianceMax (SkyDoppler.hlsli); their sum must still fit rgba16f.
+    float3 color = min(acc / float(total) + starsPx, kSkyRadianceMax);
 
     g_HdrColor[globalPixel]   = float4(color, 1.0);
     g_HitMask[globalPixel]    = c.hitKind | (anyMaxed ? HIT_FLAG_SUB_MAXED : 0u);

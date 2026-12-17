@@ -81,3 +81,43 @@ TEST(GpuShadersF32, RedshiftCullBoundsHold)
     CheckGasUnderItsBound(true);
     CheckSkyUnderItsThreshold(true);
 }
+
+// Ahead of a fast camera the sky's Planck ratio is unbounded: a reddish pixel is fitted at the
+// 1000 K floor and its red gain is 1.6e8 at g = 5, 2.5e10 at g = 45. The result is stored in
+// rgba16f targets (largest finite value 65504): unclamped it became Inf there, then NaN in the
+// tone map and the bloom. The shifted sky must stay finite and at most 60000, the clamp the sky
+// itself uses before the shift (SkyModel.hlsli), and a channel that is 0 must stay 0.
+void CheckShiftedSkyStaysInHalfRange(bool f32)
+{
+    std::vector<In> in;
+    for (const double g : {5.0, 45.0, 1e3, 1e30})
+        for (const D4 c : {D4{1.0, 0.05, 1e-4, 0}, D4{1.0, 0.3, 0.01, 0}, D4{0.5, 0.0, 0.0, 0}, D4{60000.0, 3e4, 1e4, 0}})
+        {
+            In i;
+            i.v[0] = {c[0], c[1], c[2], g};
+            i.v[1] = {1.0, 0.0, 0.0, 0.0};
+            in.push_back(i);
+        }
+    const auto out = GpuContext::Get().Run(TEST_SKYDOPPLER, in, f32);
+    for (size_t i = 0; i < in.size(); ++i)
+        for (int k = 0; k < 3; ++k)
+        {
+            const double v = out[i].v[0][k];
+            EXPECT_TRUE(std::isfinite(v)) << "case " << i << " channel " << k << " g " << in[i].v[0][3];
+            EXPECT_GE(v, 0.0) << "case " << i << " channel " << k;
+            EXPECT_LE(v, 60000.0 * (1.0 + std::ldexp(1.0, -22))) << "case " << i << " channel " << k << " g " << in[i].v[0][3];   // 2 float roundings of the scale
+            if (in[i].v[0][k] == 0.0) EXPECT_EQ(v, 0.0) << "case " << i << " channel " << k;
+        }
+}
+
+TEST(GpuShaders, ShiftedSkyStaysInHalfRange)
+{
+    REQUIRE_GPU();
+    CheckShiftedSkyStaysInHalfRange(false);
+}
+
+TEST(GpuShadersF32, ShiftedSkyStaysInHalfRange)
+{
+    REQUIRE_GPU();
+    CheckShiftedSkyStaysInHalfRange(true);
+}

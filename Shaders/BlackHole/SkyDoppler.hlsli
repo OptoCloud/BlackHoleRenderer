@@ -24,6 +24,9 @@ static const float3 kSkyLambda = float3(0.610, 0.550, 0.465);
 static const float  kSkyHcK    = 14388.0;
 static const float  kSkyTMin   = 1000.0;
 static const float  kSkyTMax   = 40000.0;
+// Largest radiance the sky may carry: the clamp SkyModel.hlsli applies before the shift, below
+// the rgba16f maximum (65504) of every target the sky is stored in.
+static const float  kSkyRadianceMax = 60000.0;
 
 float SkyExpm1(float y)
 {
@@ -66,9 +69,14 @@ float3 SkyDopplerKS(float3 c, float g, float strength)
     {
         float xe = x[i] / g;
         // Far in the Wien tail exp(xe) would overflow: the ratio is 0 there, as it should be.
-        f[i] = xe > 80.0 ? 0.0 : SkyExpm1(x[i]) / SkyExpm1(xe);
+        // Ahead of a fast camera the ratio has no upper bound (2.5e10 for red at 1000 K and
+        // g = 45): capped, so c * f stays finite and a zero channel stays zero.
+        f[i] = xe > 80.0 ? 0.0 : min(SkyExpm1(x[i]) / max(SkyExpm1(xe), 1e-30), 1e30);
     }
-    return c * f;
+    // Brighter than the sky's own clamp: scaled down as a whole, so the colour is kept.
+    float3 o = c * f;
+    float  m = max(o.r, max(o.g, o.b));
+    return m > kSkyRadianceMax ? o * (kSkyRadianceMax / m) : o;
 }
 
 #endif // BLACKHOLE_SKY_DOPPLER_HLSLI

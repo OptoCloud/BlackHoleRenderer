@@ -112,5 +112,5 @@ void main(uint3 id : SV_DispatchThreadID)
     float  skyLod = SkyPixelLod(SkyCubemap, float2(id.xy) + 0.5, float2(pc.width, pc.height), camera.invViewProj);
     float4 skyColor = SkyCubemap.SampleLevel(SkySampler, rayDir, skyLod);
 
-    OutputImage[id.xy] = float4(skyColor.rgb + glow, skyColor.a);
+    OutputImage[id.xy] = float4(min(skyColor.rgb + glow, kSkyRadianceMax), skyColor.a);
 }
