@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-// Geodesic.cpp — the FP64 adaptive Dormand-Prince reference integrator only.
+// Geodesic.cpp - the FP64 adaptive Dormand-Prince reference integrator only.
 // The state, RHS, and fixed RK4 step are now header-only templates
 // (Geodesic.h, float/double); this file keeps just DP45Step/Integrate, which
 // are double-only (the preview path uses RK4Step, not the adaptive integrator).
@@ -19,7 +19,7 @@ namespace {
 
 // Nodes (c) are implicit in the a-rows below; only a, b5, b4 are needed.
 // constexpr (not const): these namespace-scope constants are referenced from the
-// BHR_HD DP45Step, so device code must see them — a plain `const` is host-only and
+// BHR_HD DP45Step, so device code must see them - a plain `const` is host-only and
 // nvcc errors with "identifier undefined in device code".
 constexpr double a21 = 1.0 / 5.0;
 constexpr double a31 = 3.0 / 40.0,      a32 = 9.0 / 40.0;

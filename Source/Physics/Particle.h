@@ -1,6 +1,6 @@
 #pragma once
 
-// Physics/Particle.h — massive-particle (timelike geodesic) initial conditions
+// Physics/Particle.h - massive-particle (timelike geodesic) initial conditions
 // and integration, built on the SAME Kerr-Schild geodesic machinery as the null
 // photon trace (Geodesic.h). The geodesic equation is identical for massive and
 // massless test particles; only two things change for a unit-rest-mass particle:
@@ -9,7 +9,7 @@
 //   * the affine parameter lambda IS proper time tau.
 //
 // IMPORTANT: the adaptive RK45 Integrate()/DP45Step() in Geodesic.h is UNUSABLE
-// for massive particles — its step rejection gates on the null error |H|/p_t^2 <
+// for massive particles - its step rejection gates on the null error |H|/p_t^2 <
 // nullTol, which a timelike H = -1/2 violates every step. Massive particles use
 // the null-AGNOSTIC forward path (AdaptiveStepSize + RK4StepK1), which is exactly
 // the integrator the GPU photon trace already uses (it never looks at H).
@@ -74,7 +74,7 @@ BHR_HD inline GeoStateT<T> SeedTimelikeZamo(const TVec3<T>& pos, const TVec3<T>&
 
 // One adaptive FORWARD step of a massive particle along proper time (null-agnostic
 // path: AdaptiveStepSize picks a step that bounds curvature / speed / horizon
-// proximity, then a single RK4 step is taken — no reject/retry). `rHorizon` =
+// proximity, then a single RK4 step is taken - no reject/retry). `rHorizon` =
 // OuterHorizon(M,a).
 // If `hOut` is non-null it receives the proper-time step taken.
 template<class T>

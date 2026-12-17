@@ -1,6 +1,6 @@
 #pragma once
 
-// Physics/Tetrad.h — local observer tetrad and camera ray generation.
+// Physics/Tetrad.h - local observer tetrad and camera ray generation.
 //
 // Rays MUST be generated from a local orthonormal tetrad e_(a)^mu satisfying
 //   g_mu_nu e_(a)^mu e_(b)^nu = eta_(a)(b),

@@ -1,6 +1,6 @@
 #pragma once
 
-// Physics/Geodesic.h — null-geodesic integration as a first-order Hamiltonian
+// Physics/Geodesic.h - null-geodesic integration as a first-order Hamiltonian
 // system in Kerr-Schild spacetime.
 //
 //   H(x, p) = 1/2 g^{mu nu}(x) p_mu p_nu          (MUST stay ~ 0 along the ray)
@@ -13,7 +13,7 @@
 // (float preview / double final) and header-only, sharing one source across
 // precisions (see KerrSchild.h). The adaptive Dormand-Prince integrator
 // (DP45Step/Integrate) is the FP64 strong-field reference and stays double-only
-// — the preview path uses the cheap fixed RK4Step, not the adaptive integrator.
+// - the preview path uses the cheap fixed RK4Step, not the adaptive integrator.
 
 #include "Physics/KerrSchild.h"
 #include "Utils/GpuQualifiers.h"
@@ -114,7 +114,7 @@ BHR_HD inline GeoStateT<T> axpy(const GeoStateT<T>& y, T h, const GeoStateT<T>& 
 }
 } // namespace detail
 
-// H = 1/2 g^{mu nu} p_mu p_nu  — the running null-constraint error.
+// H = 1/2 g^{mu nu} p_mu p_nu  - the running null-constraint error.
 template<class T>
 BHR_HD inline T Hamiltonian(const GeoStateT<T>& s, T M, T a)
 {
@@ -155,7 +155,7 @@ BHR_HD inline GeoStateT<T> Rhs(const GeoStateT<T>& s, T M, T a)
 // One fixed-step classical RK4 step given a PRECOMPUTED first stage k1 = Rhs(s).
 // Splitting k1 out lets the caller (a) reuse it for adaptive step sizing and
 // (b) retry the step at a smaller h without recomputing k1 (k1 is h-independent)
-// — the hybrid null-guard in the trace relies on both.
+// - the hybrid null-guard in the trace relies on both.
 template<class T>
 BHR_HD inline GeoStateT<T> RK4StepK1(const GeoStateT<T>& s, T M, T a, T h,
                                      const GeoStateT<T>& k1)
@@ -180,18 +180,18 @@ BHR_HD inline GeoStateT<T> RK4Step(const GeoStateT<T>& s, T M, T a, T h)
 
 // ---------------------------------------------------------------------------
 // Adaptive step size for the fast fixed-RK4 march (the GPU/CPU trace path). A
-// single forward step target — NOT a reject/retry controller — blended as the
+// single forward step target - NOT a reject/retry controller - blended as the
 // min of several physically-motivated bounds, so it stays warp-divergence-free
 // on the GPU. The factors:
 //   * curvature / gravity: bound the FRACTIONAL change of the momentum p_mu per
 //     step, eps_c ||p|| / ||dp/dlambda||. dp/dlambda (= k1.p) is large exactly
 //     where spacetime curves hard, so this alone refines in the strong field and
-//     coarsens toward flat space — no radius threshold needed.
+//     coarsens toward flat space - no radius threshold needed.
 //   * speed: bound the SPATIAL leap dxMax / ||dx/dlambda|| (= k1.x) so fast
 //     coordinate motion cannot jump over a thin feature.
 //   * BH proximity: h <= kappaH (r - r_+), never overstep toward the horizon.
 //   * disk proximity + DIRECTION: only refine near the equatorial plane when the
-//     ray is actually approaching it (z * vz < 0) and is near the annulus —
+//     ray is actually approaching it (z * vz < 0) and is near the annulus -
 //     moving away costs nothing.
 // k1 MUST be Rhs(s) (the same stage RK4StepK1 will consume). Mesh/primitive
 // proximity would be the obvious next term (h <= kappaG * dist), with the same
@@ -224,7 +224,7 @@ BHR_HD inline T AdaptiveStepSize(const GeoStateT<T>& s, const GeoStateT<T>& k1, 
 }
 
 // ---------------------------------------------------------------------------
-// Adaptive Dormand-Prince RK45 with a PI step-size controller — the FP64
+// Adaptive Dormand-Prince RK45 with a PI step-size controller - the FP64
 // strong-field reference integrator. Double-only;
 // declared here, defined in Geodesic.cpp.
 // ---------------------------------------------------------------------------

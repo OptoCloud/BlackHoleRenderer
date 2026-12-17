@@ -1,6 +1,6 @@
 #pragma once
 
-// Physics/KerrSchild.h — ingoing Cartesian Kerr-Schild spacetime.
+// Physics/KerrSchild.h - ingoing Cartesian Kerr-Schild spacetime.
 //
 // This is the trusted reference for the geodesic core.
 // KS coordinates are regular across the horizon, have a closed-form
@@ -16,7 +16,7 @@
 // PRECISION: templated on the scalar type T. T=double
 // is the FP64 strong-field path (MUST for the final render); T=float is the
 // fast, low-accuracy preview path. Header-only templates so both instantiations
-// share one source — extends the single-source discipline to precision.
+// share one source - extends the single-source discipline to precision.
 // Singularity guards use std::numeric_limits<T>::min() rather than a hardcoded
 // 1e-300, so they stay valid in float (where 1e-300 underflows to zero).
 
@@ -46,7 +46,7 @@ BHR_HD inline T KerrRadius(const TVec3<T>& pos, T a)
     return std::sqrt(r2);
 }
 
-// KSData — everything needed to assemble the metric and its derivatives at one
+// KSData - everything needed to assemble the metric and its derivatives at one
 // point, computed once per metric evaluation.
 template<class T>
 struct KSDataT
@@ -104,7 +104,7 @@ BHR_HD inline TMat4<T> Metric(const TVec3<T>& pos, T M, T a)
 }
 
 // Contravariant (inverse) metric  g^{mu nu} = eta^{mu nu} - f l^mu l^nu.
-// Closed form — never numerically invert.
+// Closed form - never numerically invert.
 template<class T>
 BHR_HD inline TMat4<T> InverseMetric(const TVec3<T>& pos, T M, T a)
 {
@@ -201,7 +201,7 @@ BHR_HD inline MetricDerivsT<T> InverseMetricDerivs(const TVec3<T>& pos, T M, T a
     return out;
 }
 
-// Central finite-difference estimate — the debug oracle.
+// Central finite-difference estimate - the debug oracle.
 // Never used in production; the test suite asserts InverseMetricDerivs agrees.
 template<class T>
 BHR_HD inline MetricDerivsT<T> InverseMetricDerivsFD(const TVec3<T>& pos, T M, T a,
