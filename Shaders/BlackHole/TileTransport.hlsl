@@ -114,7 +114,7 @@ TraceResult TracePixel(float2 samplePos, float2 res)
         float3 dir  = WeakFieldPhotonDirKS(startBH, P0, (double) M, (double) a);
         float3 bent = dir;
         float3 x0   = float3(startBH);
-        float  alpha = WeakFieldDeflectionCore(M, a, x0, dir, WeakFieldAutoReach(bh, 0.1 * pixelRad, 0.0, scene.starMinRadius), bent);
+        float  alpha = WeakFieldDeflectionCore(M, a, x0, dir, WeakFieldAutoReach(bh, 0.1 * pixelRad, 0.0, scene.starMinRadius, x0), bent);
         if (alpha >= 0.0)
         {
             float r0   = length(x0);

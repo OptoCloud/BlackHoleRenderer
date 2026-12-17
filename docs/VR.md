@@ -114,15 +114,17 @@ the panel size and distance are not saved.
 
 ### The far-field radius
 
-The automatic radius is accurate and expensive. For spin 0.9 and the simulated headset's pixels
-it is about 45, 50 and 54 M at the 0.6, 0.8 and 1.0 levels, against 12 M fixed (24 M in effect
-with the default disk, whose outer edge plus 4 M is always integrated). A camera closer to the
-hole than the radius integrates every ray: at 50 M with the hole ahead, about 18 % of an eye is
-integrated at 24 M and all of it with the automatic radius. So it is off by default.
+The automatic radius needs the closed form to stay within a quarter pixel at the centre. With
+the exact Schwarzschild bending and the spin terms ([Physics](Physics.md#weak-field-shortcut-far-rays))
+that is about 24, 25 and 27 M for spin 0.9 at the simulated headset's 0.6, 0.8 and 1.0 levels, and
+44 M at 0.01 degrees per pixel (it was 45, 50 and 54 M, and 99 M, with the old series). The
+default disk's outer edge plus 4 M (24 M) is always integrated, so with the disk on the automatic
+radius costs little more than the fixed 12 M; without a disk it is the larger of the two. A camera
+closer to the hole than the radius integrates every ray. It stays off by default.
 
 The fixed 12 M is coarse for a fast-spinning hole without a disk: at spin 0.9 the closed form is
-off by up to about 9 to 15 pixels at that radius (1 to 2 pixels at 24 M). Raise it or switch the
-automatic radius on if a ring shows in the stars.
+off by up to about 3 pixels of the simulated headset at that radius (0.1 pixel at 24 M). Raise it
+or switch the automatic radius on if a ring shows in the stars.
 
 ### Fast flight
 

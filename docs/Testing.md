@@ -46,6 +46,7 @@ Do not run the GPU suites while a long render is using the same GPU. They compet
 | `Timeline` | TestTimeline.cpp | Keys, interpolation, JSON round trip, telemetry | CPU |
 | `PlaybackStrip` | TestPlaybackStrip.cpp | The timeline playback strip layout and key names | CPU |
 | `FarTier` | TestFarTier.cpp | Distance-tier thresholds, mass scaling, hysteresis, culling | CPU |
+| `WeakFieldKerr` | TestWeakFieldKerr.cpp | The far-field bending (`Shaders/BlackHole/WeakFieldKerr.hlsli`, compiled as float C++) against the double precision integrator: exact Schwarzschild bending at any observer distance, the spin error inside the envelope `WeakFieldModelError`, the radius `WeakFieldAutoB` delivering its tolerance at headset and desktop pixel sizes, the gain over the old series | CPU |
 | `Units`, `Env`, `ThreadPool` | TestUnits.cpp, TestEnv.cpp, TestThreadPool.cpp | Display units, environment parsing, the worker pool | CPU |
 | `OutputDither` | TestOutputDither.cpp | The output dither noise (triangular, centred), the sRGB code round trip, and the dithered 8-bit PNG conversion: strength 0 bit-identical to plain rounding, unbiased, banding broken up | CPU |
 | `JsonRoundTrip` | TestJsonRoundTrip.cpp | Every saved field of the params JSON (timelines, presets, scenarios) and of the post grade JSON (settings, scenarios) survives a write and a read with a non-default value; keys missing from an older file keep their defaults; the params table covers every member of `BlackHoleParams` except the runtime-only ones | CPU |
@@ -56,7 +57,7 @@ Do not run the GPU suites while a long render is using the same GPU. They compet
 | `UiShell` | TestUiShell.cpp | The GUI state machine (Escape, Tab, when the playback strip and timeline dock show) | CPU |
 | `GuiLayout` | TestGuiLayout.cpp | The app's ImGui panels laid out offscreen at real window sizes (no window, nothing drawn) | CPU |
 | `ShaderReflection` | TestShaderReflection.cpp | Reflected bindings and push-constant sizes of the sky-bake shaders | compiled shaders, no GPU; skips a shader that was not built |
-| `GpuShaders`, `GpuShadersF32` | TestGpuShaders.cpp, TestGpuIntegrator.cpp, TestGpuNearStars.cpp, TestGpuReconstruct.cpp | The shipped HLSL on the GPU, fp64 and fp32 ([below](#the-gpu-shader-harness)) | GPU |
+| `GpuShaders`, `GpuShadersF32` | TestGpuShaders.cpp, TestGpuIntegrator.cpp, TestGpuNearStars.cpp, TestGpuReconstruct.cpp, TestGpuWeakField.cpp | The shipped HLSL on the GPU, fp64 and fp32 ([below](#the-gpu-shader-harness)) | GPU |
 | `GpuDisplay` | TestGpuDisplay.cpp | The display pass with headroom 1 bit-identical to its old source (`Shaders/Tests/PreviewDisplayGolden.hlsl`) and the headroom curve against the closed form; the output encode pass (`Composite/OutputEncode*.hlsl`) against the CPU header for 10-bit and fp16 sRGB, scRGB, HDR10 and the swapped A2R10G10B10 layout; HDR10 golden codes; the UI layer composed at its white level | GPU |
 | `GpuPost` | TestGpuPost.cpp | The GPU post chain against the CPU grade (drift of at most two half-float steps), the preview display pass against the closed-form exposure and Reinhard (one half-float step), the output dither (off is bit-identical; on lands on 8-bit sRGB codes within 1.5 steps, unbiased, mean run of one code at most 2.46 px on a gradient; deterministic per seed; same codes as the CPU twin), and its cost at 1280 x 720 | GPU |
 
@@ -80,7 +81,7 @@ The renderer's physics runs as HLSL, so the tests run the shipped HLSL itself on
   | `TEST_REDSHIFT` | `DiskRedshift` and `VolumeRedshift` in the plane |
   | `TEST_SCALAR` | `SqrtKS`, `KerrRadiusKS` |
   | `TEST_CAPTURE` | `GuaranteedCaptureKS` |
-  | `TEST_WEAKFIELD` | `WeakFieldDeflectionCore` |
+  | `TEST_WEAKFIELD` | `WeakFieldDeflectionCore` (`WeakFieldBendKerr`) |
   | `TEST_SKYDOPPLER` | `SkyDopplerKS`, the sky's frequency shift |
   | `TEST_STATICG` | `StaticEmitterRedshiftKS` (object and companion star surfaces) |
   | `TEST_DISKCROSS` | `IntegrateKS` with the thin disk, every step cap scaled and the crossing bisection count set |
@@ -103,7 +104,7 @@ What it covers:
 - the preview's sparse fill takes traced pixels as they are, gathers nearby ones and fills larger holes from the nearest traced ring;
 - every generated near star is read from its buffer where it is, with its flux, once;
 - a step whose every retry is rejected keeps the smallest one and the ray goes on;
-- weak-field deflection to second order and the frame-dragging asymmetry; the weak-field shortcut against the integrator; the escape direction independent of the escape radius;
+- weak-field deflection to second order and the frame-dragging asymmetry; the weak-field shortcut against the integrator, inside the model envelope `WeakFieldModelError`; the shortcut kernel against its C++ port (`Tests/TestGpuWeakField.cpp`); the escape direction independent of the escape radius;
 - disk redshift against the closed form; the redshift of a static emitter against the Kerr `g_tt`; the sky Doppler shift turns a blackbody into the blackbody at `g T`;
 - `SqrtKS` and `KerrRadiusKS` accuracy;
 - fp32: camera rays null and unit frequency; the fp32 integrator agrees with fp64 (same outcome, and the same sky direction to a fraction of a pixel for escaped rays, away from the critical impact parameter); capture, escape direction, weak-field shortcut, momentum scale and extreme-Lorentz-factor Doppler as in fp64.
@@ -114,7 +115,7 @@ The harness takes the first device with Vulkan 1.3 and `shaderFloat64`, discrete
 
 ### Tolerances
 
-Tolerances must follow from physics or convergence order, never be tuned until a test passes. Examples from the file: the `H` tolerance is the production integrator's own per-step drift bound (`KS_H_TOL`). The RK4 order test expects an error ratio of 16. The weak-field test allows the first omitted series term plus the leading finite-distance term. The fp32 checks scale with the size of the terms being cancelled.
+Tolerances must follow from physics or convergence order, never be tuned until a test passes. Examples from the file: the `H` tolerance is the production integrator's own per-step drift bound (`KS_H_TOL`). The RK4 order test expects an error ratio of 16. The weak-field tests allow the model envelope measured against the integrator (`WeakFieldModelError`), the integrator's own escape-sphere tail and the rounding of a float direction. The fp32 checks scale with the size of the terms being cancelled.
 
 ### TDR rule
 

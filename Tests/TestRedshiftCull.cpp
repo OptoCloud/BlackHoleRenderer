@@ -134,17 +134,20 @@ TEST(RedshiftCull, HalfTheDopplerStrengthNeedsTheSquareOfTheRedshift)
 }
 
 // The radius VR's "automatic" picks: the simulated headset (2240 rows over tangents +-1.22),
-// spin 0.9, a quarter pixel. It is far beyond the 12 M default, which is why auto is opt-in.
+// spin 0.9, a quarter pixel, camera 1000 M out. The exact Schwarzschild bending leaves only the
+// spin's higher orders, so the radius is about half of what the old series needed. The radius is
+// checked against the integrator in Tests/TestWeakFieldKerr.cpp.
 TEST(RedshiftCull, TheAutomaticFarFieldRadiusAtHeadsetPixelSizes)
 {
     for (const float scale : {0.6f, 0.8f, 1.0f})
     {
         const float tol = 0.25f * 2.44f / (2240.0f * scale);
-        const float b   = WeakFieldAutoB(0.9f, tol, 1.0f);
-        EXPECT_NEAR(b, std::cbrt(15.0f * 3.14159265f * 0.9f / tol), 0.01f);   // the spin term leads
-        EXPECT_GT(b, 40.0f);
-        EXPECT_LT(b, 60.0f);
+        const float b   = WeakFieldAutoB(0.9f, tol, 1.0f, 1000.0f);
+        EXPECT_GT(b, 8.0f);
+        EXPECT_LT(b, 0.6f * std::cbrt(15.0f * 3.14159265f * 0.9f / tol));   // well under the old radius
+        EXPECT_LT(b, 30.0f);
+        EXPECT_LT(WeakFieldModelError(0.9f, b, 1000.0f), 1.0001f * tol);
     }
-    EXPECT_NEAR(WeakFieldAutoB(0.0f, 1.0e-3f, 1.0f), std::pow(255.0f / 1.0e-3f, 0.25f), 1e-3f);
-    EXPECT_EQ(WeakFieldAutoB(0.0f, 1.0f, 30.0f), 30.0f);      // the floor
+    EXPECT_EQ(WeakFieldAutoB(0.0f, 1.0f, 30.0f, 1000.0f), 30.0f);   // the floor
+    EXPECT_EQ(WeakFieldAutoB(0.0f, 1.0f, 1.0f, 1000.0f), 8.0f);     // the exact bending needs B >= 8 M
 }

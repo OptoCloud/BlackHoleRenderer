@@ -49,6 +49,9 @@ add_executable(BlackHoleTests
     # Bounds of the preview's redshift cull and the automatic far-field radius (CPU; GPU twin).
     TestRedshiftCull.cpp
     TestGpuRedshiftCull.cpp
+    # Far-field bending vs the integrator (CPU, float port of the shader) and the GPU kernel vs the port.
+    TestWeakFieldKerr.cpp
+    TestGpuWeakField.cpp
     TestDesktopInput.cpp
     TestGuiLayout.cpp
     TestPlaybackStrip.cpp

@@ -42,6 +42,7 @@
 #include <string>
 #include <vector>
 
+#include "BlackHole/WeakFieldAuto.hlsli"
 #include "GpuHarness.h"
 
 using namespace GpuHarness;
@@ -835,15 +836,7 @@ static void CheckEscapeDirection(bool f32)
 
 // The closed-form shortcut, started from the photon's own coordinate velocity
 // (so the infalling observer's aberration is in it), against the full integrator.
-// Its error must stay inside the budget WeakFieldAutoB promises: rays at or beyond
-// that impact parameter come out within the tolerance it was asked for.
-static double WeakAutoB(double aOverM, double tol)   // mirrors WeakFieldAutoB (minB 0)
-{
-    // The spin's first-order term is in the shortcut; its cubic cross term (10 pi |a| u^3, with
-    // 1.5x headroom) and the 4th Schwarzschild order are what the threshold keeps under tol.
-    return std::max(std::cbrt(15.0 * 3.14159265358979 * std::abs(aOverM) / tol), std::pow(255.0 / tol, 0.25));
-}
-
+// Its error must stay inside the envelope WeakFieldAutoB inverts (WeakFieldModelError).
 // f32: the shortcut in the single-precision build from an fp32 camera ray (what the VR /
 // preview split in GenerateSamples does), still against the fp64 integrator, within the
 // same budgets.
@@ -862,7 +855,7 @@ static void CheckWeakFieldShortcut(bool f32)
     std::vector<Case> cases;
     for (double D : {300.0, 2000.0, 20000.0})
         for (double a : {0.0, 0.9, -0.6})
-            for (double b : {30.0, 60.0, 120.0, 250.0, 600.0, 1500.0})
+            for (double b : {16.0, 22.0, 30.0, 60.0, 120.0, 250.0, 600.0, 1500.0})
             {
                 if (b > 0.5 * D) continue;
                 cases.push_back({D, b, a, 0.0, 0.0});
@@ -923,31 +916,21 @@ static void CheckWeakFieldShortcut(bool f32)
         ASSERT_EQ(static_cast<int>(out[i].v[0][0]), KS_ESCAPED) << "case " << i;
         const double err = AngleBetween(shortcut[i].v[0], out[i].v[1]);
         const double bend = AngleBetween(shortcut[i].v[1], out[i].v[1]);
-        const double u = c.b > 0.0 ? M / c.b : 0.0;
-        fmt::print("[ {} ] D={:6.0f} b={:6.1f} a={:.1f} tilt={:.1f}{}: bend {:.3e}, shortcut error {:.2e} (budget terms: spin {:.1e}, 4th {:.1e})\n",
-                    f32 ? "f32 weak" : "weak    ", c.D, c.b, c.a, c.tilt, c.back > 0.0 ? " away" : "", bend, err, 15.0 * 3.14159265 * std::abs(c.a) * u * u * u, 170.0 * u * u * u * u);
-        // Budget: a ray at or beyond WeakAutoB(a, tol) must come out within tol, for the
-        // tightest tolerance whose threshold this ray still meets (plus the finite-distance
-        // gauge term, ~ M b / D^2, which the series does not model).
-        // The near camera (D = 100) gets the terms themselves instead, since that slack (up to
-        // 0.024) would hide the spin: the spin's cubic cross term and the 4th order (the two
-        // of WeakAutoB, with its headroom), and the second-order finite-distance term
-        // (M / D)^2 = 1e-4, which also bounds what the integrator's first-order escape-sphere
-        // tail leaves out. That is below the first-order spin term 4 a M^2 / b^2 (5.6e-4 at
-        // b = 80), so a missing or wrong-signed spin term fails.
+        const double bTrue = c.D * c.b / std::hypot(c.D, c.b);   // the closest approach of the aimed line
+        const double modelErr = c.b > 0.0 ? bhr::WeakFieldModelError(static_cast<float>(c.a), static_cast<float>(bTrue), static_cast<float>(c.D)) : 0.0;
+        fmt::print("[ {} ] D={:6.0f} b={:6.1f} a={:.1f} tilt={:.1f}{}: bend {:.3e}, shortcut error {:.2e} (model envelope {:.1e})\n",
+                    f32 ? "f32 weak" : "weak    ", c.D, c.b, c.a, c.tilt, c.back > 0.0 ? " away" : "", bend, err, modelErr);
+        // Budget: the model envelope (WeakFieldModelError, which WeakFieldAutoB inverts) at the
+        // ray's true closest approach, plus what the reference leaves: the integrator's escape-sphere
+        // tail is first order in M / R, so (M / D)^2 remains (R = 1.25 D), and the direction handed to
+        // the shortcut is a float, an angle good to ~6e-8 that costs D / b times the bending.
+        // The near camera (D = 100) keeps the first-order spin term (4 a M^2 / b^2, 5.6e-4 at b = 80)
+        // above this budget, so a missing or wrong-signed spin term fails.
+        const double rounding = (f32 ? 4.0 : 1.5) * 6e-8 * (c.D / c.b) * (4.0 * M / c.b + 1e-3) + 2e-7;
         if (c.back > 0.0)
             EXPECT_LT(err, 1e-5) << "case " << i;
-        else if (c.D == 100.0)
-        {
-            const double spin = 15.0 * 3.14159265358979 * std::abs(c.a) * u * u * u;
-            EXPECT_LT(err, spin + 255.0 * u * u * u * u + (M * M) / (c.D * c.D)) << "case " << i;
-        }
         else
-        {
-            double tol = 1e-6;
-            while (WeakAutoB(c.a, tol) > c.b) tol *= 1.25;
-            EXPECT_LT(err, tol + 3.0 * M * c.b / (c.D * c.D)) << "case " << i;
-        }
+            EXPECT_LT(err, modelErr + 2.0 * (M * M) / (c.D * c.D) + rounding) << "case " << i;
     }
 }
 

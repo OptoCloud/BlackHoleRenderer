@@ -13,6 +13,7 @@
 #include "BlackHoleCommon.hlsl"
 #include "KerrSchildKS.hlsl"
 #include "WeakFieldAuto.hlsli"   // WeakFieldAutoB
+#include "WeakFieldKerr.hlsli"   // WeakFieldBendKerr
 
 // The core, independent of the UBO (the GPU test harness calls it directly).
 // Returns the deflection angle (radians, >= 0) when the ray qualifies, or -1.
@@ -34,56 +35,13 @@ float WeakFieldDeflectionCore(float M, float a, float3 x0, float3 rayDir, float 
     if (b <= reach || r0 <= reach)
         return -1.0;
 
-    // Post-Newtonian series for a source at infinity (4u + 15pi/4 u^2 + 128/3 u^3,
-    // u = M/b), weighted by the share of the path a finite-distance observer covers.
-    // To first order the bending still ahead of a point on the Schwarzschild track
-    // y = b - (M/b)(2x^2 + y^2)/r is 2M(1 + cos)/b plus (M/r0) sin cos: the track's
-    // own coordinate tilt at r0 (the same tail the integrator adds at its escape
-    // sphere, so the two agree). The higher orders gather near the closest approach.
-    float gauge = M / r0 * sinT * cosT;
-    float alpha;
-    if (cosT > 0.0)
-    {
-        float u = M / b;
-        alpha = 2.0 * u * (1.0 + cosT) + gauge
-              + 0.5 * (1.0 + cosT) * (11.780972 * u * u + 42.666668 * u * u * u);
-    }
-    else
-    {
-        // Heading away: the closest approach is the start (r0 > reach), so only the
-        // first order matters; 2M (1 + cos) / (r0 sin) = 2M sin / (r0 (1 - cos)) stays
-        // finite straight away from the hole.
-        alpha = 2.0 * M * sinT / (r0 * (1.0 - cosT)) + gauge;
-    }
-    float3 n    = perp / max(sinT, 1e-12);
-    float3 bent = rayDir * cos(alpha) + n * sin(alpha);
-
-    // The spin's first-order (frame dragging) deflection. It is the Born integral of the
-    // integrator's own force along the straight line from x0 to infinity, plus the
-    // velocity-to-momentum conversion at x0, in these Kerr-Schild coordinates, so it is right at
-    // a finite camera distance (the textbook 4 a M / b^2 assumes the camera at infinity and is
-    // off by about a / r0^2). Spin along +Z, `a` signed, rayDir the traced direction; with
-    // c = cosT, xi the part of x0 across the ray and Lam = z . (x0 x d):
-    //   2 M a [ Pp(d x z) (1 / (r0^2 (1 - c)) - 1 / (2 r0^2))
-    //           - Lam xi (2 - c) / (r0^4 (1 - c)^2) + (1 + c) Pp(z x x0) / r0^3 ]
-    // Pp projects across the ray. What it leaves is cubic: about 10 pi |a| u^3.
-    if (a != 0.0)
-    {
-        const float3 z   = float3(0.0, 0.0, 1.0);
-        float  xd        = dot(x0, rayDir);
-        float3 xi        = x0 - xd * rayDir;
-        float  Lam       = dot(z, cross(x0, rayDir));
-        float  omc       = cosT > 0.0 ? dot(perp, perp) / (1.0 + cosT) : 1.0 - cosT;   // 1 - c without cancellation
-        float  r2        = r0 * r0;
-        float3 dxz       = cross(rayDir, z);
-        float3 zxx       = cross(z, x0);
-        float3 da = (dxz - dot(dxz, rayDir) * rayDir) * (1.0 / (r2 * omc) - 0.5 / r2)
-                  - Lam * xi * ((2.0 - cosT) / (r2 * r2 * omc * omc))
-                  + (1.0 + cosT) * (zxx - dot(zxx, rayDir) * rayDir) / (r2 * r0);
-        bent += 2.0 * M * a * da;
-    }
-    bentDir = normalize(bent);
-    return atan2(length(cross(rayDir, bentDir)), dot(rayDir, bentDir));
+    // The exact Schwarzschild bending for this observer distance and the spin to the order the
+    // fits reach (WeakFieldKerr.hlsli); needs B >= 8 M, so closer rays are always traced.
+    if (b < 8.0 * M)
+        return -1.0;
+    WfBend r = WeakFieldBendKerr(M, a, x0, rayDir);
+    bentDir  = r.dir;
+    return r.alpha;
 }
 
 // Everything the ray could hit must lie within its closest approach. starMinRadius is the
@@ -118,9 +76,10 @@ float3 WeakFieldPhotonDirKS(double3 pos, double4 P, double M, double a)
 // The shortcut threshold for one ray: the impact parameter (in M) beyond which the
 // series error stays under `tolRad`, never below minB and never inside anything the
 // ray could hit.
-float WeakFieldAutoReach(GpuBlackHole bh, float tolRad, float minB, float starMinRadius)
+float WeakFieldAutoReach(GpuBlackHole bh, float tolRad, float minB, float starMinRadius, float3 x0)
 {
-    return WeakFieldReach(bh, WeakFieldAutoB(BH_Spin(bh) / max(BH_Mass(bh), 1e-30), tolRad, minB), starMinRadius);
+    float M = max(BH_Mass(bh), 1e-30);
+    return WeakFieldReach(bh, WeakFieldAutoB(BH_Spin(bh) / M, tolRad, minB, length(x0) / M), starMinRadius);
 }
 
 // The VR / preview entry.
@@ -132,7 +91,7 @@ float WeakFieldDeflection(GpuBlackHole bh, float3 x0, float3 rayDir, float weakB
     if (weakB == 0.0)
         return -1.0;
     float reach = weakB > 0.0 ? WeakFieldReach(bh, weakB, starMinRadius)
-                              : WeakFieldAutoReach(bh, tolRad, -weakB, starMinRadius);
+                              : WeakFieldAutoReach(bh, tolRad, -weakB, starMinRadius, x0);
     return WeakFieldDeflectionCore(BH_Mass(bh), BH_Spin(bh), x0, rayDir, reach, bentDir);
 }
 

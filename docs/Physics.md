@@ -189,38 +189,58 @@ The integrator also accumulates `sweep`, the total angle the ray turns around th
 
 ### Weak-field shortcut (far rays)
 
-`WeakField.hlsl`. A ray whose straight-line closest approach `b` stays outside everything it could hit skips the integrator and gets a closed-form deflection toward the hole:
+`WeakField.hlsl`, the maths in `WeakFieldKerr.hlsli` (one source for HLSL and the C++ tests). A ray whose straight-line closest approach `b` stays outside everything it could hit (and at least 8 M from the hole) skips the integrator and gets a closed-form direction at infinity. The ray direction used is the photon's own coordinate velocity `g^{i nu} p_nu` (`WeakFieldPhotonDirKS`), so the moving observer's aberration is included.
+
+**Schwarzschild, exact.** The Kerr-Schild spatial coordinates share `r` and the angular rate with Schwarzschild, so a ray leaving `x0` along `d` at angle `T` from the direction to the hole has the conserved impact parameter `B = r0 sin T / sqrt(1 - 2 M sin^2 T / r0)` and obeys `(ds/dphi)^2 = P(s) = 1 - s^2 + 2 eps s^3` with `s = B / r`, `eps = M / B`. The angle swept to infinity is `Phi_full + sigma J`, where `Phi_full` is the integral of `ds / sqrt(P)` from 0 to the turning point `s_m` and `J` the same from the observer's `s0` to `s_m`; `sigma` is +1 while the ray is still heading in and -1 past the closest approach. With `P = (s_m - s) Q(s)` and `s = s_m - t^2` the square-root singularity is gone and an 8-point Gauss-Legendre rule gives both integrals to 1e-8 (`eps <= 0.125`). The deflection of `d` is
 
 ```
-u = M / b,   cosT = cos(angle between the ray and the direction to the hole), sinT likewise
-alpha = 2 u (1 + cosT) + gauge + 1/2 (1 + cosT) (15 pi/4 u^2 + 128/3 u^3)      (hole ahead, cosT > 0)
-alpha = 2 M sinT / (r0 (1 - cosT)) + gauge                                    (hole behind; b = r0)
-gauge = (M / r0) sinT cosT
+alpha = Phi_full + sigma J - pi + T          (an observer at infinity: 2 Phi_full - pi = 4 eps + 15 pi/4 eps^2 + 128/3 eps^3 + ...)
 ```
 
-This is the post-Newtonian series for a source at infinity (`4u + 15 pi/4 u^2 + 128/3 u^3`), weighted by the share of the path a finite-distance observer still covers. The `gauge` term is the tilt of the first-order Schwarzschild track at the camera radius `r0`, the same tail the integrator adds at its escape sphere, so the two agree. The ray direction used is the photon's own coordinate velocity `g^{i nu} p_nu` (`WeakFieldPhotonDirKS`), so the moving observer's aberration is included.
+All orders in `M`, any observer distance, either side of the closest approach, no series and no `gauge` term: the tilt of the Schwarzschild track at `r0` that the integrator adds as its escape-sphere tail is inside it. Against the double precision integrator the a = 0 error is at the float floor (1e-6 rad, the rounding of the float direction) for `B >= 8 M`; the series it replaces was off by 1e-2 rad at `b = 12 M` and 2e-4 at 40 M.
 
-The spin's first-order (frame-dragging) deflection is added to the bent direction. It is the Born integral of the integrator's own force along the straight line from the camera to infinity, plus the velocity-to-momentum conversion at the camera, in these Kerr-Schild coordinates, so it holds at a finite camera distance (the textbook `4 a M / b^2` assumes the camera at infinity and is off by about `a / r0^2`). With `d` the traced direction, `c = cosT`, `xi` the part of the camera position across the ray, `Lam = z . (x0 x d)` and `Pp` projecting across the ray:
+**Kerr.**
+
+- First order in `M`, any order in `a`: the bending of a Schwarzschild hole displaced by `s = -a z x d` in the lens plane (the linearised Kerr field; checked against the integrator to the order of the neglected `M^2` terms).
+- Second order and beyond: the exact bending minus its first order, with the displacement stretched to `4/3 s`. The equatorial `M^2 a` term of Kerr is `10 pi a M^2 / b^3`, 4/3 of the 7.5 pi the plain displaced hole gives; the transverse part (spin across the orbit plane) shows the same 4/3.
+- The first-order (frame-dragging) deflection at the finite camera distance and in these coordinates: the Born integral of the integrator's own force along the straight line from the camera to infinity, plus the velocity-to-momentum conversion at the camera (the textbook `4 a M / b^2` assumes the camera at infinity and is off by about `a / r0^2`). With `d` the traced direction, `c = cosT`, `xi` the part of the camera position across the ray, `Lam = z . (x0 x d)` and `Pp` projecting across the ray:
 
 ```
 delta = 2 M a [ Pp(d x z) (1 / (r0^2 (1 - c)) - 1 / (2 r0^2))
                 - Lam xi (2 - c) / (r0^4 (1 - c)^2)  +  (1 + c) Pp(z x x0) / r0^3 ]
 ```
 
-(`a` is signed, the spin axis is +Z; `1 - c` is computed as `sinT^2 / (1 + c)` where `c` is near 1.) What it leaves out is cubic in `u`, about `10 pi |a/M| u^3` (measured 10 to 32 `|a| u^3`).
+  (`a` is signed, the spin axis is +Z; `1 - c` is computed as `sinT^2 / (1 + c)` where `c` is near 1.)
+- Terms measured against the CPU reference (`Source/Physics/Geodesic.cpp`, an observer at infinity, odd in `a`), with `n` the unit vector from the ray to the hole across the ray, `h = n x d`, `z_h = z . h`, `z_b = -z . n`, `z_k = z . d`, `u = M / B`, weighted by the share of the bending still ahead of the observer: `16 a z_k u^3` along `h`; at `u^4`: `-53 a z_h` along `n`, `-25.2 a z_b` and `35 pi a z_k` along `h`. The `u^3` values are 16.00 (z_k) and the shifted-hole remainders 5 pi/2 and 5 pi/4; the `u^4` ones are fitted to about 0.5 %.
+- A finite-distance cross term `a M^2 F(cos T, sin T) / (b^2 r0)` (the first-order observer tilt times the first-order spin bending): along `n` for `z_h`, along `h` for `z_b` and `z_k`, with `F` fitted by a polynomial in `cos T` and `sin T` to the reference (`F = 16, -16, 0` for an observer far in front, falling to 0 behind the closest approach; 0.4 % residual). It matters where the camera is within a few `b`.
 
-The threshold `b` (`WeakFieldAutoB`) is chosen so that the omitted cubic spin term and the omitted fourth-order term (`3465 pi/64 u^4 ~ 170 u^4`) each stay under the tolerance with 1.5x headroom:
+What is left is the `u^5` order of the spin (about `1500 a u^5`), the spin squared at `u^4` (about `10 a^2 u^4`) and the error of the fits.
+
+The model error (`WeakFieldModelError`), the envelope of what was measured against the integrator over random spin axes, both sides of the closest approach and observers from 1.05 b to 300 b, with about 1.5x headroom:
 
 ```
-b >= max( (15 pi |a/M| / tol)^(1/3), (255 / tol)^(1/4) )   (in M)
+E(b, r0) = |a/M| (2 f u^3 + 2000 u^5),   u = M / b,   f = 1 + 2 (b / r0)^2 (at most 3)
 ```
 
-At 4K with a 0.1 pixel tolerance and a = 0.9 this is about 96 M (it was about 334 M with the frame-dragging term left out), so many more rays skip the integrator.
+The threshold `b` (`WeakFieldAutoB`) is the smallest radius at which each of the two terms stays under half the tolerance (never below the caller's floor or 8 M); for a = 0 the bending is exact and only the 8 M limit and the floor remain:
 
-The threshold is never inside the disk, star or object reach plus 4 M (`WeakFieldReach`). `GpuShaders(F32).WeakFieldShortcutMatchesIntegrator` checks the bound against the integrator (camera distances 100 to 20000 M, b = 30 to 1500 M, a = 0, 0.9, -0.6 and -0.9, in-plane, tilted and over the pole, and rays pointing away).
+```
+b >= max( (4 f |a/M| / tol)^(1/3), (4000 |a/M| / tol)^(1/5), 8 )   (in M)
+```
+
+Measured maximum error over random orientations against the double precision integrator, the new float formula against the series it replaces (spin 0.9, observer 1000 M out, radians; an observer at 100 M gives the same picture, a little worse for the new one at 27 to 56 M, 6.5e-5 and 8e-6):
+
+| b (M) | 12 | 16 | 20 | 27 | 40 | 56 | 80 | 120 |
+|---|---|---|---|---|---|---|---|---|
+| old series | 3.7e-2 | 1.1e-2 | 5.7e-3 | 2.0e-3 | 5.1e-4 | 2.0e-4 | 6.3e-5 | 1.7e-5 |
+| exact + spin terms | 3.6e-3 | 7.2e-4 | 2.3e-4 | 4.8e-5 | 1.1e-5 | 5.1e-6 | 2.1e-6 | 1.2e-6 |
+
+The radius at which the bound reaches a quarter pixel, spin 0.9 (it was `(15 pi |a| / tol)^(1/3)` before): 44 M (VR at 0.01 degrees per pixel, was 99), 31 M (a 4K view at 60 degrees, was 70), 28 M (0.05 degrees per pixel, was 58); a tenth of a pixel: 59 (was 134), 42 (was 96), 35 (was 79). Measured, not bounded, the error crosses the quarter pixel at 0.01 degrees near 28 to 30 M.
+
+The threshold is never inside the disk, star or object reach plus 4 M (`WeakFieldReach`). `WeakFieldKerr.*` (CPU, `Tests/TestWeakFieldKerr.cpp`) checks the float formula and the radius against the double precision integrator; `GpuShaders(F32).WeakFieldShortcutMatchesIntegrator` does it for the GPU build (camera distances 100 to 20000 M, b = 16 to 1500 M, a = 0, 0.9, -0.6 and -0.9, in-plane, tilted and over the pole, and rays pointing away) and `WeakFieldKernelMatchesTheCppPort` checks the kernel against the C++ port.
 
 - Full render (`TileTransport.hlsl`): automatic threshold, tolerance 0.1 pixel.
-- Desktop preview (`GenerateSamples.hlsl`): automatic threshold, tolerance a quarter pixel, floor 1 M. These rays are shaded in the sample-generation pass and never enter the trace list.
+- Desktop preview (`GenerateSamples.hlsl`): automatic threshold, tolerance a quarter pixel, floor 8 M (the limit of the exact bending). These rays are shaded in the sample-generation pass and never enter the trace list.
 - VR: a fixed impact parameter, default 12 M (`BHR_VR_WEAKFIELD`, or the "Analytic far field" slider; 0 turns it off), or, opt in, automatic as the preview's (`BHR_VR_WEAKFIELD=-1`, "Automatic far-field radius"). Where the VR ray density is thinned off-centre by a factor `q`, the automatic tolerance is a quarter pixel `/ max(q, 0.25)`. See [VR](VR.md#the-far-field-radius) for what it costs.
 
 ### Redshift cull
@@ -237,7 +257,7 @@ The preview and VR also widen a ray's sky footprint by `g` (`SkyFootprintKS`): s
 
 ### Distance tiers
 
-`Source/App/FarTier.h` decides when the hole no longer needs tracing at all. With `p` the angle of one pixel (radians), `d` the camera distance, `N` the tolerance in pixels (default 1), and `S` the radius of everything resolved, the larger of `M (680 / p)^(1/4)` (where the omitted `170 u^4` term of the series falls under a quarter pixel) and the reach of the disk, star and object:
+`Source/App/FarTier.h` decides when the hole no longer needs tracing at all. With `p` the angle of one pixel (radians), `d` the camera distance, `N` the tolerance in pixels (default 1), and `S` the radius of everything resolved, the larger of `M (680 / p)^(1/4)` (where the omitted `170 u^4` term of the old series fell under a quarter pixel; the exact bending is far better, this is kept as a conservative bound) and the reach of the disk, star and object:
 
 ```
 tier 0 (traced)    d <  2 S / (N p)
