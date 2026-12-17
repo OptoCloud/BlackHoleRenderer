@@ -119,7 +119,7 @@ Vec3 CoatingTint(float lambda0, float n_g)
 }
 
 // --------------------------------------------------------------------------
-// Built-in parametric lens (aperture-driven design — no external prescription).
+// Built-in parametric lens (aperture-driven design - no external prescription).
 // Each surface: radius of curvature R (mm, 0 = flat), thickness to the next
 // surface (mm), and the refractive index of the medium AFTER the surface (1 air).
 // A representative compound lens; absolute values only set the ghost spread,

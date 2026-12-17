@@ -36,9 +36,9 @@ struct Foveation
 //
 // Owns the accumulation / sample-list / output resources and runs four
 // compute passes per frame:
-//   1. GenerateSamples — per-pixel density test, builds compact sample list
-//   2. FixupIndirect   — writes the indirect dispatch args from sample count
-//   3. SparseTransport — per-sample RK4 null geodesic, writes accumColor
+//   1. GenerateSamples - per-pixel density test, builds compact sample list
+//   2. FixupIndirect   - writes the indirect dispatch args from sample count
+//   3. SparseTransport - per-sample RK4 null geodesic, writes accumColor
 //   4. Reconstruct    : spatial fill-in (Gaussian gather over this frame's
 //                        samples; no temporal history), writes outputImage
 //
@@ -190,8 +190,8 @@ private:
     };
 
     // --- Owned render targets ---
-    Image m_accumColor;        // RGBA16F storage — written by SparseTransport
-    Image m_sampleMap;         // R32UINT  storage — per-frame sampled flag
+    Image m_accumColor;        // RGBA16F storage - written by SparseTransport
+    Image m_sampleMap;         // R32UINT  storage - per-frame sampled flag
 
     // --- Compact dispatch buffers ---
     Buffer m_sampleListBuf;     // uint[width*height]
@@ -219,7 +219,7 @@ private:
     ComputePass     m_reconstruct;   // set 0 (camera + all accum + prev + output)
     VkDescriptorSet m_recDS = VK_NULL_HANDLE;
 
-    // Camera UBO — SparseRenderer uploads CameraData here each frame. We
+    // Camera UBO - SparseRenderer uploads CameraData here each frame. We
     // keep our own UBO rather than sharing with Renderer so the render-mode
     // switch is clean.
     Buffer m_cameraUBO;

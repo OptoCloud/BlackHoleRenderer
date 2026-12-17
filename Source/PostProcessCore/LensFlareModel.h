@@ -1,15 +1,15 @@
 #pragma once
 
-// PostProcessCore/LensFlareModel.h — host-side precompute for the physically-based
+// PostProcessCore/LensFlareModel.h - host-side precompute for the physically-based
 // lens flare. Everything here depends ONLY on the aperture/lens settings (not the
 // frame), so it is built once and reused until those settings change. The result
 // (an RGB diffraction PSF + a ghost table) is uploaded by each backend and then
 // consumed per-pixel by the shared functions of PostKernels.h (Post/PostFlare.hlsli).
 //
 // Two precomputes, matching the two physical mechanisms:
-//   * PSF   — Fraunhofer diffraction of the aperture: |FFT(aperture)|^2, sampled
+//   * PSF   - Fraunhofer diffraction of the aperture: |FFT(aperture)|^2, sampled
 //             across several wavelengths and composited to RGB (Kakimoto 2004).
-//   * Ghosts— paraxial ray-transfer (ABCD) of every reflective interface pair of
+//   * Ghosts: paraxial ray-transfer (ABCD) of every reflective interface pair of
 //             a built-in parametric lens, giving each ghost an axial placement,
 //             a size, a two-bounce Fresnel intensity, and an AR-coating tint
 //             (Hullin 2011 / Lee & Eisemann 2013).

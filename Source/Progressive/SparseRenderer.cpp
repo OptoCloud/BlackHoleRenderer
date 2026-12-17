@@ -108,7 +108,7 @@ void SparseRenderer::Resize(const InitInfo& info)
 
     m_needsReset = true;
     m_activeExtent = {};
-    // Newly created images are in UNDEFINED layout — treat next Render() as
+    // Newly created images are in UNDEFINED layout - treat next Render() as
     // the first frame so transitions use UNDEFINED as oldLayout.
     m_frameIndex = 0;
 }
@@ -145,7 +145,7 @@ void SparseRenderer::DestroyTargets(VkDevice device, VmaAllocator allocator)
 }
 
 // --------------------------------------------------------------------------
-// Pipeline creation — descriptor set layouts come from SPIRV-Reflect so the
+// Pipeline creation - descriptor set layouts come from SPIRV-Reflect so the
 // HLSL is the source of truth for what the shader uses.
 // --------------------------------------------------------------------------
 void SparseRenderer::CreatePipelines(VkDevice device, PipelineCache& cache)
@@ -172,7 +172,7 @@ void SparseRenderer::DestroyPipelines(VkDevice device)
 }
 
 // --------------------------------------------------------------------------
-// Descriptor writes — recall these every time the backing images change
+// Descriptor writes - recall these every time the backing images change
 // (init + resize).
 // --------------------------------------------------------------------------
 void SparseRenderer::WriteDescriptors(VkDevice device, const InitInfo& info)
@@ -245,7 +245,7 @@ void SparseRenderer::WriteDescriptors(VkDevice device, const InitInfo& info)
     writes[n++] = MakeImageWrite (m_trDS2, 0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,  &skyImageInfo);
     writes[n++] = MakeImageWrite (m_trDS2, 1, VK_DESCRIPTOR_TYPE_SAMPLER,        &skySamplerInfo);
 
-    // Reconstruct set — spatial fill only (preview). Bindings match the
+    // Reconstruct set - spatial fill only (preview). Bindings match the
     // simplified Reconstruct.hlsl: 0 accumColor, 1 sampleMap, 2 output, all
     // storage images. Temporal reprojection / prevFrame / camera were removed.
     writes[n++] = MakeImageWrite (m_recDS, 0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, &accumInfo);
@@ -392,7 +392,7 @@ void SparseRenderer::RenderBegin(VkCommandBuffer cmd, const CameraData& camData,
     // On the very first frame all images are genuinely uninitialized so
     // UNDEFINED is correct. On subsequent frames we must use the actual
     // layout each image was left in at the end of the previous frame,
-    // otherwise the driver is permitted to discard the contents — which
+    // otherwise the driver is permitted to discard the contents - which
     // would destroy the prev-frame buffer.
     //
     // End-of-frame layout state after Render() returns:
@@ -402,7 +402,7 @@ void SparseRenderer::RenderBegin(VkCommandBuffer cmd, const CameraData& camData,
 
     const bool firstFrame = (m_frameIndex == 0);
 
-    // accumColor — fully rewritten each frame, UNDEFINED is safe even on
+    // accumColor - fully rewritten each frame, UNDEFINED is safe even on
     // subsequent frames, but using GENERAL avoids any implicit discard.
     BarrierImage(cmd, m_accumColor.GetImage(),
                  firstFrame ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_GENERAL,
@@ -412,7 +412,7 @@ void SparseRenderer::RenderBegin(VkCommandBuffer cmd, const CameraData& camData,
                  VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_SHADER_READ_BIT,
                  VK_IMAGE_ASPECT_COLOR_BIT);
 
-    // sampleMap — per-frame flag, fully overwritten; same reasoning.
+    // sampleMap - per-frame flag, fully overwritten; same reasoning.
     BarrierImage(cmd, m_sampleMap.GetImage(),
                  firstFrame ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_GENERAL,
                  VK_IMAGE_LAYOUT_GENERAL,
@@ -422,7 +422,7 @@ void SparseRenderer::RenderBegin(VkCommandBuffer cmd, const CameraData& camData,
                  VK_IMAGE_ASPECT_COLOR_BIT);
 
 
-    // outputImage — fully rewritten by Reconstruct; GENERAL from previous
+    // outputImage - fully rewritten by Reconstruct; GENERAL from previous
     // frame's restore barrier (or UNDEFINED on first frame).
     BarrierImage(cmd, m_outputImage,
                  firstFrame ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_GENERAL,
@@ -537,9 +537,9 @@ void SparseRenderer::RenderEnd(VkCommandBuffer cmd)
 }
 
 // --------------------------------------------------------------------------
-// RecordReconstruct — spatial fill (preview) + per-frame counter. Shared by the
+// RecordReconstruct - spatial fill (preview) + per-frame counter. Shared by the
 // HLSL and backend sparse paths. Assumes on entry: accumColor/sampleMap
-// GENERAL-readable, output GENERAL-writable. No temporal history / prevFrame —
+// GENERAL-readable, output GENERAL-writable. No temporal history / prevFrame -
 // the sparse path is a rough framing preview, not the final image. Output is
 // left in GENERAL (compute write); the caller's swapchain blit barriers it.
 // --------------------------------------------------------------------------
