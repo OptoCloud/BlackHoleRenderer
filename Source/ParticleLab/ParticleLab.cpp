@@ -98,7 +98,7 @@ private:
 
     void Init()
     {
-        InitHost("ParticleLab — GR accretion-disk sim", 1280, 720);
+        InitHost("ParticleLab - GR accretion-disk sim", 1280, 720);
 
         auto ext = m_swapchain.GetExtent();
         ResizeBuffers(ext.width, ext.height);
@@ -160,7 +160,7 @@ private:
     void ApplyBackend()
     {
         // The interop path may have skipped per-frame state downloads, so refresh
-        // the host snapshot from the current backend before switching — otherwise
+        // the host snapshot from the current backend before switching - otherwise
         // the new backend would start from stale positions.
         m_sim.SyncHostState();
 
@@ -188,7 +188,7 @@ private:
     }
 
     // Project a world point; returns false if behind the camera / off the depth
-    // range. Fills pixel coords (may be outside the frame — Splat clamps).
+    // range. Fills pixel coords (may be outside the frame - Splat clamps).
     bool Project(const Mat4& vp, const Vec3& world, float& px, float& py) const
     {
         Vec4 clip = vp * Vec4(world, 1.0f);
@@ -267,7 +267,7 @@ private:
     void DumpPng(const char* path)
     {
         // The storage image already holds display-ready (tonemapped, gamma) colour
-        // after the GPU tonemap pass — read it back and decode RGBA16F to 8-bit.
+        // after the GPU tonemap pass - read it back and decode RGBA16F to 8-bit.
         const uint32_t w = static_cast<uint32_t>(m_w), h = static_cast<uint32_t>(m_h);
         const VkDeviceSize bytes = static_cast<VkDeviceSize>(w) * h * 8;   // 4 halfs/pixel
         Buffer staging;

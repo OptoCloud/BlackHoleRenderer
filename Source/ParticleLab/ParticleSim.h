@@ -1,6 +1,6 @@
 #pragma once
 
-// ParticleLab/ParticleSim.h — host-side massive-particle simulation for the
+// ParticleLab/ParticleSim.h - host-side massive-particle simulation for the
 // standalone ParticleLab tool. Holds a flat array of timelike GeoStates and
 // advances them on exact Kerr geodesics via Physics/Particle.h. No fluid yet
 // (v0); SPH forces fold into the per-step path later.
@@ -36,7 +36,7 @@ struct SimParams
 class ParticleSim
 {
 public:
-    // Selects the compute backend (CPU/CUDA). Non-owning — the app owns the
+    // Selects the compute backend (CPU/CUDA). Non-owning - the app owns the
     // backend instances and may switch the active one at runtime. The current
     // particle state is (re)uploaded so a runtime switch is seamless: the new
     // backend becomes resident with exactly the population the old one had.

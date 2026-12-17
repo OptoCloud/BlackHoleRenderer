@@ -12,7 +12,7 @@ target_include_directories(ParticleLab PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 # GPU renderer needs the compiled shaders next to the exe (clear/splat/tonemap).
 # Compile shaders first, then mirror the build's Shaders/ dir into the output dir
-# (same as the App target — all exes share the bin/<config> directory).
+# (same as the App target - all exes share the bin/<config> directory).
 bhr_copy_shaders(ParticleLab)
 bhr_vulkan_executable(ParticleLab)
 

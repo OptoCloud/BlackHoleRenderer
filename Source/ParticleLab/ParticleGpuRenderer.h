@@ -1,17 +1,17 @@
 #pragma once
 
-// ParticleLab/ParticleGpuRenderer.h — GPU renderer for ParticleLab. Replaces the
+// ParticleLab/ParticleGpuRenderer.h - GPU renderer for ParticleLab. Replaces the
 // CPU point-splat (RenderToBuffer/UploadBuffer) that ran per-pixel passes and
-// re-uploaded the whole image every frame — the reason FPS scaled with window
+// re-uploaded the whole image every frame - the reason FPS scaled with window
 // size and the GPU sat idle.
 //
 // Three compute passes write the HDR target image in place:
-//   clear   — fill the ambient background (one thread per pixel)
-//   splat   — additive Gaussian per particle + ring sample (one thread per point)
-//   tonemap — exposure/Reinhard/gamma + horizon disk (one thread per pixel)
+//   clear   - fill the ambient background (one thread per pixel)
+//   splat   - additive Gaussian per particle + ring sample (one thread per point)
+//   tonemap - exposure/Reinhard/gamma + horizon disk (one thread per pixel)
 //
 // Only a compact float4 per particle (xyz = world pos, w = type tag) is uploaded
-// each frame — O(particles), not O(pixels). Per-frame-in-flight buffers make the
+// each frame - O(particles), not O(pixels). Per-frame-in-flight buffers make the
 // host write safe after the frame fence wait. The view-projection and the
 // projected horizon disk are computed on the host and passed via push constants.
 

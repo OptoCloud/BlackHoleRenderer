@@ -13,7 +13,7 @@ namespace bhr::particlelab {
 
 namespace {
 
-// std140/dx-layout push constant block — must match Push in ParticleCommon.hlsli
+// std140/dx-layout push constant block - must match Push in ParticleCommon.hlsli
 // (8 * float4 = 128 bytes).
 struct GpuPush
 {
@@ -211,7 +211,7 @@ void ParticleGpuRenderer::Record(VkCommandBuffer cmd, uint32_t frame,
 
     // The target stays in GENERAL across all three passes; a global memory barrier
     // serialises each pass's writes before the next pass reads them. No image
-    // handle needed here — the caller keeps the layout in GENERAL.
+    // handle needed here - the caller keeps the layout in GENERAL.
     auto memBarrier = [&]() {
         VkMemoryBarrier2 b{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
         b.srcStageMask  = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;

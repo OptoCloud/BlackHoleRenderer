@@ -86,7 +86,7 @@ physics::GeoState ParticleSim::SeedOne()
         }
         case Spawn::Shell:
         {
-            // Isotropic velocities on a sphere — relaxation / scatter test.
+            // Isotropic velocities on a sphere - relaxation / scatter test.
             pos = m_params.rOuter * RandUnit(m_rng);
             beta = 0.4 * RandUnit(m_rng);
             break;
@@ -131,7 +131,7 @@ void ParticleSim::Step(double dt, bool downloadStates)
     // State is device-resident: the backend steps its own buffer in place (no
     // per-frame full upload). We only pull the cheap flags to drive respawn and
     // the full state for the CPU splat renderer, then push the recycled
-    // particles back sparsely. Capture/escape stays on the host — it owns the
+    // particles back sparsely. Capture/escape stays on the host - it owns the
     // RNG + spawn params.
     particle::StepParams sp;
     sp.M = m_params.M; sp.a = A();
