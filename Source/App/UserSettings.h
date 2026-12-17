@@ -12,13 +12,16 @@
 // Robustness rules (the file is hand-editable and outlives versions of the app):
 //  - a missing key, a wrongly typed value or a non-finite number keeps the default;
 //  - numbers are clamped to the row's range, integers are rounded;
-//  - keys the table does not know are ignored (and dropped on the next save);
+//  - keys the table does not know are ignored, and kept by File::Save (a newer version's
+//    settings survive a run of an older one);
 //  - a row may name the path an older version wrote it under (oldPath): read when the
 //    current key is missing, never written;
-//  - a file that is not a JSON object is ignored as a whole (defaults stay).
+//  - a file that is not a JSON object is ignored as a whole (defaults stay) and File::Load
+//    keeps it as "<path>.bad", so the next save does not silently destroy a hand edit.
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <memory>
 #include <string>
 #include <variant>
 #include <vector>
@@ -39,6 +42,20 @@ void Write(nlohmann::json& j, const std::vector<Row>& rows);
 
 // Every row whose value is present and valid in j; returns how many were applied.
 int Read(const nlohmann::json& j, const std::vector<Row>& rows);
+
+// A value set for this run only (a launch-time environment override): while the variable
+// still holds `applied`, the file gets `stored` (the value before the override). Values are
+// JSON text; `path` is the key path ("vr", "maxSteps").
+struct Pin
+{
+    std::vector<std::string> path;
+    std::string              stored, applied;
+};
+
+// Every leaf (a non-object value, by key path) that differs between `before` and `after`.
+std::vector<Pin> DiffLeaves(const nlohmann::json& before, const nlohmann::json& after);
+// Puts `stored` back wherever j still holds `applied`; a value the user changed is kept.
+void ApplyPins(nlohmann::json& j, const std::vector<Pin>& pins);
 
 // The file as a JSON object, or a null json when it is missing or unreadable (warning set
 // for a file that exists but is not a JSON object).
@@ -76,17 +93,26 @@ private:
 class File
 {
 public:
-    explicit File(std::string path) : m_path(std::move(path)) {}
+    explicit File(std::string path);
+    ~File();
+    File(File&&) noexcept;
+    File& operator=(File&&) noexcept;
+
     const std::string& Path() const { return m_path; }
     bool Loaded() const { return m_loaded; }
-    // LoadFile(Path()); marks the file loaded.
+    // LoadFile(Path()); marks the file loaded. A file that exists but is not a JSON object
+    // is renamed to "<path>.bad" (replacing an older one) and the warning says so.
     nlohmann::json Load(std::string* warning = nullptr);
-    // SaveFile(Path()) once loaded; false without touching the disk before that.
+    // Whether the loaded file had j[section][key] (false before Load).
+    bool Has(const char* section, const char* key) const;
+    // SaveFile(Path()) once loaded, with j merged over the loaded object so keys this
+    // version does not know are kept; false without touching the disk before Load.
     bool Save(const nlohmann::json& j) const;
 
 private:
-    std::string m_path;
-    bool        m_loaded = false;
+    std::string                     m_path;
+    bool                            m_loaded = false;
+    std::unique_ptr<nlohmann::json> m_base;   // the object as loaded (empty object if none)
 };
 
 } // namespace bhr::settings

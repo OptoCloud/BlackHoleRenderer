@@ -12,6 +12,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <string>
 
@@ -226,6 +227,105 @@ TEST(UserSettings, FileNeverLoadedIsNeverWritten)
     settings::File missing(TempPath("gate/none/settings.json"));
     EXPECT_TRUE(missing.Load().is_null());          // a missing file counts as loaded
     EXPECT_TRUE(missing.Save(changed));
+}
+
+// A hand-edited file with a syntax error is kept as .bad, not overwritten by the next save.
+TEST(UserSettings, BrokenFileIsKeptAsBadNotOverwritten)
+{
+    const std::string path = TempPath("bad/settings.json");
+    std::filesystem::remove_all(std::filesystem::path(path).parent_path());
+    std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+    const std::string broken = "{ \"a\": { \"count\": 4, } }";   // trailing comma
+    {
+        std::ofstream f(path, std::ios::binary | std::ios::trunc);
+        f << broken;
+    }
+    settings::File file(path);
+    std::string warn;
+    EXPECT_TRUE(file.Load(&warn).is_null());
+    EXPECT_NE(warn.find("settings.json.bad"), std::string::npos) << warn;
+    ASSERT_TRUE(std::filesystem::exists(path + ".bad"));
+    std::ifstream kept(path + ".bad", std::ios::binary);
+    EXPECT_EQ(std::string(std::istreambuf_iterator<char>(kept), {}), broken);
+
+    Sample defaults;
+    json fresh;
+    settings::Write(fresh, Rows(defaults));
+    EXPECT_TRUE(file.Save(fresh));                    // a new file; the broken one stays .bad
+    std::ifstream again(path + ".bad", std::ios::binary);
+    EXPECT_EQ(std::string(std::istreambuf_iterator<char>(again), {}), broken);
+}
+
+TEST(UserSettings, SaveKeepsKeysThisVersionDoesNotKnow)
+{
+    const std::string path = TempPath("merge/settings.json");
+    std::filesystem::remove_all(std::filesystem::path(path).parent_path());
+    ASSERT_TRUE(settings::SaveFile(path, json::parse(R"({"a": {"count": 4, "future": true}, "zzz": {"x": 1}})")));
+    settings::File file(path);
+    Sample s;
+    settings::Read(file.Load(), Rows(s));
+    EXPECT_TRUE(file.Has("a", "count"));
+    EXPECT_TRUE(file.Has("zzz", "x"));
+    EXPECT_FALSE(file.Has("a", "on"));
+    s.count = 5;
+    json out;
+    settings::Write(out, Rows(s));
+    ASSERT_TRUE(file.Save(out));
+    const json disk = settings::LoadFile(path);
+    EXPECT_EQ(disk["a"]["count"], 5);
+    EXPECT_EQ(disk["a"]["future"], true);
+    EXPECT_EQ(disk["zzz"]["x"], 1);
+    EXPECT_EQ(disk["b"]["rate"], s.rate);
+}
+
+// A launch-time override (an environment variable applied after the file was read) never
+// reaches the file: load, apply the override, poll the autosave, the bytes are unchanged.
+// A value the user then changes is saved as usual.
+TEST(UserSettings, LaunchOverridesAreNeverAutosaved)
+{
+    const std::string path = TempPath("pins/settings.json");
+    std::filesystem::remove_all(std::filesystem::path(path).parent_path());
+    Sample user;
+    user.count = 9;
+    json mine;
+    settings::Write(mine, Rows(user));
+    ASSERT_TRUE(settings::SaveFile(path, mine));
+    const auto bytes = [&] {
+        std::ifstream f(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(f), {});
+    };
+    const std::string before = bytes();
+
+    settings::File file(path);
+    Sample s;
+    settings::Read(file.Load(), Rows(s));
+    const auto text = [&](const std::vector<settings::Pin>& pins) {
+        json j;
+        settings::Write(j, Rows(s));
+        settings::ApplyPins(j, pins);
+        return j;
+    };
+    const json loaded = text({});
+    s.count = 2;                                       // BHR_SOMETHING=2 at launch
+    s.rate  = 50.0;
+    const std::vector<settings::Pin> pins = settings::DiffLeaves(loaded, text({}));
+    ASSERT_EQ(pins.size(), 2u);
+    EXPECT_EQ(pins[0].path, (std::vector<std::string>{"a", "count"}));
+
+    settings::Autosave autosave(0.5);
+    autosave.MarkWritten(text(pins).dump());
+    for (double t = 0.0; t < 5.0; t += 0.25)
+        EXPECT_FALSE(autosave.Poll(t, text(pins).dump())) << t;
+    EXPECT_EQ(bytes(), before);
+    EXPECT_EQ(text(pins)["a"]["count"], 9);            // the file keeps the user's value
+
+    s.count = 6;                                       // the user moves the slider
+    EXPECT_FALSE(autosave.Poll(10.0, text(pins).dump()));
+    ASSERT_TRUE(autosave.Poll(11.0, text(pins).dump()));
+    ASSERT_TRUE(file.Save(text(pins)));
+    const json disk = settings::LoadFile(path);
+    EXPECT_EQ(disk["a"]["count"], 6);
+    EXPECT_EQ(disk["b"]["rate"], user.rate);           // still overridden: the stored value
 }
 
 TEST(UserSettings, AutosaveWaitsUntilTheValueRests)

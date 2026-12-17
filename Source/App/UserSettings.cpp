@@ -133,15 +133,86 @@ bool SaveFile(const std::string& path, const json& j)
     return true;
 }
 
+namespace {
+
+void Diff(const json& a, const json& b, std::vector<std::string>& path, std::vector<Pin>& out)
+{
+    if (a.is_object() && b.is_object())
+    {
+        for (const auto& [key, value] : b.items())
+        {
+            path.push_back(key);
+            if (const auto it = a.find(key); it != a.end())
+                Diff(*it, value, path, out);
+            path.pop_back();
+        }
+        return;
+    }
+    if (a != b)
+        out.push_back({path, a.dump(), b.dump()});
+}
+
+} // namespace
+
+std::vector<Pin> DiffLeaves(const json& before, const json& after)
+{
+    std::vector<Pin> out;
+    std::vector<std::string> path;
+    Diff(before, after, path, out);
+    return out;
+}
+
+void ApplyPins(json& j, const std::vector<Pin>& pins)
+{
+    for (const Pin& pin : pins)
+    {
+        json* v = &j;
+        for (const std::string& key : pin.path)
+        {
+            if (!v->is_object() || !v->contains(key)) { v = nullptr; break; }
+            v = &(*v)[key];
+        }
+        if (v && v->dump() == pin.applied)
+            *v = json::parse(pin.stored);
+    }
+}
+
+File::File(std::string path) : m_path(std::move(path)), m_base(std::make_unique<json>(json::object())) {}
+File::~File() = default;
+File::File(File&&) noexcept = default;
+File& File::operator=(File&&) noexcept = default;
+
 json File::Load(std::string* warning)
 {
     m_loaded = true;
-    return LoadFile(m_path, warning);
+    std::string why;
+    json j = LoadFile(m_path, &why);
+    if (!why.empty())
+    {
+        // Keep the broken file (a hand edit with a typo) instead of letting the next
+        // autosave replace it with the defaults.
+        std::error_code ec;
+        const std::string bad = m_path + ".bad";
+        std::filesystem::rename(m_path, bad, ec);
+        why += ec ? "; it could not be kept as " + bad + " (" + ec.message() + ")"
+                  : "; kept as " + bad;
+    }
+    if (warning) *warning = why;
+    *m_base = j.is_object() ? j : json::object();
+    return j;
+}
+
+bool File::Has(const char* section, const char* key) const
+{
+    return m_loaded && Find(*m_base, section, key) != nullptr;
 }
 
 bool File::Save(const json& j) const
 {
-    return m_loaded && SaveFile(m_path, j);
+    if (!m_loaded) return false;
+    json merged = *m_base;
+    merged.merge_patch(j);
+    return SaveFile(m_path, merged);
 }
 
 void Autosave::MarkWritten(std::string text)
