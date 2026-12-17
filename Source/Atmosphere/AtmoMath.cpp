@@ -2,12 +2,15 @@
 
 #include <map>
 #include <mutex>
+#include <stdexcept>
 
 namespace bhr::atmo {
 
 GaussLegendre::GaussLegendre(int count)
     : n(count)
 {
+    if (n < 1 || n > static_cast<int>(x.size()))
+        throw std::invalid_argument("Gauss-Legendre order must be between 1 and 64");
     for (int i = 0; i < n; ++i)
     {
         double z = std::cos(kPi * (i + 0.75) / (n + 0.5));

@@ -11,6 +11,8 @@
 
 #include <cmath>
 #include <functional>
+#include <limits>
+#include <stdexcept>
 
 using namespace bhr::atmo;
 
@@ -75,6 +77,28 @@ TEST(AtmoMath, GaussLegendreExactForPolynomials)
     }
     EXPECT_NEAR(s, 2.0 / 15.0, 1e-14);
     EXPECT_NEAR(w, 2.0, 1e-14);
+}
+
+TEST(AtmoMath, QuadratureMapsShiftedAndReversedIntervals)
+{
+    // t = (h - 3) / 4 maps [3, 7] to [0, 1]. The highest exact degree
+    // for n nodes is 2n - 1, so the integral is 4 / (2n).
+    for (int n : {1, 8, 16, 64})
+    {
+        const auto& gl = GaussLegendreRule(n);
+        auto f = [n](double h) { return std::pow((h - 3.0) / 4.0, 2 * n - 1); };
+        // Allow roundoff from mapping, powers and summing up to 64 terms.
+        const double tol = 8.0 * n * std::numeric_limits<double>::epsilon();
+        EXPECT_NEAR(gl.Integrate(3.0, 7.0, f), 2.0 / n, tol);
+        EXPECT_NEAR(gl.Integrate(7.0, 3.0, f), -2.0 / n, tol);
+        EXPECT_EQ(gl.Integrate(3.0, 3.0, f), 0.0);
+    }
+}
+
+TEST(AtmoMath, QuadratureRejectsOrdersOutsideStorage)
+{
+    EXPECT_THROW(GaussLegendreRule(0), std::invalid_argument);
+    EXPECT_THROW(GaussLegendreRule(65), std::invalid_argument);
 }
 
 TEST(AtmoMath, PhaseFunctionsNormalisedAndFirstMoment)

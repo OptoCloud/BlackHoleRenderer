@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 
 namespace bhr::atmo {
@@ -17,6 +18,9 @@ constexpr int    kSpectralBins = 40;
 constexpr double kLambdaMinNm  = 380.0;
 constexpr double kLambdaStepNm = 10.0;
 constexpr double LambdaNm(int i) { return kLambdaMinNm + kLambdaStepNm * i; }
+
+// Unit peak, with z measured in standard deviations from the peak.
+inline double GaussianPeak(double z) { return std::exp(-0.5 * z * z); }
 
 // Rayleigh phase with depolarisation rho (Chandrasekhar's form as in Bucholtz 1995):
 // 3 / (16 pi (1 + 2 g)) ((1 + 3 g) + (1 - g) mu^2), g = rho / (2 - rho). rho = 0 gives
@@ -50,8 +54,29 @@ struct GaussLegendre
     std::array<double, 64> x{};
     std::array<double, 64> w{};
     explicit GaussLegendre(int count);
+
+    // Map nodes to a panel. Weights are still on [-1, 1] so callers can
+    // scale either each contribution or the final sum by the half-width.
+    template<class F>
+    void ForEachNode(double mid, double half, F&& visit) const
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            const auto j = static_cast<std::size_t>(i);
+            visit(mid + half * x[j], w[j]);
+        }
+    }
+
+    template<class F>
+    double Integrate(double a, double b, F&& f) const
+    {
+        const double half = 0.5 * (b - a);
+        double sum = 0.0;
+        ForEachNode(0.5 * (a + b), half, [&](double t, double weight) { sum += weight * f(t); });
+        return sum * half;
+    }
 };
-const GaussLegendre& GaussLegendreRule(int n);   // cached for n = 8, 16, 32, 64
+const GaussLegendre& GaussLegendreRule(int n);   // cached for 1 <= n <= 64
 
 // Small deterministic generator (PCG32) for the Monte Carlo paths.
 class Pcg32

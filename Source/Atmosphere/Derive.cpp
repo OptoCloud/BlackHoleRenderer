@@ -80,12 +80,7 @@ Hydrostatic BuildHydrostatic(const AtmosphereDesc& d, double meanMolarMass, doub
             if (b > h && b < h + hs.dhKm) cuts.push_back(b);
         std::sort(cuts.begin(), cuts.end());
         for (size_t c = 0; c + 1 < cuts.size(); ++c)
-        {
-            const double mid = 0.5 * (cuts[c] + cuts[c + 1]), half = 0.5 * (cuts[c + 1] - cuts[c]);
-            double s = 0.0;
-            for (int j = 0; j < gl.n; ++j) s += gl.w[static_cast<size_t>(j)] * f(mid + half * gl.x[static_cast<size_t>(j)]);
-            lnP -= s * half;
-        }
+            lnP -= gl.Integrate(cuts[c], cuts[c + 1], f);
     }
     return hs;
 }

@@ -36,29 +36,41 @@ void AddBreaks(const AtmoMedium& m, const DVec3& o, const DVec3& d, double a, do
     }
 }
 
-// Adaptive GL16 of the extinction over [a, b], all bins together.
-void AdaptiveDepth(const AtmoMedium& m, const DVec3& o, const DVec3& d, double a, double b,
-                   const Bins& whole, double rtol, int depth, Bins& out)
+// One panel of extinction, evaluated for all wavelengths at each node.
+// Preserve the reference's summation order: the initial estimate and short
+// panels scale each term, while adaptive subdivisions scale the final sum.
+enum class DepthScale { PerTerm, AfterSum };
+
+template<DepthScale scale>
+void DepthPanel(const GaussLegendre& gl, const AtmoMedium& m, const DVec3& o, const DVec3& d,
+                double a, double b, Bins& out)
 {
-    const GaussLegendre& gl = GaussLegendreRule(16);
     const size_t nb = m.Bins();
-    auto rule = [&](double lo, double hi, Bins& r)
-    {
-        const double mid = 0.5 * (lo + hi), half = 0.5 * (hi - lo);
-        for (size_t k = 0; k < nb; ++k) r[k] = 0.0;
-        Bins e{};
-        for (int i = 0; i < gl.n; ++i)
+    const double half = 0.5 * (b - a);
+    std::fill_n(out.begin(), nb, 0.0);
+    Bins e{};
+    gl.ForEachNode(0.5 * (a + b), half, [&](double s, double weight) {
+        m.Extinction(AltitudeAt(m, o + d * s), e.data());
+        for (size_t k = 0; k < nb; ++k)
         {
-            const double s = mid + half * gl.x[static_cast<size_t>(i)];
-            m.Extinction(AltitudeAt(m, o + d * s), e.data());
-            for (size_t k = 0; k < nb; ++k) r[k] += gl.w[static_cast<size_t>(i)] * e[k];
+            const double term = weight * e[k];
+            if constexpr (scale == DepthScale::PerTerm) out[k] += term * half;
+            else out[k] += term;
         }
-        for (size_t k = 0; k < nb; ++k) r[k] *= half;
-    };
+    });
+    if constexpr (scale == DepthScale::AfterSum)
+        for (size_t k = 0; k < nb; ++k) out[k] *= half;
+}
+
+// Adaptive GL16 of the extinction over [a, b], all bins together.
+void AdaptiveDepth(const GaussLegendre& gl, const AtmoMedium& m, const DVec3& o, const DVec3& d,
+                   double a, double b, const Bins& whole, double rtol, int depth, Bins& out)
+{
+    const size_t nb = m.Bins();
     Bins l{}, r{};
     const double mid = 0.5 * (a + b);
-    rule(a, mid, l);
-    rule(mid, b, r);
+    DepthPanel<DepthScale::AfterSum>(gl, m, o, d, a, mid, l);
+    DepthPanel<DepthScale::AfterSum>(gl, m, o, d, mid, b, r);
     bool ok = depth <= 0;
     if (!ok)
     {
@@ -74,39 +86,8 @@ void AdaptiveDepth(const AtmoMedium& m, const DVec3& o, const DVec3& d, double a
         for (size_t k = 0; k < nb; ++k) out[k] += l[k] + r[k];
         return;
     }
-    AdaptiveDepth(m, o, d, a, mid, l, rtol, depth - 1, out);
-    AdaptiveDepth(m, o, d, mid, b, r, rtol, depth - 1, out);
-}
-
-void DepthSegment(const AtmoMedium& m, const DVec3& o, const DVec3& d, double a, double b,
-                  double rtol, Bins& out)
-{
-    if (b <= a) return;
-    const GaussLegendre& gl = GaussLegendreRule(16);
-    const size_t nb = m.Bins();
-    Bins whole{}, e{};
-    const double mid = 0.5 * (a + b), half = 0.5 * (b - a);
-    for (int i = 0; i < gl.n; ++i)
-    {
-        m.Extinction(AltitudeAt(m, o + d * (mid + half * gl.x[static_cast<size_t>(i)])), e.data());
-        for (size_t k = 0; k < nb; ++k) whole[k] += gl.w[static_cast<size_t>(i)] * e[k] * half;
-    }
-    AdaptiveDepth(m, o, d, a, b, whole, rtol, 28, out);
-}
-
-// Fixed 8-node depth over a short panel (the source integral's inner depths).
-void DepthShort(const AtmoMedium& m, const DVec3& o, const DVec3& d, double a, double b, Bins& out)
-{
-    const GaussLegendre& gl = GaussLegendreRule(8);
-    const size_t nb = m.Bins();
-    const double mid = 0.5 * (a + b), half = 0.5 * (b - a);
-    Bins e{};
-    for (size_t k = 0; k < nb; ++k) out[k] = 0.0;
-    for (int i = 0; i < gl.n; ++i)
-    {
-        m.Extinction(AltitudeAt(m, o + d * (mid + half * gl.x[static_cast<size_t>(i)])), e.data());
-        for (size_t k = 0; k < nb; ++k) out[k] += gl.w[static_cast<size_t>(i)] * e[k] * half;
-    }
+    AdaptiveDepth(gl, m, o, d, a, mid, l, rtol, depth - 1, out);
+    AdaptiveDepth(gl, m, o, d, mid, b, r, rtol, depth - 1, out);
 }
 
 } // namespace
@@ -161,16 +142,24 @@ void OpticalDepth(const AtmoMedium& m, const DVec3& o, const DVec3& d, double a,
     AddBreaks(m, o, d, a, b, cuts);
     std::sort(cuts.begin(), cuts.end());
     Bins sum{};
-    for (size_t i = 0; i + 1 < cuts.size(); ++i) DepthSegment(m, o, d, cuts[i], cuts[i + 1], rtol, sum);
+    const GaussLegendre& gl = GaussLegendreRule(16);
+    for (size_t i = 0; i + 1 < cuts.size(); ++i)
+    {
+        const double lo = cuts[i], hi = cuts[i + 1];
+        if (hi <= lo) continue;
+        Bins whole{};
+        DepthPanel<DepthScale::PerTerm>(gl, m, o, d, lo, hi, whole);
+        AdaptiveDepth(gl, m, o, d, lo, hi, whole, rtol, 28, sum);
+    }
     for (size_t k = 0; k < nb; ++k) out[k] = sum[k];
 }
 
 bool SunDepth(const AtmoMedium& m, const DVec3& p, const DVec3& sun, double rtol, double* out)
 {
     double t0, t1;
-    if (SphereRoots(p, sun, m.radiusKm, t0, t1) && t1 > 0.0 && t0 > 0.0) return false;
-    // A point on or just under the ground sees t0 <= 0 < t1: inside the planet is blocked too.
-    if (SphereRoots(p, sun, m.radiusKm, t0, t1) && t0 <= 0.0 && t1 > 0.0 && AltitudeAt(m, p) < 0.0) return false;
+    // The planet blocks the sun if the ray enters it ahead of us or starts below ground.
+    if (SphereRoots(p, sun, m.radiusKm, t0, t1) && t1 > 0.0 && (t0 > 0.0 || AltitudeAt(m, p) < 0.0))
+        return false;
     double q0, q1;
     if (!SphereRoots(p, sun, m.radiusKm + m.topKm, q0, q1)) { for (size_t k = 0; k < m.Bins(); ++k) out[k] = 0.0; return true; }
     OpticalDepth(m, p, sun, 0.0, std::max(q1, 0.0), rtol, out);
@@ -258,18 +247,16 @@ ViewResult IntegrateView(const AtmoMedium& m, const RayGeom& ray, const SourceFn
                 for (int p = 0; p < panels; ++p)
                 {
                     const double pa = a + p * w, pb = pa + w, mid = 0.5 * (pa + pb), half = 0.5 * w;
-                    for (int i = 0; i < gl.n; ++i)
-                    {
-                        const double s = mid + half * gl.x[static_cast<size_t>(i)];
-                        DepthShort(m, ray.o, ray.d, pa, s, d);
+                    gl.ForEachNode(mid, half, [&](double s, double weight) {
+                        DepthPanel<DepthScale::PerTerm>(gl, m, ray.o, ray.d, pa, s, d);
                         for (size_t k = 0; k < nb; ++k) tauNode[k] = tauPanel[k] + d[k];
                         const DVec3 pt = ray.o + ray.d * s;
                         for (size_t k = 0; k < nb; ++k) qv[k] = 0.0;
                         q(pt, AltitudeAt(m, pt), qv.data());
                         for (size_t k = 0; k < nb; ++k)
-                            sum[k] += gl.w[static_cast<size_t>(i)] * half * std::exp(-tauNode[k]) * qv[k];
-                    }
-                    DepthShort(m, ray.o, ray.d, pa, pb, d);
+                            sum[k] += weight * half * std::exp(-tauNode[k]) * qv[k];
+                    });
+                    DepthPanel<DepthScale::PerTerm>(gl, m, ray.o, ray.d, pa, pb, d);
                     for (size_t k = 0; k < nb; ++k) tauPanel[k] += d[k];
                 }
                 segTau = tauPanel;

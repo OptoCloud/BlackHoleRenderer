@@ -45,7 +45,7 @@ double Interp(const std::pair<double, double>* tab, size_t n, double x)
 double Lobe(double l, double mu, double s1, double s2)
 {
     const double z = (l - mu) / (l < mu ? s1 : s2);
-    return std::exp(-0.5 * z * z);
+    return GaussianPeak(z);
 }
 
 } // namespace

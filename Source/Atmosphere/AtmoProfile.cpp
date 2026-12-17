@@ -26,7 +26,7 @@ double AtmoMedium::ProfileValue(const Profile& p, double h) const
     case ProfileKind::Gaussian:
     {
         const double z = (h - p.baseKm) / p.scaleKm;
-        return std::exp(-0.5 * z * z);
+        return GaussianPeak(z);
     }
     }
     return 0.0;
@@ -75,20 +75,12 @@ namespace {
 
 // Adaptive Gauss-Legendre of f over [a, b]: 16 nodes whole against two halves.
 template<class F>
-double Adaptive(F&& f, double a, double b, double whole, double rtol, int depth)
+double Adaptive(const GaussLegendre& gl, F& f, double a, double b, double whole, double rtol, int depth)
 {
-    const GaussLegendre& gl = GaussLegendreRule(16);
-    auto rule = [&](double lo, double hi)
-    {
-        const double mid = 0.5 * (lo + hi), half = 0.5 * (hi - lo);
-        double s = 0.0;
-        for (int i = 0; i < gl.n; ++i) s += gl.w[static_cast<size_t>(i)] * f(mid + half * gl.x[static_cast<size_t>(i)]);
-        return s * half;
-    };
     const double m = 0.5 * (a + b);
-    const double l = rule(a, m), r = rule(m, b);
+    const double l = gl.Integrate(a, m, f), r = gl.Integrate(m, b, f);
     if (depth <= 0 || std::abs(l + r - whole) <= rtol * std::abs(l + r) + 1e-300) return l + r;
-    return Adaptive(f, a, m, l, rtol, depth - 1) + Adaptive(f, m, b, r, rtol, depth - 1);
+    return Adaptive(gl, f, a, m, l, rtol, depth - 1) + Adaptive(gl, f, m, b, r, rtol, depth - 1);
 }
 
 template<class F>
@@ -98,14 +90,12 @@ double IntegrateAltitude(const AtmoMedium& m, F&& f)
     for (double k : m.KinkAltitudes())
         if (k > 0.0 && k < m.topKm) cuts.push_back(k);
     std::sort(cuts.begin(), cuts.end());
+    const GaussLegendre& gl = GaussLegendreRule(16);
     double total = 0.0;
     for (size_t i = 0; i + 1 < cuts.size(); ++i)
     {
-        const GaussLegendre& gl = GaussLegendreRule(16);
-        const double a = cuts[i], b = cuts[i + 1], mid = 0.5 * (a + b), half = 0.5 * (b - a);
-        double whole = 0.0;
-        for (int j = 0; j < gl.n; ++j) whole += gl.w[static_cast<size_t>(j)] * f(mid + half * gl.x[static_cast<size_t>(j)]);
-        total += Adaptive(f, a, b, whole * half, 1e-12, 24);
+        const double a = cuts[i], b = cuts[i + 1];
+        total += Adaptive(gl, f, a, b, gl.Integrate(a, b, f), 1e-12, 24);
     }
     return total;
 }
