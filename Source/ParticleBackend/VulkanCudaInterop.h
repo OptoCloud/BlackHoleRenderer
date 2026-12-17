@@ -1,8 +1,8 @@
 #pragma once
 
-// CudaBackend/VulkanCudaInterop.h — Vulkan-side half of the CUDA<->Vulkan
+// CudaBackend/VulkanCudaInterop.h - Vulkan-side half of the CUDA<->Vulkan
 // shared buffer/semaphore. Deliberately a plain linear
-// buffer, not an image: "buffer interop is boring, boring is good" — image
+// buffer, not an image: "buffer interop is boring, boring is good" - image
 // interop adds tiling/layout/format-compatibility concerns this doesn't need,
 // since the consumer on the Vulkan side is a copy into existing storage
 // images, not direct sampling.
@@ -31,7 +31,7 @@ public:
     VkBuffer     GetBuffer() const { return m_buffer; }
     VkDeviceSize GetSize() const { return m_size; }
     // The actual VkDeviceMemory allocation size (>= GetSize() after alignment).
-    // cudaImportExternalMemory's handle desc MUST use THIS, not the buffer size —
+    // cudaImportExternalMemory's handle desc MUST use THIS, not the buffer size -
     // a size mismatch makes the mapped device pointer fail to alias the buffer.
     VkDeviceSize GetAllocationSize() const { return m_allocSize; }
 
@@ -39,7 +39,7 @@ public:
     //   Linux:   a POSIX fd  (VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT)
     //   Windows: a HANDLE    (VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT)
     // The fd variant transfers ownership to the caller on each call (POSIX
-    // semantics for VkMemoryGetFdInfoKHR) — call exactly once per consumer,
+    // semantics for VkMemoryGetFdInfoKHR) - call exactly once per consumer,
     // immediately before importing into CUDA.
     void* GetMemoryHandle(VkDevice device) const;
 

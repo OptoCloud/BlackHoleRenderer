@@ -1,6 +1,6 @@
-// ParticleBackend/CudaParticleBackend.cu — CUDA implementation of the particle
+// ParticleBackend/CudaParticleBackend.cu - CUDA implementation of the particle
 // backend. The per-particle body is physics::AdvanceParticleCoordTime (BHR_HD header), so
-// the device and CPU paths run byte-for-byte the same Kerr geodesic math — this
+// the device and CPU paths run byte-for-byte the same Kerr geodesic math - this
 // .cu owns device memory, the launches, and the zero-copy render interop.
 //
 // State is device-resident: m_dStates persists across frames and is stepped in
@@ -28,7 +28,7 @@
 #include <cmath>
 #include <cstdio>
 
-// NOTE: do NOT include Utils/Log.h here — it pulls spdlog/fmt, whose headers
+// NOTE: do NOT include Utils/Log.h here - it pulls spdlog/fmt, whose headers
 // fail under nvcc's host pass ("Unicode support requires compiling with /utf-8").
 // The rare interop diagnostics use fprintf(stderr) instead.
 
@@ -54,7 +54,7 @@ __global__ void StepKernel(physics::GeoState* s, uint8_t* flags, int count, Step
         s[i], p.M, p.a, p.rHorizon, p.rEscape, p.dt, p.maxSub);
 }
 
-// Scatter `src[k]` into `dst[idx[k]]` — recycles captured/escaped particles
+// Scatter `src[k]` into `dst[idx[k]]` - recycles captured/escaped particles
 // without re-uploading the whole resident set.
 __global__ void ReseedKernel(physics::GeoState* dst, const int* idx,
                              const physics::GeoState* src, int n)

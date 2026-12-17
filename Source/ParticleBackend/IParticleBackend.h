@@ -1,17 +1,17 @@
 #pragma once
 
-// ParticleBackend/IParticleBackend.h — backend-neutral interface for advancing
+// ParticleBackend/IParticleBackend.h - backend-neutral interface for advancing
 // massive particles on Kerr geodesics (it mirrored the since-removed
 // IGeodesicBackend). Two implementations run the SAME BHR_HD core
 // (physics::AdvanceParticleCoordTime):
 //
-//   cuda::CudaParticleBackend — NVIDIA GPUs; one device thread per particle.
-//   cpu::CpuParticleBackend   — everything else; the shared Utils/ThreadPool.
+//   cuda::CudaParticleBackend - NVIDIA GPUs; one device thread per particle.
+//   cpu::CpuParticleBackend   - everything else; the shared Utils/ThreadPool.
 //
 // The backend OWNS the particle state buffer (device-resident for CUDA, a plain
 // host buffer for CPU). State stays put across frames: the host uploads seeds
 // once (Upload), advances in place every frame (Step) with no per-frame full
-// transfer, and only pulls data back when it actually needs it — cheap flags
+// transfer, and only pulls data back when it actually needs it - cheap flags
 // after every Step (DownloadFlags) to drive respawn, and the full state
 // (DownloadStates) for the CPU splat renderer. Recycled particles are pushed
 // back sparsely (Reseed) rather than re-uploading the whole set. The host owns
@@ -92,7 +92,7 @@ public:
     virtual ~IParticleBackend() = default;
 
     // Returns false if this backend cannot run here (CUDA: no usable device).
-    // The CPU backend always succeeds — that is what guarantees a fallback.
+    // The CPU backend always succeeds - that is what guarantees a fallback.
     virtual bool Init() = 0;
     virtual void Shutdown() = 0;
 
@@ -115,7 +115,7 @@ public:
     virtual void SetSphParams(const SphParams&) {}
 
     // Pull the per-particle flags from the last Step (host buffer must hold the
-    // resident count). Cheap — one byte per particle — so it can run every step.
+    // resident count). Cheap - one byte per particle - so it can run every step.
     virtual void DownloadFlags(uint8_t* flags) = 0;
 
     // Pull the full resident state (host buffer must hold the resident count).

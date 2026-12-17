@@ -1,10 +1,10 @@
 #pragma once
 
-// ParticleBackend/CpuParticleBackend.h — the always-available particle backend.
+// ParticleBackend/CpuParticleBackend.h - the always-available particle backend.
 // Owns a host-side state buffer and advances it on the shared Utils/ThreadPool,
 // running the shared
-// physics::AdvanceParticleCoordTime. "Device-resident" is trivial here — the buffer is
-// already host memory — so Upload/Download are plain copies, kept only to
+// physics::AdvanceParticleCoordTime. "Device-resident" is trivial here - the buffer is
+// already host memory - so Upload/Download are plain copies, kept only to
 // satisfy the one backend interface the CUDA path needs.
 
 #include "ParticleBackend/IParticleBackend.h"

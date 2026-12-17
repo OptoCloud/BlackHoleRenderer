@@ -55,7 +55,7 @@ void InteropBuffer::Create(VkDevice device, VkPhysicalDevice physicalDevice, VkD
     vkGetBufferMemoryRequirements(device, m_buffer, &memReq);
 
     // CUDA external-memory interop (OpaqueWin32 / OpaqueFd) requires a DEDICATED
-    // allocation — the whole VkDeviceMemory must back exactly this one buffer.
+    // allocation - the whole VkDeviceMemory must back exactly this one buffer.
     // Without it, cudaImportExternalMemory "succeeds" but the mapped device
     // pointer does not alias the buffer, so CUDA's writes never reach Vulkan and
     // the buffer reads as zeros (renders pure black). Must be paired with the

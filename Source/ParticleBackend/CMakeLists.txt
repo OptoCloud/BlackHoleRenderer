@@ -1,11 +1,11 @@
-# ParticleBackend — advances massive particles on Kerr geodesics via the shared
+# ParticleBackend - advances massive particles on Kerr geodesics via the shared
 # BHR_HD core (physics::AdvanceParticleCoordTime), on a CPU thread pool with a CUDA
 # fallback path, mirroring the post-process backend. The CPU backend is
 # always built (non-NVIDIA machines must still run); the CUDA backend is added
 # only when a CUDA compiler was found at configure time.
 #
 # Vulkan-free: it advances a plain host array of GeoStates (no swapchain/interop).
-# AdvanceParticleCoordTime is fully inline header code, so no Physics lib link is needed —
+# AdvanceParticleCoordTime is fully inline header code, so no Physics lib link is needed -
 # only its include path (like PostProcessBackend and Utils/Half.h).
 
 add_library(ParticleBackend STATIC
@@ -30,7 +30,7 @@ if(BHR_HAVE_CUDA)
     # PUBLIC: ParticleLab #ifdefs the CUDA backend class in on the same macro.
     target_compile_definitions(ParticleBackend PUBLIC BHR_HAVE_CUDA=1)
     # CUB (the SPH neighbor sort) pulls CCCL, which hard-errors under MSVC's
-    # traditional preprocessor — give the CUDA host pass the conforming one.
+    # traditional preprocessor - give the CUDA host pass the conforming one.
     target_compile_options(ParticleBackend PRIVATE
         $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:preprocessor>)
     # Vulkan::Headers for the interop buffer types; the loader resolves at exe link

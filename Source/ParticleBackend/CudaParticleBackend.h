@@ -1,6 +1,6 @@
 #pragma once
 
-// ParticleBackend/CudaParticleBackend.h — the NVIDIA particle backend. One device
+// ParticleBackend/CudaParticleBackend.h - the NVIDIA particle backend. One device
 // thread per particle runs the SAME physics::AdvanceParticleCoordTime the CPU backend
 // runs. Only compiled when BHR_HAVE_CUDA (a CUDA compiler was found at configure
 // time); the app falls back to CpuParticleBackend otherwise.
@@ -13,7 +13,7 @@
 // ZERO-COPY RENDER (interop): when InitInterop succeeds, ExtractRenderPoints runs
 // a kernel that writes each particle's {position, type} straight into a
 // Vulkan-shared buffer (cudaImportExternalMemory over a dedicated exportable
-// VkBuffer). The GPU renderer's splat pass then reads that buffer directly — no
+// VkBuffer). The GPU renderer's splat pass then reads that buffer directly - no
 // DownloadStates D2H, no host rebuild, no re-upload. Ring overlay points are
 // generated on the device into the same buffer. One interop buffer per frame in
 // flight so the host fence wait (BeginFrame) keeps CUDA from clobbering a buffer

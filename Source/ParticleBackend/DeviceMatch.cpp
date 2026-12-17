@@ -31,7 +31,7 @@ std::optional<int> FindMatchingCudaDevice(const std::array<uint8_t, 16>& vulkanD
         }
     }
 
-    LOG_WARN("CudaBackend: no CUDA device UUID matched the Vulkan physical device — "
+    LOG_WARN("CudaBackend: no CUDA device UUID matched the Vulkan physical device - "
               "the active Vulkan ICD likely selected a non-NVIDIA GPU. The CUDA "
               "backend cannot run.");
     return std::nullopt;
