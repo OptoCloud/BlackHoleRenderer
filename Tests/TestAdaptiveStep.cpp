@@ -3,7 +3,7 @@
 //
 // The fast march must (a) preserve the null constraint and (b) land an escaping
 // ray on the SAME asymptotic exit direction as the trusted FP64 Dormand-Prince
-// reference integrator — at a sane step count. This pins the adaptive blend's
+// reference integrator - at a sane step count. This pins the adaptive blend's
 // accuracy so its constants can be tuned without silently degrading lensing.
 
 #include <gtest/gtest.h>

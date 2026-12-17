@@ -16,7 +16,7 @@ using namespace bhr::physics;
 
 namespace {
 
-// eta^{mu nu} l_mu l_nu  — must vanish (l is null wrt the flat metric).
+// eta^{mu nu} l_mu l_nu  - must vanish (l is null wrt the flat metric).
 double EtaNull(const DVec4& l)
 {
     return -l[0] * l[0] + l[1] * l[1] + l[2] * l[2] + l[3] * l[3];

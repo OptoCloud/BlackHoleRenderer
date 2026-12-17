@@ -121,7 +121,7 @@ TEST(GeodesicKS, SchwarzschildCriticalImpactParameter)
         if (captured(mid)) lo = mid; else hi = mid;
     }
     // The critical *impact parameter* is b = |L_z| / E, computed from the
-    // conserved quantities of the separatrix ray — not the geometric y-offset,
+    // conserved quantities of the separatrix ray - not the geometric y-offset,
     // which carries an O(M/r_o) frame correction at finite observer radius.
     double yStar = 0.5 * (lo + hi);
     GeoState sc = SeedNull(DVec3(x0, yStar, 0.0), glm::normalize(DVec3(1, 0, 0)), M, a);
