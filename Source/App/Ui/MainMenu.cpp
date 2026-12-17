@@ -113,13 +113,16 @@ void DrawOptionsPage(const UiView& v, const MainMenuRefs& s, UiCommands& cmds, f
 
         ImGui::SeparatorText("Render");
         {
-            static const int caps[] = {0, 30, 60, 120, 240};
-            static const char* const capNames[] = {"Off (vsync only)", "30 fps", "60 fps", "120 fps", "240 fps"};
-            int ci = 2;
-            for (int i = 0; i < IM_ARRAYSIZE(caps); ++i)
-                if (caps[i] == s.pacing.fpsCap) ci = i;
-            if (ImGui::Combo("Frame limit", &ci, capNames, IM_ARRAYSIZE(capNames)))
-                s.pacing.fpsCap = caps[ci];
+            // The presets, plus "Custom (N fps)" for any other cap (BHR_FPS_CAP, a hand edit).
+            const std::size_t current = FrameLimitIndex(s.pacing.fpsCap);
+            if (ImGui::BeginCombo("Frame limit", FrameLimitLabel(current, s.pacing.fpsCap).c_str()))
+            {
+                const std::size_t count = current < kFrameLimits.size() ? kFrameLimits.size() : current + 1;
+                for (std::size_t i = 0; i < count; ++i)
+                    if (ImGui::Selectable(FrameLimitLabel(i, s.pacing.fpsCap).c_str(), i == current) && i < kFrameLimits.size())
+                        s.pacing.fpsCap = kFrameLimits[i];
+                ImGui::EndCombo();
+            }
             ImGui::SetItemTooltip("Caps the live view. Vsync alone lets a fast monitor run the GPU flat out;\n"
                                   "a limit keeps it cooler and quieter. Same as BHR_FPS_CAP.");
         }

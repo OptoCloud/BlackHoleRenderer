@@ -92,7 +92,6 @@ Application::~Application()
 void Application::Run()
 {
     Init();
-    EnvNumber("BHR_BG_DUTY", m_jobs.dutyCycle, 0.05, 1.0);
     if (m_jobs.headless.kind != HeadlessRequest::Kind::None)
         StartHeadlessJob();
     MainLoop();
@@ -137,10 +136,11 @@ void Application::Init()
         }
     }
 
-    // Interactive sessions start in borderless full screen, BEFORE the renderer is built, so the
-    // start-up screen is already full screen (F11 leaves it; BHR_WINDOWED=1 skips it).
-    if (!Scripted() && !m_vr->IsActive() && !EnvFlag("BHR_WINDOWED"))
-        ToggleFullscreen(m_pacing, m_window);
+    // Interactive sessions start as the window was left (borderless full screen the first time),
+    // BEFORE the renderer is built, so the start-up screen already is (F11; BHR_WINDOWED=1).
+    if (!Scripted() && !m_vr->IsActive())
+        StartWindow(m_pacing, m_window, DecideWindowStart(ReadSavedWindow(m_settings.file.Path()),
+                                                          EnvFlag("BHR_WINDOWED"), EnvString("BHR_SIZE") != nullptr));
     // A window started by another program (a terminal, a script) is denied the foreground and
     // opens behind it. Stay on top while starting up, and take focus; cleared when Init is done.
     if (!Scripted() && !m_vr->IsActive())
@@ -170,11 +170,6 @@ void Application::Init()
     m_bodyGpu->Init(m_renderer->GetAllocator(), TracedBody());
     m_nearStars->Init(m_renderer->GetAllocator(), m_renderer->GetDevice());
     m_nearStarsOn = !EnvFlag("BHR_NO_NEAR_STARS");
-    {
-        double cap = 0.0;
-        if (EnvNumber("BHR_FPS_CAP", cap, 0.0, 1000.0))
-            m_pacing.fpsCap = static_cast<int>(cap);
-    }
     m_live->skyPass.Init(*m_renderer, *m_sky, m_bodyGpu->GetUBO(), TracedBodyGpu::GetUBOSize());
 
     // The live view is blitted to an sRGB swapchain, which applies the display encode itself
@@ -228,17 +223,7 @@ void Application::Init()
     // say, never what the last interactive session left behind.
     if (!Scripted())
         LoadSettings(m_settings, SettingsView());
-    if (m_vr->IsActive())
-        ApplyVREnvOverrides();   // a launch-time BHR_VR_* value beats the saved one
-    else
-        EnvFlag("BHR_VR_POST", m_post.livePostEnabled);   // the same switch for the desktop GPU post FX
-    // Interactive desktop sessions start in flight mode (keys and mouse are thrusters). Scripted
-    // runs and VR keep the plain camera.
-    if (!Scripted() && !m_vr->IsActive())
-    {
-        SetFlightMode(true);
-        m_gui->hud.toast.clear();          // no "flight mode on" over the start-up screen
-    }
+    ApplyLaunchOverrides();   // environment values for this run, kept out of the file; flight mode
     // Look-dev / test hook: BHR_UI=startup|fly|menu forces the GUI state at launch.
     if (const char* ui = EnvString("BHR_UI"))
     {
@@ -581,7 +566,8 @@ void Application::EndJobRenderSize()
 SettingsRefs Application::SettingsView()
 {
     return {m_flight, m_gui->hud, m_gui->panel, m_vrGov, m_vrs->set, m_mode, m_live->set, m_live->sparse, m_jobs, m_input, m_player,
-            m_gui->startup, m_post, m_scene.camera};
+            m_gui->startup, m_post, m_scene.camera, m_pacing,
+            {static_cast<int>(m_window.GetWidth()), static_cast<int>(m_window.GetHeight())}};
 }
 
 void Application::SaveSettings()

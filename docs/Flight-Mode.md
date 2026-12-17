@@ -2,7 +2,9 @@
 
 Flight mode turns the free-fly camera into a ship. Without it the keys move the camera
 directly; with it the keys fire thrusters, so speed and spin persist until you counter
-them. It is opt-in and off by default.
+them. Interactive desktop sessions start with it on; its on/off state is saved, so once
+you turn it off it stays off at the next start. Headless runs and `BHR_SHOT` captures keep
+the plain camera.
 
 Code: `Source/App/FlightModel.{h,cpp}` (settings, state, one frame of flight) and
 `Source/Physics/Ship.h` (the relativistic mechanics). Both are unit-tested
@@ -21,8 +23,10 @@ the running app. Expect rough edges.
 - It cannot be toggled while the render is locked (L, render mode, or a job).
 - Flying needs the free-fly camera: switching to orbit (O) suspends it (the ship and
   the HUD stand still) until you switch back with F.
-- The on/off state is saved with the other flight settings, so flight mode is still on
-  at the next start if it was on when you quit.
+- The on/off state is saved with the other flight settings (`flight.on`) and restored at
+  the next start; a settings file without it starts in flight mode. Switching it on with
+  G turns the corner HUD and the cockpit on; the start-up switch leaves the HUD toggles as
+  saved.
 - Applying a preset or loading a scenario stops the ship at the new camera position
   (flight mode stays on or off as it was).
 

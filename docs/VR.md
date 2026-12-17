@@ -108,9 +108,10 @@ Shown only in VR.
 Readouts show the headset, runtime, eye size, tracer precision, frame rate, traced size
 and ray density, and the controllers' state. Target FPS, the two floors, max steps, the
 far-field radius, turn rate, the two in-headset switches and "Mirror both eyes" are saved
-in `user/settings.json` (section `vr`; a saved target FPS beats the one derived from the
-display rate); a `BHR_VR_*` value given at launch beats the saved one. World scale and
-the panel size and distance are not saved.
+in `user/settings.json` (section `vr`). The target FPS is saved only once you move its
+slider (`vr.targetFpsChoice`, 0 = not chosen); until then it is half the headset's refresh
+rate, at least 30. A `BHR_VR_*` value given at launch beats the saved one for that run only
+and is not written to the file. World scale and the panel size and distance are not saved.
 
 ### The far-field radius
 

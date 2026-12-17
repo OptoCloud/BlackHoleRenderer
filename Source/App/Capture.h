@@ -25,10 +25,13 @@ struct TimelineTelemetry;
 class  Window;
 struct StartupUI;
 struct WindowPacing;
+struct WindowStart;
 enum class RenderMode : int;   // App/State/RenderJob.h
 
 // Borderless full screen on the monitor the window is mostly on, and back to where it was.
 void ToggleFullscreen(WindowPacing& pacing, Window& window);
+// The interactive window at start-up: the remembered windowed size, then full screen if so.
+void StartWindow(WindowPacing& pacing, Window& window, const WindowStart& start);
 // The main menu's display choice (StartupUI::display, App/Ui/DisplayChoices.h), applied once.
 void ApplyDisplayChoice(WindowPacing& pacing, Window& window, StartupUI& startup);
 

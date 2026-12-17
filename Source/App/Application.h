@@ -141,6 +141,9 @@ private:
     // submit images -> desktop mirror + UI -> hand the eyes to the compositor.
     void InitVR();
     void ApplyVREnvOverrides();   // BHR_VR_* overrides; beat saved settings
+    // After LoadSettings: the VR target, BHR_VR_*, BHR_VR_POST, BHR_BG_DUTY, BHR_FPS_CAP for
+    // this run only (PinLaunchOverrides), then flight mode as saved (on the first time).
+    void ApplyLaunchOverrides();
     void ShutdownVR();
     // Re-point the per-eye renderers at the current sky / mesh / BH resources.
     void RefreshVRRenderers();

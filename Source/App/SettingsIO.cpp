@@ -20,6 +20,7 @@
 #include "Utils/Env.h"
 #include "Utils/Log.h"
 
+#include <fmt/ranges.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -55,8 +56,9 @@ std::vector<settings::Row> SettingsTable(const SettingsRefs& r, SettingProxies& 
         {"units", "speed", &r.hud.speedUnit, 0, static_cast<int>(units::Speed::Count) - 1},
         {"vr", "resolution", &r.vrGov.pinnedLevel, 0, 3},   // 0 = auto, else kVrLevels[n - 1]
         {"vr", "minDensity", &r.vrGov.minDensity, 1.0 / 12.0, 1.0},
-        // InitVR has already chosen a target from the headset's refresh rate; a saved one wins.
-        {"vr", "targetFps", &r.vrGov.targetFps, kVrMinFps, 240.0},
+        // Only a target the user chose with the slider; 0 = half the headset's rate (VrTargetFps).
+        // Not "targetFps": older versions wrote 45 there from every desktop session.
+        {"vr", "targetFpsChoice", &r.vrGov.chosenFps, 0.0, 240.0},
         {"vr", "maxSteps", &r.vr.maxSteps, 16, 192},
         {"vr", "weakFieldM", &r.vr.weakFieldM, kVrWeakFieldAuto, 100.0},
         {"vr", "foveated", &r.vr.foveated},
@@ -89,7 +91,9 @@ std::vector<settings::Row> SettingsTable(const SettingsRefs& r, SettingProxies& 
         {"timeline", "loop", &r.player.loop},
         {"timeline", "keySpacing", &r.player.keySpacing, 0.05, 600.0},
         {"timeline", "recordInterval", &r.player.recordInterval, 0.02, 10.0},
-        {"window", "display", &r.startup.display, 0, 64},
+        {"window", "fullscreen", &px.fullscreen},
+        {"window", "width", &px.windowW, 0, 16384}, {"window", "height", &px.windowH, 0, 16384},
+        {"pacing", "fpsCap", &r.pacing.fpsCap, 0, 1000},
     };
     AppendPictureExportRows(rows, r.preview.picture, px.picture);   // "export"
     return rows;
@@ -105,6 +109,15 @@ void SettingsGather(const SettingsRefs& r, SettingProxies& px)
     px.displayMode     = std::string(ToString(r.preview.display.mode));
     px.ditherMode      = std::string(ToString(r.preview.display.dither));
     GatherPictureExport(r.preview.picture, px.picture);
+    // The window is set up from the file before the renderer exists (ReadSavedWindow), so
+    // only this direction: full screen keeps the windowed size it will return to.
+    px.fullscreen = r.pacing.fullscreen;
+    const WindowSize w = r.pacing.fullscreen ? WindowSize{r.pacing.windowed.w, r.pacing.windowed.h} : r.window;
+    if (w.width > 0 && w.height > 0)   // minimised: keep the last size
+    {
+        px.windowW = w.width;
+        px.windowH = w.height;
+    }
 }
 
 // ... and back after a load.
@@ -128,8 +141,10 @@ nlohmann::json SettingsJson(SettingsStore& store, const SettingsRefs& r)
 {
     SettingsGather(r, store.proxies);
     nlohmann::json j = nlohmann::json::object();
+    j["version"] = kSettingsVersion;
     settings::Write(j, SettingsTable(r, store.proxies));
     j["post"] = PostToJson(r.post.livePostEnabled, r.post.settings);
+    settings::ApplyPins(j, store.pins);
     return j;
 }
 
@@ -169,7 +184,29 @@ void LoadSettings(SettingsStore& store, const SettingsRefs& r)
             PostFromJson(*p, r.post.livePostEnabled, r.post.settings);
     }
     SettingsScatter(r, store.proxies);
+    if (const auto v = j.is_object() ? j.find("version") : j.end(); v != j.end() && v->is_number() && *v > kSettingsVersion)
+        LOG_WARN("{} is from a newer version ({}); unknown keys are kept", store.file.Path(), v->dump());
+    // The table as the file gave it, before anything re-reads the live state (the window's
+    // mode and size were applied from it before the renderer existed).
+    nlohmann::json fileView = nlohmann::json::object();
+    fileView["version"] = kSettingsVersion;
+    settings::Write(fileView, SettingsTable(r, store.proxies));
+    fileView["post"] = PostToJson(r.post.livePostEnabled, r.post.settings);
+    store.loadedText = fileView.dump();
+    store.pins.clear();
     store.autosave.MarkWritten(SettingsJson(store, r).dump());   // what is in effect now; no write at start
+}
+
+void PinLaunchOverrides(SettingsStore& store, const SettingsRefs& r)
+{
+    if (!store.file.Loaded() || store.loadedText.empty())
+        return;
+    store.pins.clear();
+    store.pins = settings::DiffLeaves(nlohmann::json::parse(store.loadedText), SettingsJson(store, r));
+    for (const settings::Pin& p : store.pins)
+        LOG_INFO("Settings: {} = {} for this run only (saved value {})", fmt::format("{}", fmt::join(p.path, ".")),
+                 p.applied, p.stored);
+    store.autosave.MarkWritten(SettingsJson(store, r).dump());
 }
 
 void ApplyEnvOverrides(Camera& camera, BlackHoleParams& body)

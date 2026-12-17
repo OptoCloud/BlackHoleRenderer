@@ -24,6 +24,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 
 #define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
@@ -59,6 +60,27 @@ void Application::ApplyVREnvOverrides()
     EnvNumber("BHR_VR_STEPS", m_vrs->set.maxSteps, 8, 192);
     EnvNumber("BHR_VR_WEAKFIELD", m_vrs->set.weakFieldM, kVrWeakFieldAuto, 1e6);
     EnvNumber("BHR_VR_SCALE", m_vrs->set.worldScale, 0.01, 100.0);
+}
+
+void Application::ApplyLaunchOverrides()
+{
+    if (m_vr->IsActive())
+    {
+        // The user's saved choice, else half the headset's rate (InitVR derived it already).
+        m_vrGov.targetFps = VrTargetFps(m_vrGov.chosenFps, m_vr->GetDisplayHz());
+        ApplyVREnvOverrides();   // a launch-time BHR_VR_* value beats the saved one
+    }
+    else
+        EnvFlag("BHR_VR_POST", m_post.livePostEnabled);   // the same switch for the desktop GPU post FX
+    EnvNumber("BHR_BG_DUTY", m_jobs.dutyCycle, 0.05, 1.0);
+    if (double cap = 0.0; EnvNumber("BHR_FPS_CAP", cap, 0.0, 1000.0))
+        m_pacing.fpsCap = static_cast<int>(cap);
+    PinLaunchOverrides(m_settings, SettingsView());
+    // Interactive desktop sessions fly (keys and mouse are thrusters) unless the user left
+    // flight mode off; the state is saved. Scripted runs and VR keep their own camera.
+    if (!Scripted() && !m_vr->IsActive())
+        StartFlightMode(m_flight, m_scene.camera,
+                        m_settings.file.Has("flight", "on") ? std::optional<bool>(m_flight.on) : std::nullopt);
 }
 
 void Application::InitVR()
@@ -127,7 +149,7 @@ void Application::InitVR()
     }
     // Aim for half the display rate (45 on a 90 Hz headset): the compositor
     // reprojects in between, and it leaves most of the frame for the tracer.
-    m_vrGov.targetFps = std::max(30.0f, m_vr->GetDisplayHz() * 0.5f);
+    m_vrGov.targetFps = VrTargetFps(0.0f, m_vr->GetDisplayHz());
     ApplyVREnvOverrides();
 
     // The sky is the physical starfield in VR too (skyProcedural, the default): the cubemap is

@@ -21,7 +21,7 @@ main menu replaces the scene, so for scripted runs combine them with `--no-start
 |---|---|---|---|
 | `BHR_SIZE` | `W,H`, 64..7680 x 64..4320 | 1920,1080 | Window size. `--size` sets this variable. |
 | `BHR_RENDER_SIZE` | `W,H` or `WxH`, 16..16384 | the window size | Offscreen render size; the window then shows a scaled preview. Takes precedence over a headless job's `--size`; a malformed value is ignored with a warning (the `--size` stays). Ignored in VR. |
-| `BHR_BG_DUTY` | 0.05..1 | 0.8 | Share of GPU time a background job in the GUI may use (the GUI slider goes down to 30 %). Headless jobs use `--duty` instead (default 1.0). |
+| `BHR_BG_DUTY` | 0.05..1 | 0.8 | Share of GPU time a background job in the GUI may use (the GUI slider goes down to 30 %), for this run (not saved). Headless jobs use `--duty` instead (default 1.0). |
 
 ## Launch and UI
 
@@ -56,8 +56,8 @@ main menu replaces the scene, so for scripted runs combine them with `--no-start
 | `BHR_HDR` | `auto`, `sdr`, `sdr8`, `scrgb`, `hdr10` | the setting (`auto`) | Window output mode for the run, see [HDR output](HDR-Output.md). `sdr8` is the historical 8-bit swapchain. Scripted runs always use 8-bit. |
 | `BHR_PAPER_WHITE` | 1..1000 nits | the setting (0 = Windows SDR white, else 80) | Brightness of picture white in HDR output. |
 | `BHR_PEAK_NITS` | 1..10000 nits | the setting (0 = the monitor's report) | Peak luminance for the HDR10 metadata. |
-| `BHR_WINDOWED` | `1` | off | Interactive sessions start in borderless full screen; this starts windowed instead (F11 toggles either way). |
-| `BHR_FPS_CAP` | 0..1000 | 60 | Live frame limit of the interactive window in frames per second (0 = no limit); the Options page sets the same value. Headless jobs and VR are never limited by it. |
+| `BHR_WINDOWED` | `1` | off | Interactive sessions start as the window was left (borderless full screen the first time); this starts windowed for this run (F11 toggles either way). |
+| `BHR_FPS_CAP` | 0..1000 | 60 | Live frame limit of the interactive window in frames per second (0 = no limit), for this run (not saved). The Options page sets the same value and saves it (`pacing.fpsCap`); a value that is not a preset shows as "Custom (N fps)". Headless jobs and VR are never limited by it. |
 | `BHR_NO_NEAR_STARS` | `1` | off | Turns off the generated stars within 30 pc of the camera; only the hashed starfield is drawn. |
 | `BHR_NEAR_DEBUG` | `1` | off | Logs one line about the generated near stars (camera position, count, nearest star). |
 | `BHR_DISKTEMP` | 100..1e9 K | 4700 | Disk peak temperature. |
@@ -83,7 +83,9 @@ Details of the capture helpers are in [Headless rendering](Headless-Rendering.md
 ## VR
 
 Read only when VR is active, except `BHR_VR_POST`. A value given here beats the one
-saved in `user/settings.json`. See [VR](VR.md) for what these mean.
+saved in `user/settings.json` for this run only: it is never written to the file (moving
+the matching control in the app saves the new value as usual). See [VR](VR.md) for what
+these mean.
 
 | Variable | Value | Effect |
 |---|---|---|

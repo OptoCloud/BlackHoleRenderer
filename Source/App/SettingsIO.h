@@ -7,9 +7,11 @@
 // reads nor writes the file: the caller checks.
 
 #include "App/State/ExportSettings.h"
+#include "App/State/WindowPacing.h"
 #include "App/UserSettings.h"
 
 #include <string>
+#include <vector>
 
 namespace bhr {
 
@@ -36,16 +38,23 @@ struct SettingProxies
     double lookSensitivity = 0.002;
     std::string displayMode = "auto", ditherMode = "auto";   // DisplaySettings::mode, ::dither
     PictureExportKeys picture;                                // PictureExportSettings format and colour space
+    bool   fullscreen = true;                                 // window.*: the mode and the windowed size
+    int    windowW = 0, windowH = 0;
 };
 
+// The settings file's format version ("version" at the top level).
+inline constexpr int kSettingsVersion = 2;
+
 // The settings file's own state: the file (nothing is written before it was loaded), the
-// proxies and the autosave's debounce.
+// proxies, the autosave's debounce and the launch overrides kept out of the file.
 struct SettingsStore
 {
     settings::File     file{"user/settings.json"};
     SettingProxies     proxies;
     settings::Autosave autosave;
     double             autosaveNext = 0.0;   // next poll, glfwGetTime seconds
+    std::string        loadedText;           // the table as the file gave it (LoadSettings)
+    std::vector<settings::Pin> pins;         // PinLaunchOverrides
 };
 
 // Every struct a setting lives in.
@@ -65,6 +74,8 @@ struct SettingsRefs
     StartupUI&       startup;
     PostState&       post;
     Camera&          camera;          // look sensitivity
+    WindowPacing&    pacing;          // frame limit, full screen and the windowed size
+    WindowSize       window;          // the window's size now (0 x 0 when minimised)
 };
 
 // Save and autosave do nothing until LoadSettings ran (store.file.Loaded()).
@@ -73,6 +84,10 @@ void SaveSettings(SettingsStore& store, const SettingsRefs& r);
 // for a second (the application writes the rest on exit). `now` in glfwGetTime seconds.
 void AutosaveSettings(SettingsStore& store, const SettingsRefs& r, double now);
 void LoadSettings(SettingsStore& store, const SettingsRefs& r);
+// After LoadSettings and the launch-time environment overrides (BHR_VR_*, BHR_BG_DUTY,
+// BHR_FPS_CAP, BHR_WINDOWED, BHR_SIZE): every value that differs from the file is kept out
+// of it while it holds the overridden value, so a for-this-run value never becomes permanent.
+void PinLaunchOverrides(SettingsStore& store, const SettingsRefs& r);
 
 // Headless stress and A/B overrides of the camera distance and the traced body
 // (docs/Environment-Variables.md).

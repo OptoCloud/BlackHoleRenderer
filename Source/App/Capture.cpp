@@ -76,6 +76,18 @@ void ToggleFullscreen(WindowPacing& pacing, Window& window)
     }
 }
 
+void StartWindow(WindowPacing& pacing, Window& window, const WindowStart& start)
+{
+    if (start.size)
+    {
+        glfwSetWindowSize(window.GetHandle(), start.size->width, start.size->height);
+        pacing.windowed.w = start.size->width;
+        pacing.windowed.h = start.size->height;
+    }
+    if (start.fullscreen && !pacing.fullscreen)
+        ToggleFullscreen(pacing, window);
+}
+
 void ApplyDisplayChoice(WindowPacing& pacing, Window& window, StartupUI& startup)
 {
     const DisplayChoice& c = kDisplays[static_cast<size_t>(std::clamp(startup.display, 0, static_cast<int>(kDisplays.size()) - 1))];

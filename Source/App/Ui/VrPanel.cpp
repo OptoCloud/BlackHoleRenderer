@@ -32,7 +32,8 @@ void DrawVrPanel(const UiView& view, VrSettings& vr, VrGovernor& gov, PostState&
     ui::Readout("Traced    : %u x %u (%.0f%% scale, %s)", view.vrActiveW, view.vrActiveH,
                 gov.resScale * 100.0f, gov.pinnedLevel > 0 ? "pinned" : "auto");
     ui::Readout("Density   : %.0f%% of near-hole rays per frame", gov.density * 100.0f);
-    ImGui::SliderFloat("Target FPS", &gov.targetFps, kVrMinFps, std::max(view.vrDisplayHz, 60.0f), "%.0f");
+    if (ImGui::SliderFloat("Target FPS", &gov.targetFps, kVrMinFps, std::max(view.vrDisplayHz, 60.0f), "%.0f"))
+        gov.chosenFps = gov.targetFps;   // saved from now on; until then it follows the headset
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("The governor trades ray density, then the resolution level, for speed to hold this rate.\n"
                           "It never lets the headset fall below %.0f fps: a slower frame halves the budget at once.\n"
