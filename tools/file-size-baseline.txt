@@ -5,7 +5,6 @@ Source/App/Application.cpp	910
 Source/App/Timeline.cpp	808
 Source/FlatSpace/SkyRenderer.cpp	758
 Source/PostProcessBackend/CpuPostProcessBackend.cpp	633
-Source/PostProcessCore/LensFlareModel.cpp	654
 Source/Trace/TileRenderer.cpp	816
 Tests/TestGpuShaders.cpp	1627
 Tests/TestPostProcess.cpp	1238

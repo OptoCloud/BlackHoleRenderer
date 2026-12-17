@@ -62,7 +62,7 @@ enum class TonemapOperator : uint32_t
 // CLI --flare-auto-sources) and only accepts genuinely unresolved sources: a
 // strict local maximum above sourceThreshold whose above-background energy is
 // concentrated within ~2 px of the peak (anything elongated or extended is
-// rejected). See ExtractFlareEmitters in LensFlareModel.cpp.
+// rejected). See ExtractFlareEmitters in FlareEmitters.cpp.
 //
 // The wavelength-dependent PSF and the ghost table are derived ONLY from the
 // aperture/lens settings, so they are precomputed once on the host

@@ -5,6 +5,7 @@
 add_library(PostProcessBackend STATIC
     CpuPostProcessBackend.cpp
     ../PostProcessCore/LensFlareModel.cpp
+    ../PostProcessCore/FlareEmitters.cpp
     ../PostProcessCore/LensCrack.cpp
     ../PostProcessCore/LensBloom.cpp
     ../PostProcessCore/PostSettingsJson.cpp
