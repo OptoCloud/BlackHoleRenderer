@@ -19,6 +19,10 @@ struct VrSettings
     bool  singlePrecision = true;    // float32 tracer (BHR_VR_FP64=1 selects the double one)
     float weakFieldM      = 12.0f;   // analytic far-field beyond this impact parameter (0 = off)
     int   maxSteps        = 192;     // geodesic step cap in VR (latency of the slowest ray)
+    bool  foveated        = true;    // thin the near-hole rays away from where the head faces
+    float foveaInnerDeg   = 20.0f;   // full ray density within this angle of the head's forward
+    float foveaWidthDeg   = 25.0f;   // falling over this many degrees
+    float foveaEdge       = 0.35f;   // to this share of the density
 };
 
 } // namespace bhr

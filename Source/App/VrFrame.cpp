@@ -161,8 +161,17 @@ bool Application::RecordVrEyes(VkCommandBuffer cmd, VkExtent2D active)
     stamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, "VRBegin");
     // Both eyes' trace dispatches are recorded back to back (no barrier between)
     // so the GPU overlaps them: see SparseRenderer::RenderBegin.
+    // The view centre of the ray falloff is the head's forward, the same world direction for
+    // both eyes, so the two thin out alike.
+    Foveation fovea{.innerDeg = m_vrs->set.foveaInnerDeg, .widthDeg = m_vrs->set.foveaWidthDeg};
+    if (DVec3 fwd, right, up; m_vrs->set.foveated && VrHeadBasis(fwd, right, up))
+    {
+        fovea.axis        = Vec3(fwd);
+        fovea.edgeDensity = m_vrs->set.foveaEdge;
+    }
     for (int eye = 0; eye < 2; ++eye)
     {
+        m_vrs->sparse[eye].SetFoveation(fovea);
         m_vrs->sparse[eye].SetActiveExtent(active.width, active.height);
         // With the weak-field split on, far rays are always drawn and the near
         // density thins the integrated ones; with it off, every ray is integrated

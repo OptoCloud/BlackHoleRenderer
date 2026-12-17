@@ -1,4 +1,5 @@
 #include "SparseRenderer.h"
+#include "Progressive/SparsePush.h"
 #include "Renderer/VkHelpers.h"
 
 #include "Trace/TracedBodyGpu.h"
@@ -35,52 +36,6 @@ inline float Halton(uint32_t index, uint32_t base)
     }
     return r;
 }
-
-// std430 layout for push constants.
-struct PushGenerate
-{
-    uint32_t width;
-    uint32_t height;
-    uint32_t frameIndex;
-    float    density;
-    uint32_t resetAccum;
-    uint32_t maxSamples;
-    float    weakFieldB;
-    float    nearDensity;
-    uint32_t maskWidth;     // hidden-area mask (0 = none)
-    uint32_t maskHeight;
-};
-static_assert(sizeof(PushGenerate) == 40, "PushGenerate must match the shader's push block");
-
-struct PushFixup
-{
-    uint32_t workgroupSize;
-    uint32_t maxSamples;
-};
-static_assert(sizeof(PushFixup) == 8, "PushFixup must match the shader's push block");
-
-struct PushTransport
-{
-    uint32_t width;
-    uint32_t height;
-    uint32_t maxSamples;
-    uint32_t pad3;
-    float    jitterX;
-    float    jitterY;
-    uint32_t pad1;
-    uint32_t previewSteps;
-    uint32_t frameIndex;
-    uint32_t pad0;
-};
-static_assert(sizeof(PushTransport) == 40, "PushTransport must match the shader's push block");
-
-struct PushReconstruct
-{
-    uint32_t width;
-    uint32_t height;
-};
-static_assert(sizeof(PushReconstruct) == 8, "PushReconstruct must match the shader's push block");
-
 
 } // namespace
 
@@ -513,6 +468,12 @@ void SparseRenderer::RenderBegin(VkCommandBuffer cmd, const CameraData& camData,
     pg.nearDensity  = m_weakFieldB < 0.0f ? m_density : m_nearDensity;
     pg.maskWidth    = m_hiddenMaskW;
     pg.maskHeight   = m_hiddenMaskH;
+    pg.fovInnerDeg  = m_foveation.innerDeg;
+    pg.fovWidthDeg  = m_foveation.widthDeg;
+    pg.fovEdge      = m_foveation.edgeDensity;
+    pg.fovAxisX     = m_foveation.axis.x;
+    pg.fovAxisY     = m_foveation.axis.y;
+    pg.fovAxisZ     = m_foveation.axis.z;
     m_generate.Push(cmd, pg);
     vkCmdDispatch(cmd, (w + 7) / 8, (h + 7) / 8, 1);
 

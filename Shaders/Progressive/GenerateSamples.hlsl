@@ -25,6 +25,7 @@
 #include "../BlackHole/TetradKS.hlsl"
 #include "../BlackHole/WeakField.hlsl"
 #include "../BlackHole/SkyLookup.hlsl"
+#include "Foveation.hlsli"
 
 struct Push
 {
@@ -39,6 +40,12 @@ struct Push
     float nearDensity;       // with the split: fraction of the INTEGRATED rays traced per frame
     uint  maskWidth;         // hidden-area mask size (VR): 0 = no mask
     uint  maskHeight;
+    float fovInnerDeg;       // density falloff off the view axis (Foveation.hlsli)
+    float fovWidthDeg;
+    float fovEdge;           // density factor at the edge; >= 1 = off
+    float fovAxisX;          // the view axis, world space, unit
+    float fovAxisY;
+    float fovAxisZ;
 };
 
 [[vk::push_constant]] Push pc;
@@ -120,10 +127,20 @@ void main(uint3 id : SV_DispatchThreadID)
         density = pc.nearDensity;       // an integrated ray: thin these, not the far field
     }
 
+    // Foveation (VR): fewer of the rays that are left, away from the view centre.
+    bool foveated = pc.fovEdge < 1.0;
+    if (foveated)
+    {
+        float3 ray   = ReconstructWorldRayF(float2(px) + 0.5, float2(pc.width, pc.height), camera.invViewProj);
+        float  angle = degrees(acos(clamp(dot(ray, float3(pc.fovAxisX, pc.fovAxisY, pc.fovAxisZ)), -1.0, 1.0)));
+        density = FoveatedDensity(density, FoveationFactor(angle, pc.fovInnerDeg, pc.fovWidthDeg, pc.fovEdge));
+    }
+
     // Full density with nothing shortcut: every pixel is sampled, so the list is just the pixels
     // in order and needs no compaction (and no atomic). Not with a mask: hidden pixels would
     // leave holes in that list.
-    if (density >= 1.0 && pc.weakFieldB == 0.0 && pc.maskWidth == 0u)
+    // Nor with foveation: the density then differs from pixel to pixel.
+    if (density >= 1.0 && pc.weakFieldB == 0.0 && pc.maskWidth == 0u && !foveated)
     {
         uint direct = px.y * pc.width + px.x;
         if (direct < pc.maxSamples)

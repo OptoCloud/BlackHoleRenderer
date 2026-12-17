@@ -49,6 +49,15 @@ void DrawVrPanel(const UiView& view, VrSettings& vr, VrGovernor& gov, PostState&
         ImGui::SetTooltip("Smallest share of the near-hole rays traced each frame; the rest are filled in from\n"
                           "neighbours and earlier frames, which is what smears when it gets low.");
 
+    ImGui::Checkbox("Fewer rays off-centre", &vr.foveated);
+    ImGui::SetItemTooltip("Traces fewer of the near-hole rays away from where the head faces; the lenses are\n"
+                          "soft out there anyway. The stars and the far sky stay at every pixel.");
+    ImGui::BeginDisabled(!vr.foveated);
+    ImGui::SliderFloat("Full density within (deg)", &vr.foveaInnerDeg, 0.0f, 60.0f, "%.0f");
+    ImGui::SliderFloat("Falloff width (deg)", &vr.foveaWidthDeg, 1.0f, 60.0f, "%.0f");
+    ImGui::SliderFloat("Density at the edge", &vr.foveaEdge, 0.05f, 1.0f, "%.2f x");
+    ImGui::EndDisabled();
+
     ImGui::SliderFloat("Analytic far field (M)", &vr.weakFieldM, 0.0f, 100.0f, "%.0f");
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Rays passing farther than this from the hole (and clear of the disk and objects) use a\n"

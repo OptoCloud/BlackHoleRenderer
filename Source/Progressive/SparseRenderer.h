@@ -21,6 +21,16 @@ class PipelineCache;
 class TracedBodyGpu;
 class SkyRenderer;
 
+// Fewer rays away from the view centre (VR; Shaders/Progressive/Foveation.hlsli). Thins the
+// traced rays only, the analytic far field is drawn at every pixel.
+struct Foveation
+{
+    Vec3  axis{0.0f, 0.0f, -1.0f};   // view centre: a world-space unit direction
+    float innerDeg = 20.0f;          // full density within this angle of the axis
+    float widthDeg = 25.0f;          // then falling over this many degrees
+    float edgeDensity = 1.0f;        // to this share of the density; 1 = off
+};
+
 // --------------------------------------------------------------------------
 // SparseRenderer: progressive sparse renderer.
 //
@@ -128,6 +138,8 @@ public:
     /// so the far sky stays sharp while the costly region near the hole is filled
     /// in from sparse samples.
     void SetNearDensity(float density) { m_nearDensity = density; }
+    /// Off by default.
+    void SetFoveation(const Foveation& f) { m_foveation = f; }
     /// Geodesic step cap for this renderer (0 = the shader's preview default).
     /// Rays that run out are drawn black, so too low a cap fattens the shadow edge.
     void SetPreviewSteps(uint32_t steps) { m_previewSteps = steps; }
@@ -223,6 +235,7 @@ private:
                                                    // < 0 automatic, quarter-pixel accurate, |value| the floor
     float        m_nearDensity             = 1.0f; // fraction of integrated rays traced per frame
     uint32_t     m_previewSteps            = 0;    // 0 = shader default
+    Foveation    m_foveation{};
     bool         m_singlePrecision         = false;
     uint32_t     m_frameIndex              = 0;
     uint32_t     m_framesSinceInvalidation = 0;

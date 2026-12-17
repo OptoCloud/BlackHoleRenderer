@@ -89,6 +89,10 @@ Shown only in VR.
 | Target FPS | 24..display rate (at least 60) | half the display rate, at least 30 | Governor aim. Lower = sharper. |
 | Resolution | Auto, 0.6, 0.8, 1.0 | Auto | Eye resolution as a fraction of full size per axis: the governor picks the level, or one is held (saved as `vr.resolution`). |
 | Lowest ray density | 1/12..1 | 0.4 | Smallest share of near-hole rays traced per frame; the rest is filled in from neighbours and earlier frames. |
+| Fewer rays off-centre | on/off | on | Thins the near-hole rays away from where the head faces (fixed to the head; the headsets this runs on report no gaze). The analytic far field stays at every pixel, the filled-in pixels come from their neighbours (saved as `vr.foveated`). |
+| Full density within (deg) | 0..60 | 20 | Angle from the head's forward direction traced at the governor's density (`vr.foveaInnerDeg`). |
+| Falloff width (deg) | 1..60 | 25 | Over how many further degrees the density falls, smoothly (`vr.foveaWidthDeg`). |
+| Density at the edge | 0.05..1 | 0.35 | The share of the density left beyond that; no pixel drops below 1 ray in 32 through this (`vr.foveaEdge`). |
 | Analytic far field (M) | 0..100 | 12 | Rays farther than this from the hole (and clear of the disk and objects) use the closed-form formula. 0 = integrate every ray. |
 | Max geodesic steps | 16..192 | 192 | Rays that run out are drawn black. |
 | World scale (M per metre) | 0.01..100 | 1 | How far one metre of head movement (and your eye separation) reaches in the scene. |
