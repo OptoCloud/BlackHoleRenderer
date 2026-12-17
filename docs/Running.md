@@ -49,6 +49,14 @@ the background is a still image (`Assets/Menu/menu_bg.png`).
 | VIRTUAL REALITY | Restart the renderer in SteamVR mode (same as `--vr`). |
 | QUIT | Close the app. |
 
+**Options > Reduce GPU load in distant views** is on by default
+(`pacing.paceFarSky`). When the desktop preview switches to the sky alone, the
+renderer measures GPU time and aims to spend half the frame on the sky. A 14 ms
+sky pass gives a 28 ms frame (about 36 fps) at a 60 fps limit. Each frame still
+uses the current camera at full resolution. The extra wait never targets less
+than 30 fps, and a lower frame limit still wins. Turn the option off for a faster
+preview. Setting Frame limit to Off also disables it. VR and render jobs are unaffected.
+
 ## In the renderer
 
 The view is the realtime preview. Two panels slide in over it:

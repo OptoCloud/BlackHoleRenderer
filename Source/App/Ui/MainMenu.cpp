@@ -126,6 +126,11 @@ void DrawOptionsPage(const UiView& v, const MainMenuRefs& s, UiCommands& cmds, f
             ImGui::SetItemTooltip("Caps the live view. Vsync alone lets a fast monitor run the GPU flat out;\n"
                                   "a limit keeps it cooler and quieter. Same as BHR_FPS_CAP.");
         }
+        ImGui::BeginDisabled(s.pacing.fpsCap == 0);
+        ImGui::Checkbox("Reduce GPU load in distant views", &s.pacing.paceFarSky);
+        ImGui::SetItemTooltip("When only the sky is traced, aim to spend half the frame on it.\n"
+                              "Keeps full resolution and can slow the preview to 30 fps.");
+        ImGui::EndDisabled();
         const char* presets[] = {"Ultra-fast", "Fast", "Balanced", "Quality"};
         int pIdx = v.previewQuality;
         if (ImGui::Combo("Preview quality", &pIdx, presets, IM_ARRAYSIZE(presets)))

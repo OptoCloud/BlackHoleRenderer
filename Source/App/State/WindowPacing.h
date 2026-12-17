@@ -24,8 +24,13 @@ struct WindowPacing
     bool       startOnTop = false;      // top-most while starting up, so the window is not left behind the launcher
     bool       lockApplied = false;     // window-resizable state currently applied (render lock)
     int        fpsCap = 60;             // live frame limit, 0 = off (BHR_FPS_CAP, Options page)
+    bool       paceFarSky = true;       // reduce sustained GPU load in the desktop far tier
+    double     skyMs = 0.0;             // smoothed GPU cost, reset outside moving sky frames
     std::chrono::steady_clock::time_point lastFrameEnd = std::chrono::steady_clock::now();
 };
+
+// Live desktop frame period in seconds. Pass zero when no far sky was drawn.
+[[nodiscard]] double FramePeriod(WindowPacing& pacing, bool uncapped, double farSkyMs);
 
 // The window as the settings file left it (window.fullscreen, window.width, window.height).
 // Interactive sessions start in borderless full screen until the user leaves it.

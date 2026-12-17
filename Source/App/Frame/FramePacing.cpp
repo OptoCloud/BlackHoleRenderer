@@ -24,15 +24,16 @@ void ApplyRenderLock(WindowPacing& pacing, Window& window, bool locked)
     }
 }
 
-void LimitFrameRate(WindowPacing& pacing, bool uncapped)
+void LimitFrameRate(WindowPacing& pacing, bool uncapped, double farSkyMs)
 {
-    if (pacing.fpsCap <= 0 || uncapped)
+    const double seconds = FramePeriod(pacing, uncapped, farSkyMs);
+    if (seconds <= 0.0)
     {
         pacing.lastFrameEnd = std::chrono::steady_clock::now();
         return;
     }
     using clock = std::chrono::steady_clock;
-    const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(1.0 / pacing.fpsCap));
+    const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(seconds));
     const auto target = pacing.lastFrameEnd + period;
     auto now = clock::now();
     if (now < target)

@@ -161,7 +161,10 @@ bool Application::Frame(bool poll, const ShotRequest& shot, FrameClock& clock)
     DrawUiStep(/*jobOverlayOnly=*/headless);
 
     m_renderer->EndFrame();
-    LimitFrameRate(m_pacing, JobActive() || m_vr->IsActive());
+    const bool farSky = pictureChanged && view.effective == RenderMode::SkyOnly && view.farTier.tier > 0
+                     && m_mode.renderMode == RenderMode::Progressive;
+    const double skyMs = farSky ? m_renderer->GetTimestamps().GetTimeMs("SkyEnd") : 0.0;
+    LimitFrameRate(m_pacing, JobActive() || m_vr->IsActive(), skyMs);
     EndFrameStep(view, clock);
 
     // GPU duty cycle: leave the GPU idle for part of every frame during a job.

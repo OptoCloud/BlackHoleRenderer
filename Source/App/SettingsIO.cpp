@@ -84,6 +84,7 @@ std::vector<settings::Row> SettingsTable(const SettingsRefs& r, SettingProxies& 
         {"window", "fullscreen", &px.fullscreen},
         {"window", "width", &px.windowW, 0, 16384}, {"window", "height", &px.windowH, 0, 16384},
         {"pacing", "fpsCap", &r.pacing.fpsCap, 0, 1000},
+        {"pacing", "paceFarSky", &r.pacing.paceFarSky},
     };
     AppendVrSettingsRows(rows, r.vr);
     AppendPictureExportRows(rows, r.preview.picture, px.picture);   // "export"

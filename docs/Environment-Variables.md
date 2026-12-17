@@ -57,7 +57,7 @@ main menu replaces the scene, so for scripted runs combine them with `--no-start
 | `BHR_PAPER_WHITE` | 1..1000 nits | the setting (0 = Windows SDR white, else 80) | Brightness of picture white in HDR output. |
 | `BHR_PEAK_NITS` | 1..10000 nits | the setting (0 = the monitor's report) | Peak luminance for the HDR10 metadata. |
 | `BHR_WINDOWED` | `1` | off | Interactive sessions start as the window was left (borderless full screen the first time); this starts windowed for this run (F11 toggles either way). |
-| `BHR_FPS_CAP` | 0..1000 | 60 | Live frame limit of the interactive window in frames per second (0 = no limit), for this run (not saved). The Options page sets the same value and saves it (`pacing.fpsCap`); a value that is not a preset shows as "Custom (N fps)". Headless jobs and VR are never limited by it. |
+| `BHR_FPS_CAP` | 0..1000 | 60 | Live frame limit of the interactive window in frames per second (0 = no limit), for this run (not saved). The Options page sets the same value and saves it (`pacing.fpsCap`); a value that is not a preset shows as "Custom (N fps)". Zero also disables adaptive pacing for distant sky views (`pacing.paceFarSky`). Headless jobs and VR are never limited by it. |
 | `BHR_NO_NEAR_STARS` | `1` | off | Turns off the generated stars within 30 pc of the camera; only the hashed starfield is drawn. |
 | `BHR_NEAR_DEBUG` | `1` | off | Logs one line about the generated near stars (camera position, count, nearest star). |
 | `BHR_DISKTEMP` | 100..1e9 K | 4700 | Disk peak temperature. |

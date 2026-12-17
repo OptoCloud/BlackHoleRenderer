@@ -12,9 +12,8 @@ struct WindowPacing;
 
 // The window cannot be resized while the render is locked.
 void ApplyRenderLock(WindowPacing& pacing, Window& window, bool locked);
-// Sleeps out the rest of the frame at pacing.fpsCap; uncapped (a job, a headset) only notes
-// the frame's end.
-void LimitFrameRate(WindowPacing& pacing, bool uncapped);
+// Sleeps until the live frame period ends, including any far-sky pacing.
+void LimitFrameRate(WindowPacing& pacing, bool uncapped, double farSkyMs);
 // During a job, leaves the GPU idle for part of every frame (JobRunner::dutyCycle).
 void ThrottleGpu(const JobRunner& jobs, const TileRenderer& tile);
 

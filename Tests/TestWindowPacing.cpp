@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include <filesystem>
+#include <limits>
 #include <string>
 
 using namespace bhr;
@@ -59,4 +60,31 @@ TEST(WindowPacing, FrameLimitComboShowsAnyCap)
     // BHR_FPS_CAP=75 used to show "60 fps": now its own entry.
     EXPECT_EQ(FrameLimitIndex(75), kFrameLimits.size());
     EXPECT_EQ(FrameLimitLabel(FrameLimitIndex(75), 75), "Custom (75 fps)");
+}
+
+TEST(WindowPacing, FarSkyUsesHalfThePeriodWithinTheFrameLimits)
+{
+    WindowPacing pacing;
+    EXPECT_DOUBLE_EQ(FramePeriod(pacing, false, 14.0), 0.028);
+    EXPECT_DOUBLE_EQ(FramePeriod(pacing, false, 6.0), 0.026);  // smooth one short sample
+    EXPECT_DOUBLE_EQ(FramePeriod(pacing, false, 0.0), 1.0 / 60.0);  // held or another mode
+    EXPECT_DOUBLE_EQ(FramePeriod(pacing, false, 4.0), 1.0 / 60.0);
+    EXPECT_DOUBLE_EQ(FramePeriod(pacing, false, 0.0), 1.0 / 60.0);
+    EXPECT_DOUBLE_EQ(FramePeriod(pacing, false, 1000.0), 1.0 / 30.0);
+    pacing.fpsCap = 20;
+    EXPECT_DOUBLE_EQ(FramePeriod(pacing, false, 25.0), 1.0 / 20.0);
+}
+
+TEST(WindowPacing, FarSkyRespectsOptOutAndMissingTiming)
+{
+    WindowPacing pacing;
+    EXPECT_DOUBLE_EQ(FramePeriod(pacing, true, 14.0), 0.0);
+    pacing.fpsCap = 0;
+    EXPECT_DOUBLE_EQ(FramePeriod(pacing, false, 14.0), 0.0);
+    pacing.fpsCap = 75;
+    pacing.paceFarSky = false;
+    EXPECT_DOUBLE_EQ(FramePeriod(pacing, false, 14.0), 1.0 / 75.0);
+    pacing.paceFarSky = true;
+    EXPECT_DOUBLE_EQ(FramePeriod(pacing, false, std::numeric_limits<double>::quiet_NaN()), 1.0 / 75.0);
+    EXPECT_DOUBLE_EQ(FramePeriod(pacing, false, -1.0), 1.0 / 75.0);
 }
