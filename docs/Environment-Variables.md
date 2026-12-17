@@ -92,7 +92,7 @@ saved in `user/settings.json`. See [VR](VR.md) for what these mean.
 | `BHR_VR_WEAKFIELD` | 0..1e6 (M) | Analytic far-field radius. |
 | `BHR_VR_SCALE` | 0.01..100 | World scale, M per metre. |
 | `BHR_VR_FP64` | flag | Trace the eyes in fp64. |
-| `BHR_VR_BUDGET` | min budget..1 | Pin the governor's budget (governor off); the floor is the lowest resolution scale squared times the lowest density. |
+| `BHR_VR_BUDGET` | min budget..1 | Pin the governor's budget (governor off, resolution level held); the floor is the level's scale squared times the lowest density. |
 | `BHR_VR_LOG` | flag | Log governor stats every 2 s. |
 | `BHR_VR_SHOT` | frame number | Write `vr_left.exr` and `vr_right.exr` at that frame and exit. |
 | `BHR_VR_SIM_EYE` | 256..4096 | Simulated headset: square eyes of this size. |

@@ -72,7 +72,10 @@ void Application::InitVR()
         m_vrs->set.singlePrecision = !fp64;
 
     m_vrs->eyeExtent    = m_vr->GetEyeExtent();
-    m_vrs->activeExtent = m_vrs->eyeExtent;
+    {
+        const VrEyeSize first = VrLevelSize(m_vrGov.level, {m_vrs->eyeExtent.width, m_vrs->eyeExtent.height});
+        m_vrs->activeExtent = {first.width, first.height};
+    }
 
     for (int eye = 0; eye < 2; ++eye)
     {
@@ -111,8 +114,11 @@ void Application::InitVR()
     }
 
     {
+        // One lens kernel per resolution level, shared by the eyes and built off the frame.
+        m_vrs->lensKernels = std::make_unique<LensKernelCache>(PostContext(), kVrLevels.size(), /*background=*/true);
         for (int eye = 0; eye < 2; ++eye)
         {
+            m_vrs->post[eye].ShareLensKernels(*m_vrs->lensKernels);
             m_vrs->post[eye].Init(PostContext(), m_vrs->eyeExtent, m_vrs->eyeHdr[eye].GetView());
             const std::array<VkImageView, 2> sources = {m_vrs->eyeHdr[eye].GetView(), m_vrs->post[eye].GetOutputView()};
             m_vrs->display[eye].Create(device, pipelineCache);
@@ -144,6 +150,7 @@ void Application::ShutdownVR()
     {
         vkDeviceWaitIdle(device);
         for (GpuPostChain& p : m_vrs->post) p.Shutdown();
+        m_vrs->lensKernels.reset();
         for (int eye = 0; eye < 2; ++eye)
         {
             m_vrs->sparse[eye].Shutdown(device, m_renderer->GetAllocator());

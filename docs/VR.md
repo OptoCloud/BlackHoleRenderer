@@ -46,12 +46,25 @@ the simulated headset. VR cannot be combined with a headless job.
   output after VR ([HDR output](HDR-Output.md)).
 - Render mode, quick render, screenshots (F12) and full screen are not available in VR.
 
+With post FX on, the lens bloom needs a kernel spectrum for the eye's size. Each of the
+three resolution levels has its own, built once on a background thread (at the start, and
+again when a bloom or lens setting changes) and shared by both eyes, so a level switch does
+not stall. Until the first one is ready the eyes get the pyramid bloom.
+
 ## Frame-rate governor
 
-The governor holds a target frame rate by spending a budget on the expensive near-hole
-rays: it thins the ray density only. The eye resolution is the "Resolution" setting and
-never follows the load. Far rays are always drawn at every pixel.
+The governor holds a target frame rate with two controls. The fine one is the ray density:
+how many of the expensive near-hole rays are traced each frame. Far rays are always drawn at
+every pixel. The coarse one is the eye resolution, which moves only between three levels,
+0.6, 0.8 and 1.0 of the headset's full size per axis ("Resolution" set to Auto; it can also
+be pinned to one level).
 
+- A level steps down when the near-hole density is used up (50 %, or the "Lowest ray density"
+  if that is higher) and frames have been late for a second, and up when (nearly) every ray
+  is traced and the whole frame, scaled by the next level's area, would still have fitted
+  for four seconds. Switches are at least four seconds apart (a frame rate below the floor
+  does not wait), and a step up that has to be taken back doubles the wait before the next
+  one. Stepping up needs the GPU timestamps: wall time never shows the headroom.
 - It steers by what a frame costs, not by how far apart frames are: the GPU time of the
   previous frame's command buffer (timestamps) plus the CPU time spent recording it, aimed
   10 % under the frame interval to leave room for the compositor. The time between frames
@@ -74,7 +87,7 @@ Shown only in VR.
 | Setting | Range | Default | Meaning |
 |---|---|---|---|
 | Target FPS | 24..display rate (at least 60) | half the display rate, at least 30 | Governor aim. Lower = sharper. |
-| Resolution | 0.25..1 | 0.6 | Eye resolution as a fraction of full size (saved as `vr.minScale`). It never changes on its own: a changing size makes the picture swim and rebuilds the post FX kernel. |
+| Resolution | Auto, 0.6, 0.8, 1.0 | Auto | Eye resolution as a fraction of full size per axis: the governor picks the level, or one is held (saved as `vr.resolution`). |
 | Lowest ray density | 1/12..1 | 0.4 | Smallest share of near-hole rays traced per frame; the rest is filled in from neighbours and earlier frames. |
 | Analytic far field (M) | 0..100 | 12 | Rays farther than this from the hole (and clear of the disk and objects) use the closed-form formula. 0 = integrate every ray. |
 | Max geodesic steps | 16..192 | 192 | Rays that run out are drawn black. |
@@ -140,5 +153,5 @@ PostProcessor vr_left.exr vr_left_out.exr --png left.png --tonemap none --no-blo
 ```
 
 "Resolution" and "Lowest ray density" decide the picture near the hole on a high-resolution
-headset: raise them to keep it sharp and let the frame rate drop instead (the compositor
+headset: pin a higher level or raise the density floor to keep it sharp and let the frame rate drop instead (the compositor
 reprojects). This trade-off has not been checked on real hardware yet.

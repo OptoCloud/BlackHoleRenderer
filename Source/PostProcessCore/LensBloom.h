@@ -28,8 +28,17 @@ uint64_t LensKernelHash(const PostProcessSettings& s, size_t nx, size_t ny, int 
 
 // The kernel spectrum per channel (nx*ny each, origin at 0,0), for a grid whose texels
 // are 1/mipH frame heights. Rebuilds `model` when the diffraction PSF is needed and the
-// model is stale.
+// model is stale. parallel = false keeps to the calling thread (a background build that must
+// not take the pool from the frame loop); the result is the same bit for bit.
 void BuildLensKernel(const PostProcessSettings& s, size_t nx, size_t ny, int mipH,
-                     LensFlareModel& model, std::array<std::vector<Cplx>, 3>& out);
+                     LensFlareModel& model, std::array<std::vector<Cplx>, 3>& out, bool parallel = true);
+
+// Forward FFT (the sign and scale of Fft2D, -1) of a real nx*ny grid that is zero outside
+// the rows -reach..reach (indices modulo ny). `rows` holds them: (2 reach + 1) x nx,
+// starting at row -reach. Rows go through the transform in pairs and only half the columns
+// are computed (the rest follows from the conjugate symmetry), so it costs about a quarter
+// of a full complex transform. nx, ny powers of two, 2 reach + 1 <= ny.
+void RealKernelFft(const std::vector<float>& rows, size_t nx, size_t ny, size_t reach,
+                   std::vector<Cplx>& out, bool parallel);
 
 } // namespace bhr::post

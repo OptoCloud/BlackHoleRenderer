@@ -44,6 +44,7 @@ add_executable(BlackHoleTests
     TestUiCommands.cpp
     TestVrGovernor.cpp
     TestVrEye.cpp
+    TestLensKernel.cpp
     TestDesktopInput.cpp
     TestGuiLayout.cpp
     TestPlaybackStrip.cpp

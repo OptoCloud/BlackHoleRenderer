@@ -23,9 +23,11 @@ VrFrameCost Wall(float ms)
     return c;
 }
 
+constexpr int kPinFull = kVrTopLevel + 1;           // pinnedLevel: hold the full size
+
 float MinBudget(const VrGovernor& g)
 {
-    const float s = std::clamp(g.scale, kFloorResScale, 1.0f);
+    const float s = kVrLevels[g.level];
     const float d = std::clamp(g.minDensity, kFloorDensity, 1.0f);
     return s * s * d;
 }
@@ -41,11 +43,12 @@ TEST(VrGovernor, NoElapsedTimeChangesNothing)
     EXPECT_EQ(g.wallMs, before.wallMs);
 }
 
-// The eye size is the user's scale and never follows the load: headroom fills in the density,
+// A pinned level holds the eye size whatever the load: headroom fills in the density,
 // overload thins it, and the budget does not wind up past what the size can use.
-TEST(VrGovernor, TheEyeSizeStaysAndTheDensityFollowsTheLoad)
+TEST(VrGovernor, APinnedLevelStaysAndTheDensityFollowsTheLoad)
 {
     VrGovernor g;                                   // 45 fps target: 22.2 ms
+    g.pinnedLevel = 1;
     g.budget = 0.2f;
     const auto first = StepGovernor(g, Wall(10.0f), kEye);
     ASSERT_TRUE(first.has_value());
@@ -57,9 +60,9 @@ TEST(VrGovernor, TheEyeSizeStaysAndTheDensityFollowsTheLoad)
         EXPECT_EQ(size->width, first->width);
         EXPECT_EQ(size->height, first->height);
     }
-    EXPECT_FLOAT_EQ(g.resScale, g.scale);
+    EXPECT_FLOAT_EQ(g.resScale, kVrLevels[0]);
     EXPECT_FLOAT_EQ(g.density, 1.0f);
-    EXPECT_FLOAT_EQ(g.budget, g.scale * g.scale);
+    EXPECT_FLOAT_EQ(g.budget, kVrLevels[0] * kVrLevels[0]);
     for (int i = 0; i < 20; ++i)
     {
         const auto size = StepGovernor(g, Wall(100.0f), kEye);
@@ -72,7 +75,8 @@ TEST(VrGovernor, TheEyeSizeStaysAndTheDensityFollowsTheLoad)
 TEST(VrGovernor, BelowTheFloorCutsAtOnceThenHarder)
 {
     VrGovernor g;
-    g.scale = 1.0f;
+    g.pinnedLevel = kPinFull;
+    g.level = kVrTopLevel;
     g.minDensity = kFloorDensity;                   // room for both cuts
     g.budget = 0.8f;
     const float floorMs = 1000.0f / kVrMinFps;      // wall time: aim 1
@@ -88,7 +92,8 @@ TEST(VrGovernor, BelowTheFloorCutsAtOnceThenHarder)
 TEST(VrGovernor, OneLateFrameIsNoiseTwoAreLoad)
 {
     VrGovernor g;
-    g.scale = 1.0f;
+    g.pinnedLevel = kPinFull;
+    g.level = kVrTopLevel;
     g.budget = 0.8f;
     const float targetMs = 1000.0f / g.targetFps;
     const float late = targetMs * 1.3f;             // above target, below the floor
@@ -103,7 +108,8 @@ TEST(VrGovernor, OneLateFrameIsNoiseTwoAreLoad)
 TEST(VrGovernor, ALoneStallIsIgnoredAPersistentOneIsNot)
 {
     VrGovernor g;
-    g.scale = 1.0f;
+    g.pinnedLevel = kPinFull;
+    g.level = kVrTopLevel;
     g.budget = 0.8f;
     EXPECT_FALSE(StepGovernor(g, Wall(400.0f), kEye).has_value());
     EXPECT_FALSE(StepGovernor(g, Wall(400.0f), kEye).has_value());
@@ -117,7 +123,8 @@ TEST(VrGovernor, ALoneStallIsIgnoredAPersistentOneIsNot)
 TEST(VrGovernor, TimedCostIsGpuPlusCpuAgainstATenthLowerAim)
 {
     VrGovernor g;
-    g.scale = 1.0f;
+    g.pinnedLevel = kPinFull;
+    g.level = kVrTopLevel;
     g.budget = 0.5f;
     g.cpuMs = 2.0f;
     const float targetMs = 0.9f * 1000.0f / g.targetFps;
@@ -142,15 +149,15 @@ TEST(VrGovernor, FloorsHoldAndTheEyeSizeIsEvenAndBounded)
     EXPECT_EQ(size->height % 2, 0u);
     EXPECT_GE(size->width, 64u);
     EXPECT_LE(size->width, kEye.width);
-    EXPECT_FLOAT_EQ(g.resScale, std::clamp(g.scale, kFloorResScale, 1.0f));
+    EXPECT_FLOAT_EQ(g.resScale, kVrLevels[g.level]);
     EXPECT_GE(g.density, std::clamp(g.minDensity, kFloorDensity, 1.0f));
-
 }
 
 TEST(VrGovernor, APinnedBudgetHoldsWithinTheFloors)
 {
     VrGovernor g;
-    g.scale = 1.0f;
+    g.pinnedLevel = kPinFull;
+    g.level = kVrTopLevel;
     VrFrameCost c = Wall(200.0f);
     c.pinnedBudget = 0.9;
     (void)StepGovernor(g, c, kEye);
@@ -158,4 +165,106 @@ TEST(VrGovernor, APinnedBudgetHoldsWithinTheFloors)
     c.pinnedBudget = 0.0;
     (void)StepGovernor(g, c, kEye);
     EXPECT_FLOAT_EQ(g.budget, MinBudget(g));
+}
+
+namespace {
+
+// A frame whose cost follows the work: a fixed part per eye area plus the traced rays.
+float ModelMs(const VrGovernor& g, float perArea, float perRay)
+{
+    const float area = g.resScale * g.resScale;
+    return perArea * area + perRay * area * g.density;
+}
+
+// Run `seconds` of GPU-timed frames of the model at 45 fps spacing; counts the level switches.
+int RunModel(VrGovernor& g, float seconds, float perArea, float perRay)
+{
+    int switches = 0;
+    for (float t = 0.0f; t < seconds; t += 1.0f / 45.0f)
+    {
+        VrFrameCost c = Wall(1000.0f / 45.0f);
+        c.timed = true;
+        c.gpuMs = ModelMs(g, perArea, perRay);
+        const int before = g.level;
+        (void)StepGovernor(g, c, kEye);
+        switches += g.level != before;
+    }
+    return switches;
+}
+
+} // namespace
+
+TEST(VrGovernor, LevelSizesAreEvenFractionsOfTheEye)
+{
+    for (int level = 0; level <= kVrTopLevel; ++level)
+    {
+        const VrEyeSize s = VrLevelSize(level, {2016, 2240});
+        EXPECT_EQ(s.width % 2, 0u);
+        EXPECT_EQ(s.height % 2, 0u);
+        EXPECT_NEAR(s.width, 2016.0f * kVrLevels[level], 2.0f);
+        EXPECT_NEAR(s.height, 2240.0f * kVrLevels[level], 2.0f);
+    }
+    EXPECT_EQ(VrLevelSize(kVrTopLevel, {2016, 2240}).width, 2016u);
+    EXPECT_EQ(VrLevelSize(-3, {2016, 2240}).width, VrLevelSize(0, {2016, 2240}).width);
+}
+
+TEST(VrGovernor, LightLoadClimbsOneLevelAtATimeToTheTop)
+{
+    VrGovernor g;
+    EXPECT_EQ(RunModel(g, kVrUpHeldS * 0.5f, 2.0f, 2.0f), 0);      // the dwell time comes first
+    EXPECT_EQ(g.level, 0);
+    EXPECT_EQ(RunModel(g, 40.0f, 2.0f, 2.0f), kVrTopLevel);
+    EXPECT_EQ(g.level, kVrTopLevel);
+}
+
+TEST(VrGovernor, HeavyLoadStepsDownOnceTheDensityIsSpent)
+{
+    VrGovernor g;
+    g.level = kVrTopLevel;
+    g.budget = 1.0f;
+    g.sinceSwitchS = 100.0f;
+    // At full size even half the rays cost 40 ms (target 20 ms); at 0.6 it fits.
+    RunModel(g, 30.0f, 20.0f, 40.0f);
+    EXPECT_EQ(g.level, 0);
+    EXPECT_GE(g.density, g.minDensity);
+}
+
+// A load that fits one level with dense rays and the next only barely: the governor picks a
+// level and stays there.
+TEST(VrGovernor, ASteadyLoadDoesNotFlapBetweenLevels)
+{
+    for (float perArea : {4.0f, 10.0f, 16.0f, 24.0f, 30.0f})
+        for (float perRay : {8.0f, 20.0f, 40.0f})
+        {
+            VrGovernor g;
+            RunModel(g, 60.0f, perArea, perRay);                     // settle
+            EXPECT_EQ(RunModel(g, 120.0f, perArea, perRay), 0)
+                << "per area " << perArea << " ms, per ray " << perRay << " ms, level " << g.level;
+        }
+}
+
+TEST(VrGovernor, AStepUpThatDoesNotLastWaitsLongerNextTime)
+{
+    VrGovernor g;
+    RunModel(g, 10.0f, 2.0f, 2.0f);                                  // cheap: climbs
+    ASSERT_GT(g.level, 0);
+    RunModel(g, 8.0f, 60.0f, 40.0f);                                 // the scene turns heavy
+    EXPECT_EQ(g.level, 0);
+    EXPECT_GT(g.upNeededS, kVrUpHeldS);
+}
+
+TEST(VrGovernor, APinAppliesAtOnceAndAutoResumes)
+{
+    VrGovernor g;
+    g.pinnedLevel = kPinFull;
+    (void)StepGovernor(g, Wall(10.0f), kEye);
+    EXPECT_EQ(g.level, kVrTopLevel);
+    g.pinnedLevel = 2;
+    const auto size = StepGovernor(g, Wall(200.0f), kEye);
+    ASSERT_TRUE(size.has_value());
+    EXPECT_EQ(g.level, 1);
+    EXPECT_EQ(size->width, VrLevelSize(1, kEye).width);
+    g.pinnedLevel = 0;
+    RunModel(g, 30.0f, 100.0f, 100.0f);
+    EXPECT_EQ(g.level, 0);
 }

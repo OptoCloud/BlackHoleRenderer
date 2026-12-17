@@ -4,6 +4,7 @@
 
 add_library(PostProcessGpu STATIC
     GpuPostChain.cpp
+    LensKernelCache.cpp
     HeadlessGpuPost.cpp
 )
 target_include_directories(PostProcessGpu PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)

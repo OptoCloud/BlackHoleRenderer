@@ -19,9 +19,12 @@
 //
 // Host-side models (flare PSF and ghost table, lens kernel spectrum, crack field) are
 // built on the CPU by the same code as the CPU backend, cached by settings, uploaded
-// when they change. Which passes run and the per-frame blocks come from PlanFrame
+// when they change. The kernel spectra live in a LensKernelCache: the chain's own, or one
+// shared between views that builds ahead in the background (ShareLensKernels). Which passes run and the per-frame blocks come from PlanFrame
 // (PostProcessCore/PostFramePlan.h), the same decisions the CPU backend makes.
 
+#include "PostProcessGpu/GpuPostContext.h"
+#include "PostProcessGpu/LensKernelCache.h"
 #include "Renderer/Buffer.h"
 #include "Renderer/ComputePass.h"
 #include "Renderer/Image.h"
@@ -37,25 +40,12 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <tuple>
 #include <vector>
 
 namespace bhr {
-
-class DescriptorAllocator;
-class PipelineCache;
-
-struct GpuPostContext
-{
-    VkDevice             device      = VK_NULL_HANDLE;
-    VmaAllocator         allocator   = VK_NULL_HANDLE;
-    DescriptorAllocator* descriptors = nullptr;
-    PipelineCache*       cache       = nullptr;      // may be null
-    VkQueue              queue       = VK_NULL_HANDLE; // big uploads (one-shot submits)
-    uint32_t             queueFamily = 0;
-    std::string          shaderDir   = "Shaders";    // where Post/*.spv are
-};
 
 class GpuPostChain
 {
@@ -79,6 +69,11 @@ public:
     void Init(const GpuPostContext& ctx, VkExtent2D maxExtent, VkImageView input);
     void Shutdown();
     [[nodiscard]] bool IsReady() const { return m_ready; }
+
+    // Use a kernel cache shared with other chains instead of the chain's own; it must outlive
+    // the chain and be polled once a frame by its owner. While the cache has no kernel for
+    // the size yet, the frame gets the pyramid bloom.
+    void ShareLensKernels(LensKernelCache& kernels) { m_shared = &kernels; }
 
     // Record the grade of the top-left `active` rectangle of the input. On entry the
     // input is in GENERAL with its writes pending (a compute barrier is recorded first);
@@ -126,7 +121,7 @@ private:
     uint32_t       m_approx = 0;
 
     std::array<PassData, static_cast<size_t>(Pass::kPassCount)> m_pass;
-    std::map<std::tuple<int, VkImageView, VkImageView>, VkDescriptorSet> m_sets;
+    std::map<std::tuple<int, VkImageView, VkImageView, uint64_t>, VkDescriptorSet> m_sets;   // last: kernel id
 
     // Images (RGBA16F, GENERAL). Full size: optics, hits, smear, tmp, out; half: bloom
     // levels (level 0 doubles as the lens-bloom target), flare; the PSF.
@@ -135,15 +130,16 @@ private:
 
     // Buffers.
     Buffer     m_frame, m_emitters, m_ghosts, m_twiddle;
-    GrowBuffer m_crackW, m_crackS, m_crackShift, m_fft, m_kernel, m_scratch, m_vhsWork;
+    GrowBuffer m_crackW, m_crackS, m_crackShift, m_fft, m_scratch, m_vhsWork;
     Buffer     m_vhsFrame;
 
     // Host-side models and what they were built from.
     post::LensFlareModel                 m_flareModel;
     uint64_t                             m_psfUploaded = 0;     // model hash on the GPU
     bool                                 m_psfValid    = false;
-    std::array<std::vector<post::Cplx>, 3> m_lensKernel;
-    uint64_t                             m_lensKernelHash = 0;
+    std::unique_ptr<LensKernelCache>     m_ownKernels;          // without a shared one
+    LensKernelCache*                     m_shared = nullptr;
+    LensKernelCache::Kernel              m_kernel;              // this frame's
     post::LensCrackField                 m_crackField;
     uint64_t                             m_crackKey = 0;        // LensCrackKey of m_crackField
     std::vector<post::FlareEmitter>      m_emitterScratch;

@@ -13,6 +13,7 @@
 #include "UI/UiKit.h"
 
 #include <algorithm>
+#include <array>
 
 namespace bhr {
 
@@ -28,28 +29,21 @@ void DrawVrPanel(const UiView& view, VrSettings& vr, VrGovernor& gov, PostState&
     ui::Readout("Rendering : %.1f fps (%.1f ms apart)", fps, gov.wallMs);
     ui::Readout("Cost      : %.1f ms %s", gov.frameMs,
                 gov.costTimed ? "(GPU + CPU, what the governor steers by)" : "(wall time: no GPU timestamps)");
-    ui::Readout("Traced    : %u x %u (%.0f%% scale)", view.vrActiveW, view.vrActiveH,
-                gov.resScale * 100.0f);
+    ui::Readout("Traced    : %u x %u (%.0f%% scale, %s)", view.vrActiveW, view.vrActiveH,
+                gov.resScale * 100.0f, gov.pinnedLevel > 0 ? "pinned" : "auto");
     ui::Readout("Density   : %.0f%% of near-hole rays per frame", gov.density * 100.0f);
     ImGui::SliderFloat("Target FPS", &gov.targetFps, kVrMinFps, std::max(view.vrDisplayHz, 60.0f), "%.0f");
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("The governor trades ray density for speed to hold this rate; the resolution stays put.\n"
+        ImGui::SetTooltip("The governor trades ray density, then the resolution level, for speed to hold this rate.\n"
                           "It never lets the headset fall below %.0f fps: a slower frame halves the budget at once.\n"
                           "Lower target = denser rays; the compositor reprojects between frames.", kVrMinFps);
 
-    // Applied on release: a new eye size rebuilds the post FX kernel, which takes seconds.
-    static float pendingScale = -1.0f;
-    float scale = pendingScale >= 0.0f ? pendingScale : gov.scale;
-    if (ImGui::SliderFloat("Resolution", &scale, kFloorResScale, 1.0f, "%.2f x"))
-        pendingScale = scale;
-    if (ImGui::IsItemDeactivatedAfterEdit() && pendingScale >= 0.0f)
-    {
-        gov.scale = pendingScale;
-        pendingScale = -1.0f;
-    }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Eye resolution as a fraction of the headset's full size. It never changes on its own:\n"
-                          "under load the ray density and then the frame rate give way.");
+    static constexpr std::array<const char*, 4> kResolutions{"Auto", "0.6 x", "0.8 x", "1.0 x"};
+    static_assert(kResolutions.size() == kVrLevels.size() + 1);
+    ImGui::Combo("Resolution", &gov.pinnedLevel, kResolutions.data(), static_cast<int>(kResolutions.size()));
+    ImGui::SetItemTooltip("Eye resolution as a fraction of the headset's full size. Auto moves between the three\n"
+                          "levels, rarely: down when the ray density is used up and frames are still late,\n"
+                          "up when everything would still fit at the next size.");
     ImGui::SliderFloat("Lowest ray density", &gov.minDensity, kFloorDensity, 1.0f, "%.2f");
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Smallest share of the near-hole rays traced each frame; the rest are filled in from\n"

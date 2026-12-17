@@ -11,6 +11,7 @@ namespace bhr {
 // --------------------------------------------------------------------------
 // Frame-rate governor.
 //
+// Two controls. The fine one is the ray density, moved every frame:
 // The frame loop is synchronous in VR (one frame in flight, see RenderVRFrame),
 // so a frame's cost is measured on the very next frame (GPU timestamps plus the
 // CPU recording time; the wall time between frames when there are no timestamps)
@@ -29,7 +30,82 @@ namespace bhr {
 // quality down for good. Probing upward finds the real limit; the ceiling (the
 // budget at the last overrun, relaxing slowly) keeps the probe from hammering
 // that limit every second.
+//
+// The coarse one is the resolution level (kVrLevels), moved rarely: only when the density
+// has no more room and the condition has lasted (see the constants in the header).
 // --------------------------------------------------------------------------
+namespace {
+
+// Level switching (pinned levels apply at once). dtS: this frame's time.
+void StepLevel(VrGovernor& g, float dtS, float targetMs, float floorMs, float minDensity, bool budgetPinned)
+{
+    auto switchTo = [&](int level) {
+        const bool up = level > g.level;
+        if (g.lastSwitchUp && !up && g.sinceSwitchS < kVrFlapS)
+            g.upNeededS = std::min(g.upNeededS * 2.0f, kVrUpHeldMaxS);
+        // The rays traced stay the same (the budget); the controller takes it from there,
+        // with a fresh cost average: the old one was measured at the other size.
+        const float area = kVrLevels[level] * kVrLevels[level];
+        g.budget = std::clamp(g.budget, area * minDensity, area);
+        g.ceiling = g.budget;
+        g.frameMs = 0.0f;
+        g.overruns = 0;
+        g.level = level;
+        g.lastSwitchUp = up;
+        g.sinceSwitchS = g.upHeldS = g.downHeldS = 0.0f;
+    };
+
+    g.level = std::clamp(g.level, 0, kVrTopLevel);
+    if (g.pinnedLevel > 0)
+    {
+        const int want = std::min(g.pinnedLevel - 1, kVrTopLevel);
+        if (want != g.level)
+            switchTo(want);
+        g.lastSwitchUp = false;
+        g.upNeededS = kVrUpHeldS;
+        g.upHeldS = g.downHeldS = 0.0f;
+        return;
+    }
+    g.sinceSwitchS += dtS;
+    if (g.sinceSwitchS > kVrUpHeldMaxS)
+        g.upNeededS = kVrUpHeldS;
+    if (budgetPinned)
+        return;
+
+    const float scale   = kVrLevels[g.level];
+    const float density = g.budget / (scale * scale);
+    const bool  spent   = density <= std::max(minDensity, kVrDownDensity) * 1.02f;
+    const bool  late    = g.frameMs > targetMs * 1.08f;
+    g.downHeldS = (late && spent) ? g.downHeldS + dtS : 0.0f;
+
+    bool fits = false;
+    if (g.level < kVrTopLevel && g.frameMs > 0.0f && density >= kVrUpDensity)
+    {
+        const float grow = kVrLevels[g.level + 1] / scale;
+        fits = g.frameMs * grow * grow < targetMs * 1.05f;
+    }
+    g.upHeldS = fits ? g.upHeldS + dtS : 0.0f;
+
+    const bool belowFloor = g.frameMs > floorMs;
+    if (g.level > 0 && g.downHeldS >= (belowFloor ? kVrFloorHeldS : kVrDownHeldS)
+        && (belowFloor || g.sinceSwitchS >= kVrLevelHoldS))
+        switchTo(g.level - 1);
+    else if (g.upHeldS >= g.upNeededS && g.sinceSwitchS >= kVrLevelHoldS)
+        switchTo(g.level + 1);
+}
+
+} // namespace
+
+VrEyeSize VrLevelSize(int level, VrEyeSize eye)
+{
+    const float scale = kVrLevels[std::clamp(level, 0, kVrTopLevel)];
+    auto scaled = [scale](uint32_t full) {
+        const auto v = static_cast<uint32_t>(static_cast<float>(full) * scale + 0.5f) & ~1u;
+        return std::clamp(v, std::min(64u, full), full);
+    };
+    return {scaled(eye.width), scaled(eye.height)};
+}
+
 std::optional<VrEyeSize> StepGovernor(VrGovernor& g, const VrFrameCost& cost, VrEyeSize eye)
 {
     const float wallMs = cost.wallMs;
@@ -98,9 +174,10 @@ std::optional<VrEyeSize> StepGovernor(VrGovernor& g, const VrFrameCost& cost, Vr
             g.budget = std::min(g.budget * 1.01f, g.ceiling);   // on target: probe
     }
 
-    g.resScale = std::clamp(g.scale, kFloorResScale, 1.0f);
-    const float area        = g.resScale * g.resScale;
     const float kMinDensity = std::clamp(g.minDensity, kFloorDensity, 1.0f);
+    StepLevel(g, std::min(wallMs, 100.0f) * 0.001f, targetMs, floorMs, kMinDensity, cost.pinnedBudget.has_value());
+    g.resScale = kVrLevels[g.level];
+    const float area        = g.resScale * g.resScale;
     // The density is all there is to spend: the budget runs from its floor to every ray of
     // the eye at this size, so it never grows past what it can use.
     g.budget = std::clamp(g.budget, area * kMinDensity, area);
@@ -110,12 +187,7 @@ std::optional<VrEyeSize> StepGovernor(VrGovernor& g, const VrFrameCost& cost, Vr
                                                  static_cast<double>(area)));
     g.density = std::clamp(g.budget / area, kMinDensity, 1.0f);
 
-    // Even dimensions, never below a usable minimum.
-    auto scaled = [&](uint32_t full) {
-        const auto v = static_cast<uint32_t>(static_cast<float>(full) * g.resScale + 0.5f) & ~1u;
-        return std::clamp(v, 64u, full);
-    };
-    return VrEyeSize{scaled(eye.width), scaled(eye.height)};
+    return VrLevelSize(g.level, eye);
 }
 
 } // namespace bhr

@@ -5,6 +5,7 @@
 // (App/State/VrSettings.h), the frame-rate governor VrGovernor.
 
 #include "PostProcessGpu/GpuPostChain.h"
+#include "PostProcessGpu/LensKernelCache.h"
 #include "Progressive/SparseRenderer.h"
 #include "Renderer/DisplayPass.h"
 #include "Renderer/Image.h"
@@ -16,6 +17,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 
 namespace bhr {
 
@@ -30,6 +32,7 @@ struct VrState
     SparseRenderer sparse[2];                    // one preview tracer per eye
     Image          eyeHdr[2];                    // RGBA16F, traced at the active (scaled) extent
     Image          eyeSubmit[2];                 // RGBA8 sRGB, full eye size, what the compositor gets
+    std::unique_ptr<LensKernelCache> lensKernels;   // both eyes', one kernel per resolution level
     GpuPostChain   post[2];                      // per-frame GPU grade of each eye (m_postSettings)
     DisplayPass    display[2];                   // post off: exposure + Reinhard of each eye (as the desktop preview)
     uint32_t       frameCounter = 0;

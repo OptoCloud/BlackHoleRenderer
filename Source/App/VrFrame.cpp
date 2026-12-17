@@ -37,6 +37,24 @@ double NowSeconds()
     return std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
 }
 
+// Every resolution level's lens kernel is asked for ahead (at the start and after a settings
+// change), so that a level switch only picks another one.
+void PrepareLensKernels(VkCommandBuffer cmd, VrState& vrs, const post::PostProcessSettings& s, int levelInUse)
+{
+    if (s.bloomEnable && s.bloomMode == post::PostProcessSettings::BloomMode::Lens)
+    {
+        // The level in use last: the last asked for is built first.
+        for (int i = 1; i <= static_cast<int>(kVrLevels.size()); ++i)
+        {
+            const int       level = (levelInUse + i) % static_cast<int>(kVrLevels.size());
+            const VrEyeSize size  = VrLevelSize(level, {vrs.eyeExtent.width, vrs.eyeExtent.height});
+            vrs.lensKernels->Prepare(s, static_cast<int>(post::BloomMipDim(size.width, 0)),
+                                    static_cast<int>(post::BloomMipDim(size.height, 0)));
+        }
+    }
+    vrs.lensKernels->Poll(cmd);
+}
+
 } // namespace
 
 void Application::UpdateVRQuality()
@@ -168,6 +186,7 @@ bool Application::RecordVrEyes(VkCommandBuffer cmd, VkExtent2D active)
     ++m_vrs->frameCounter;
     if (postOn)
     {
+        PrepareLensKernels(cmd, *m_vrs, m_post.resolved, m_vrGov.level);
         for (int eye = 0; eye < 2; ++eye)
             m_vrs->post[eye].Record(cmd, active, m_post.resolved, m_vrs->frameCounter);
         stamps.WriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, "VR post FX");

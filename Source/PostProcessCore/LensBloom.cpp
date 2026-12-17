@@ -9,6 +9,102 @@
 
 namespace bhr::post {
 
+namespace {
+
+template<class Fn>
+void Loop(bool parallel, size_t n, Fn&& fn)
+{
+    if (parallel)
+        bhr::ParallelFor(n, fn);
+    else
+        for (size_t i = 0; i < n; ++i) fn(i);
+}
+
+// Forward twiddles exp(-2 pi i j / n), j < n/2.
+std::vector<Cplx> Twiddles(size_t n)
+{
+    std::vector<Cplx> tw(n / 2);
+    for (size_t j = 0; j < n / 2; ++j)
+    {
+        const double a = -6.283185307179586 * static_cast<double>(j) / static_cast<double>(n);
+        tw[j] = Cplx(static_cast<float>(std::cos(a)), static_cast<float>(std::sin(a)));
+    }
+    return tw;
+}
+
+// Fft1D (forward, contiguous) with a twiddle table and plain float products.
+void TableFft(Cplx* a, size_t n, const std::vector<Cplx>& tw)
+{
+    for (size_t i = 1, j = 0; i < n; ++i)
+    {
+        size_t bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) std::swap(a[i], a[j]);
+    }
+    for (size_t len = 2; len <= n; len <<= 1)
+    {
+        const size_t half = len / 2, step = n / len;
+        for (size_t i = 0; i < n; i += len)
+            for (size_t k = 0; k < half; ++k)
+            {
+                const Cplx w = tw[k * step], u = a[i + k], q = a[i + k + half];
+                const Cplx v(q.real() * w.real() - q.imag() * w.imag(), q.real() * w.imag() + q.imag() * w.real());
+                a[i + k]        = u + v;
+                a[i + k + half] = u - v;
+            }
+    }
+}
+
+} // namespace
+
+void RealKernelFft(const std::vector<float>& rows, size_t nx, size_t ny, size_t reach,
+                   std::vector<Cplx>& out, bool parallel)
+{
+    out.assign(nx * ny, Cplx(0.0f, 0.0f));
+    const std::vector<Cplx> twX = Twiddles(nx), twY = Twiddles(ny);
+    const size_t count = 2 * reach + 1, half = nx / 2 + 1;
+
+    // Rows: two real rows a, b as one complex row a + i b; their spectra come apart by
+    // symmetry. Only the columns 0 .. nx/2 are kept.
+    Loop(parallel, (count + 1) / 2, [&](size_t pair) {
+        const size_t ra = 2 * pair, rb = ra + 1 < count ? ra + 1 : ra;
+        std::vector<Cplx> z(nx);
+        for (size_t x = 0; x < nx; ++x)
+            z[x] = Cplx(rows[ra * nx + x], rb != ra ? rows[rb * nx + x] : 0.0f);
+        TableFft(z.data(), nx, twX);
+        Cplx* a = out.data() + ((ra + ny - reach) % ny) * nx;
+        Cplx* b = rb != ra ? out.data() + ((rb + ny - reach) % ny) * nx : nullptr;
+        for (size_t k = 0; k < half; ++k)
+        {
+            const Cplx p = z[k], q = std::conj(z[(nx - k) % nx]);
+            a[k] = Cplx(0.5f * (p.real() + q.real()), 0.5f * (p.imag() + q.imag()));
+            if (b)
+                b[k] = Cplx(0.5f * (p.imag() - q.imag()), 0.5f * (q.real() - p.real()));
+        }
+    });
+
+    // Columns, a few at a time through a contiguous block (a stride of one row is a cache
+    // miss on every step).
+    constexpr size_t kBlock = 8;
+    Loop(parallel, (half + kBlock - 1) / kBlock, [&](size_t block) {
+        const size_t x0 = block * kBlock, w = std::min(kBlock, half - x0);
+        std::vector<Cplx> col(w * ny);
+        for (size_t y = 0; y < ny; ++y)
+            for (size_t c = 0; c < w; ++c) col[c * ny + y] = out[y * nx + x0 + c];
+        for (size_t c = 0; c < w; ++c) TableFft(col.data() + c * ny, ny, twY);
+        for (size_t y = 0; y < ny; ++y)
+            for (size_t c = 0; c < w; ++c) out[y * nx + x0 + c] = col[c * ny + y];
+    });
+
+    // The other columns: a real grid's spectrum is conjugate symmetric.
+    Loop(parallel, ny, [&](size_t y) {
+        const Cplx* from = out.data() + ((ny - y) % ny) * nx;
+        Cplx*       to   = out.data() + y * nx;
+        for (size_t x = half; x < nx; ++x) to[x] = std::conj(from[nx - x]);
+    });
+}
+
 LensBloomGrid LensBloomGridSize(const PostProcessSettings& s, int mw, int mh)
 {
     // Padding: the PSF reaches diffractionScale frame heights; the halo is cut at
@@ -34,7 +130,7 @@ uint64_t LensKernelHash(const PostProcessSettings& s, size_t nx, size_t ny, int 
 }
 
 void BuildLensKernel(const PostProcessSettings& s, size_t nx, size_t ny, int mipH,
-                     LensFlareModel& model, std::array<std::vector<Cplx>, 3>& out)
+                     LensFlareModel& model, std::array<std::vector<Cplx>, 3>& out, bool parallel)
 {
     const float fh = static_cast<float>(mipH);      // grid texels per frame height
 
@@ -74,27 +170,31 @@ void BuildLensKernel(const PostProcessSettings& s, size_t nx, size_t ny, int mip
         }
     const float haloScale = haloSum > 0.0 ? static_cast<float>(s.bloomIntensity / haloSum) : 0.0f;
 
-    for (int ch = 0; ch < 3; ++ch)
-    {
-        std::vector<Cplx>& k = out[ch];
-        k.assign(nx * ny, Cplx(0.0f, 0.0f));
-        for (int dy = -reach; dy <= reach; ++dy)
-            for (int dx = -reach; dx <= reach; ++dx)
+    // The spatial kernel, the rows -reach..reach of each channel (kernel origin at column 0,
+    // negative offsets wrap to the far end). reach < min(nx, ny) / 2.
+    const size_t rowCount = static_cast<size_t>(2 * reach + 1);
+    std::array<std::vector<float>, 3> rows;
+    for (std::vector<float>& r : rows) r.assign(rowCount * nx, 0.0f);
+    Loop(parallel, rowCount, [&](size_t row) {
+        const int dy = static_cast<int>(row) - reach;
+        for (int dx = -reach; dx <= reach; ++dx)
+        {
+            const float base = haloScale * halo[row * rowCount + static_cast<size_t>(dx + reach)];
+            std::array<float, 3> v = {base, base, base};
+            if (psfWeight > 0.0f)
             {
-                float v = haloScale * halo[static_cast<size_t>(dy + reach) * (2 * reach + 1) + (dx + reach)];
-                if (psfWeight > 0.0f)
-                {
-                    const Vec2 d(static_cast<float>(dx) / fh, static_cast<float>(dy) / fh);
-                    const Vec2 puv = d / (2.0f * s.diffractionScale) + Vec2(0.5f);
-                    v += psfWeight * SamplePsf(model.psf.data(), model.psfDim, puv)[ch];
-                }
-                // Kernel origin at (0,0), negative offsets wrap to the far end.
-                const size_t x = static_cast<size_t>((dx + static_cast<int>(nx)) % static_cast<int>(nx));
-                const size_t y = static_cast<size_t>((dy + static_cast<int>(ny)) % static_cast<int>(ny));
-                k[y * nx + x] = Cplx(v, 0.0f);
+                const Vec2 d(static_cast<float>(dx) / fh, static_cast<float>(dy) / fh);
+                const Vec2 puv = d / (2.0f * s.diffractionScale) + Vec2(0.5f);
+                const auto psf = SamplePsf(model.psf.data(), model.psfDim, puv);
+                for (int ch = 0; ch < 3; ++ch) v[ch] += psfWeight * psf[ch];
             }
-        Fft2D(k, nx, ny, -1, [](size_t n, auto&& fn) { bhr::ParallelFor(n, fn); });
-    }
+            const size_t x = static_cast<size_t>((dx + static_cast<int>(nx)) % static_cast<int>(nx));
+            for (int ch = 0; ch < 3; ++ch) rows[ch][row * nx + x] = v[ch];
+        }
+    });
+
+    for (int ch = 0; ch < 3; ++ch)
+        RealKernelFft(rows[ch], nx, ny, static_cast<size_t>(reach), out[ch], parallel);
 }
 
 } // namespace bhr::post

@@ -121,8 +121,12 @@ void GpuPostChain::Init(const GpuPostContext& ctx, VkExtent2D maxExtent, VkImage
     m_ghosts.Create(al, sizeof(FlareGhost) * kMaxFlareGhosts, bu, VMA_MEMORY_USAGE_GPU_ONLY);
     m_twiddle.Create(al, sizeof(float) * 2 * (kPostFftMaxN / 2), bu, VMA_MEMORY_USAGE_GPU_ONLY);
     m_vhsFrame.Create(al, sizeof(VhsFrame), bu, VMA_MEMORY_USAGE_GPU_ONLY);
-    for (GrowBuffer* b : {&m_crackW, &m_crackS, &m_crackShift, &m_fft, &m_kernel, &m_scratch, &m_vhsWork})
+    for (GrowBuffer* b : {&m_crackW, &m_crackS, &m_crackShift, &m_fft, &m_scratch, &m_vhsWork})
         Grow(*b, 256, bu);
+    if (m_shared == nullptr)
+    {
+        m_ownKernels = std::make_unique<LensKernelCache>(ctx, 1, /*background=*/false);
+    }
 
     // Twiddles from double-precision angles, like Fft1D's per-stage roots.
     std::vector<float> tw(kPostFftMaxN);
@@ -148,7 +152,7 @@ void GpuPostChain::Init(const GpuPostContext& ctx, VkExtent2D maxExtent, VkImage
     m_emitterScratch.assign(kMaxFlareEmitters, FlareEmitter{});
     m_psfValid = false;
     m_psfUploaded = 0;
-    m_lensKernelHash = 0;
+    m_kernel = {};
     m_crackKey = 0;
     m_crackField = {};
     m_ready = true;
@@ -166,11 +170,12 @@ void GpuPostChain::Shutdown()
     for (Image& b : m_bloom) b.Destroy(al, dev);
     for (Buffer* b : {&m_frame, &m_emitters, &m_ghosts, &m_twiddle, &m_vhsFrame})
         b->Destroy(al);
-    for (GrowBuffer* b : {&m_crackW, &m_crackS, &m_crackShift, &m_fft, &m_kernel, &m_scratch, &m_vhsWork})
+    for (GrowBuffer* b : {&m_crackW, &m_crackS, &m_crackShift, &m_fft, &m_scratch, &m_vhsWork})
     {
         b->buf.Destroy(al);
         b->capacity = 0;
     }
+    m_ownKernels.reset();
     m_ready = false;
     m_ctx = {};
 }
@@ -237,7 +242,7 @@ void GpuPostChain::UploadPsf(const LensFlareModel& model)
 
 VkDescriptorSet GpuPostChain::Set(Pass pass, VkImageView src, VkImageView dst)
 {
-    const auto key = std::make_tuple(static_cast<int>(pass), src, dst);
+    const auto key = std::make_tuple(static_cast<int>(pass), src, dst, pass == Pass::kFftMul ? m_kernel.id : 0);
     if (auto it = m_sets.find(key); it != m_sets.end())
         return it->second;
 
@@ -269,7 +274,7 @@ VkDescriptorSet GpuPostChain::Set(Pass pass, VkImageView src, VkImageView dst)
             case 11: buf = m_crackS.buf.GetBuffer(); break;
             case 12: buf = m_crackShift.buf.GetBuffer(); break;
             case 13: buf = m_fft.buf.GetBuffer(); break;
-            case 15: buf = m_kernel.buf.GetBuffer(); break;
+            case 15: buf = m_kernel.buffer; break;
             case 16: buf = m_twiddle.GetBuffer(); break;
             case 17: buf = m_scratch.buf.GetBuffer(); break;
             case 18: buf = m_vhsWork.buf.GetBuffer(); break;
@@ -357,7 +362,7 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
         }
         m_crackKey = ck;
     }
-    const FramePlan plan = PlanFrame(s, w, h, kGpuCaps, PlanModels{&m_crackField});
+    FramePlan plan = PlanFrame(s, w, h, kGpuCaps, PlanModels{&m_crackField});
     m_approx = plan.approx;
     const int mw = plan.mipW, mh = plan.mipH;
 
@@ -379,29 +384,30 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
     F.smearK = plan.smearK;
     F.cameraComposite = plan.camera ? 1u : 0u;
     F.classicFailure  = plan.classicFailure ? 1u : 0u;   // fused into the composite (kGpuCaps)
-    if (plan.Runs(PostStage::Smear))
-        Grow(m_scratch, static_cast<VkDeviceSize>(w) * h * 16, bu);
+    if (plan.Runs(PostStage::Smear))   // sized for the largest frame: a size change does not reallocate
+        Grow(m_scratch, static_cast<VkDeviceSize>(m_max.width) * m_max.height * 16, bu);
 
-    // Lens-PSF bloom: kernel spectrum on the plan's grid.
+    // Lens-PSF bloom: the kernel spectrum from the cache, on its grid (the plan's, except while
+    // a background rebuild after a settings change still runs). Before a first one: pyramid.
+    if (m_ownKernels)
+        m_ownKernels->Poll(cmd);
     if (plan.lensBloom)
     {
-        const LensBloomGrid& grid = plan.lensGrid;
-        const size_t cells = grid.nx * grid.ny;
-        Grow(m_fft, cells * 3 * sizeof(Cplx), bu);
-        const bool fresh = Grow(m_kernel, cells * 3 * sizeof(Cplx), bu);
-        const uint64_t kh = LensKernelHash(s, grid.nx, grid.ny, mh);
-        if (fresh || kh != m_lensKernelHash)
+        LensKernelCache& kernels = m_shared != nullptr ? *m_shared : *m_ownKernels;
+        if (const LensKernelCache::Kernel* k = kernels.Get(cmd, s, mw, mh))
         {
-            BuildLensKernel(s, grid.nx, grid.ny, mh, m_flareModel, m_lensKernel);
-            std::vector<Cplx> all;
-            all.reserve(cells * 3);
-            for (const auto& k : m_lensKernel) all.insert(all.end(), k.begin(), k.end());
-            UploadOneShot(m_kernel.buf.GetBuffer(), all.data(), all.size() * sizeof(Cplx));
-            m_lensKernelHash = kh;
+            m_kernel = *k;
+            const size_t cells = static_cast<size_t>(k->nx) * k->ny;
+            Grow(m_fft, std::max(cells, kernels.MaxCells()) * 3 * sizeof(Cplx), bu);
+            F.lensNx = static_cast<int>(k->nx);
+            F.lensNy = static_cast<int>(k->ny);
+            F.lensInvN = 1.0f / static_cast<float>(cells);
         }
-        F.lensNx = static_cast<int>(grid.nx);
-        F.lensNy = static_cast<int>(grid.ny);
-        F.lensInvN = 1.0f / static_cast<float>(cells);
+        else
+        {
+            plan.lensBloom = false;
+            F.p.bloomMode  = kBloomPyramid;
+        }
     }
 
     // Flare: the lens model, the explicit lights (the plan never scans the HDR here), the ghosts.
@@ -470,7 +476,7 @@ void GpuPostChain::Record(VkCommandBuffer cmd, VkExtent2D active, const PostProc
 
     if (plan.lensBloom)
     {
-        const uint32_t nx = static_cast<uint32_t>(plan.lensGrid.nx), ny = static_cast<uint32_t>(plan.lensGrid.ny);
+        const uint32_t nx = m_kernel.nx, ny = m_kernel.ny;
         Push p{};
         p.srcW = w; p.srcH = h; p.dstW = mw; p.dstH = mh;
         Dispatch(cmd, Pass::kLensLoad, bloomSrc, VK_NULL_HANDLE, &p, Groups(nx, 16), Groups(ny, 16), 3);
