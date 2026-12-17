@@ -212,7 +212,8 @@ KSResult IntegrateKS(double3 startPos, double4 P0, double M, double a,
     // A static camera has p_t = 1 exactly, so this changes nothing for it.
     double  pScale = max(abs(P0[0]), 1e-3 * SqrtKS(dot(P0, P0)));
     double4 P = P0 / pScale;
-    bool capturePlunge=GuaranteedCaptureKS(startPos,P,M,a,rHorizon);
+    bool capturePlunge = false;
+    double nextCaptureR = 3.0 * M;
 
     double absorbR  = rHorizon * 1.001;   // eps_h = 1e-3
 
@@ -245,8 +246,13 @@ KSResult IntegrateKS(double3 startPos, double4 P0, double M, double a,
     {
         double r = KerrRadiusKS(X.yzw, a);
         res.closestR = min(res.closestR, r);
-        if (!capturePlunge && r<3.0*M && (!diskOn || r<diskInner))
-            capturePlunge=GuaranteedCaptureKS(X.yzw,P,M,a,rHorizon);
+        // Test at launch, then only after the remaining radial interval has
+        // shrunk. Skipping a check only delays the shortcut, never forces it.
+        if (i == 0 || (!capturePlunge && r < nextCaptureR && (!diskOn || r < diskInner)))
+        {
+            capturePlunge = GuaranteedCaptureKS(X.yzw, P, M, a, rHorizon);
+            nextCaptureR = min(3.0 * M, 0.95 * r);
+        }
         // Guaranteed plunge is not yet guaranteed black: preserve any possible
         // disk/body hit ahead. Once the remaining corridor is empty, stop without
         // attempting to cross a past horizon in ingoing KS coordinates.
@@ -354,9 +360,11 @@ KSResult IntegrateKS(double3 startPos, double4 P0, double M, double a,
         h = min(h, travelCap / speed);
         double rdot = dot(SigmaGradRKS(X.yzw, r, a), v.yzw) / KerrSigmaKS(X.yzw, r, a);
         h = min(h, 0.15 * max(r - rHorizon, 1e-6 * M) / max(abs(rdot),1e-30));
-        // Thin sheet: short steps near the plane so the crossing is located well. The gas
-        // has its own cap (the sheet is not used with it).
-        if (diskOn && !volOn && abs(X[3]) < M) h = min(h, 0.15 * M / speed);
+        // Keep one full spatial step (3 M) plus the Kerr radius offset
+        // (rho - r <= |a| <= M) around the rim. Farther out the travel
+        // cap grows more slowly than the distance to the disk.
+        if (diskOn && !volOn && abs(X[3]) < M && r <= diskOuter + 4.0 * M)
+            h = min(h, 0.15 * M / speed);
         if (volOn) h = min(h, VolumeStepCap(X.yzw, r, speed, v[3], diskInner, diskOuter, diskLook2.w));
         h *= KS_STEP_SCALE;
         h = max(h, 1e-8 * M);

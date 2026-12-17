@@ -438,6 +438,49 @@ TEST(GpuShadersF32, RetriesStayRareNearThePhotonRing)
     EXPECT_LE(perStep32, 2.0 * perStep64);
 }
 
+// At 100 M, z = 0.5 M, a nearly radial ray aimed just below the centre
+// crosses the sheet on the near side. A global 0.15 M cap costs over 500
+// steps just to reach the rim. Use the actual VR budget and renderer drift test.
+TEST(GpuShadersF32, GrazingRayReachesThinDiskWithinVrBudget)
+{
+    REQUIRE_GPU();
+    const auto cam = AimedCamera(100.0, 0.005, 0.0, -0.0007, 1.0, 0.0);
+    In ray;
+    ray.v[0] = cam.v[0];
+    ray.v[1] = GpuContext::Get().Run(TEST_CAMRAY, {cam})[0].v[0];
+    ray.v[2] = {0.0, 2.0, 120.0, 0.5};
+    ray.v[3] = {192.0, 6.0, 20.0, 0.0};
+    const auto result = GpuContext::Get().Run(TEST_INTEGRATE, {ray}, true)[0];
+    // Independent fine-step crossing with 40 bisections in double precision.
+    ray.v[3] = {40.0, 0.125, 6.0, 20.0};
+    const auto reference = GpuContext::Get().Run(TEST_DISKCROSS, {ray})[0];
+    ASSERT_EQ(reference.v[0][0], KS_DISK);
+    ASSERT_EQ(result.v[0][0], KS_DISK);
+    // Ten bisections locate the root within half a final interval. Allow
+    // one more such interval for fp32 roundoff in the grazing trajectory.
+    EXPECT_NEAR(result.v[2][2], reference.v[0][2], 0.15 / 1024.0);
+}
+
+// A radial outgoing Schwarzschild photon has constant positive dr/dlambda.
+// It escapes even when launched below the photon sphere. Its radius never
+// falls, so the camera check must be the only capture test.
+TEST(GpuShaders, OutgoingRaySkipsCaptureRetests)
+{
+    REQUIRE_GPU();
+    const auto cam = CamIn(2.5, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0);
+    In ray;
+    ray.v[0] = cam.v[0];
+    ray.v[1] = GpuContext::Get().Run(TEST_CAMRAY, {cam})[0].v[0];
+    ray.v[2] = {0.0, 2.0, 10.0, 0.5};
+    ray.v[3][0] = 384.0;
+    for (bool f32 : {false, true})
+    {
+        const auto result = GpuContext::Get().Run(TEST_INTEGRATE, {ray}, f32)[0];
+        ASSERT_EQ(result.v[0][0], KS_ESCAPED);
+        EXPECT_EQ(result.v[2][1], 1.0);
+    }
+}
+
 // After every retry of a step is rejected the integrator keeps the smallest step. The thin-sheet
 // crossing (Hermite curve over the step) and the gas must see that step, not the half of it the
 // retry loop computed next. The forced run (every retry rejected, caps 8x larger, so each step is

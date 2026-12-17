@@ -137,7 +137,7 @@ The affine step `h` is the minimum of:
 | Momentum change | `0.04 |P| / |dP/dlambda|` |
 | Spatial travel | `travelCap / |dx/dlambda|`, with `travelCap = max(3 M, 0.1 (r - rFar - 3 M))` |
 | Horizon approach | `0.15 (r - r_+) / |dr/dlambda|` |
-| Thin disk | `0.15 M / speed` while `|z| < M` (thin sheet only) |
+| Thin disk | `0.15 M / speed` while `|z| < M` and `r <= r_out + 4 M` (thin sheet only) |
 | Gas | `VolumeStepCap` (`DiskVolume.hlsl`), see [Volumetric disk](#volumetric-disk) |
 | Floor | `1e-8 M` |
 
@@ -170,7 +170,7 @@ Measured over 1000 orbits (60 fps at time rate 5, and 10 M per frame; inclined, 
 
 `IntegrateKS` checks, at the start of every step:
 
-1. **Guaranteed capture** (`CaptureKS.hlsl`). The test runs once at the camera and then at every step once the ray is inside `3 M` and also inside the disk's inner edge (or the disk is off). It computes the conserved `lambda = L_z / E` and Carter-type constant `eta` from the current position and momentum, then checks that the radial potential
+1. **Guaranteed capture** (`CaptureKS.hlsl`). The test runs at the camera. After a negative result, it runs again only when the radius has fallen by at least 5% since the last check, below `3 M` and inside the disk's inner edge (or with the disk off). The stationary-point search uses up to 40 bisections. In fp32 it stops as soon as the midpoint rounds to an endpoint. It computes the conserved `lambda = L_z / E` and Carter-type constant `eta` from the current position and momentum, then checks that the radial potential
 
    ```
    R(r) = r^4 + (a^2 - lambda^2 - eta) r^2 + 2 M ((lambda - a)^2 + eta) r - a^2 eta

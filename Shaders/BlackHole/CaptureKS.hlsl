@@ -26,7 +26,13 @@ bool CaptureIntervalKS(double lo,double hi,double P,double Q,double C,double M)
     if ((flo < 0.0) == (fhi < 0.0)) return true; // monotone derivative, no interior extremum
     [loop] for (int i=0;i<40;++i)
     {
-        double mid=0.5*(lo+hi), fm=CaptureDerivativeKS(mid,P,Q);
+        double mid=0.5*(lo+hi);
+#ifdef KS_FP32
+        // Usually about 24 halvings near the hole. A distant camera can
+        // start with a much wider interval, so keep the full limit there.
+        if (mid == lo || mid == hi) break;
+#endif
+        double fm=CaptureDerivativeKS(mid,P,Q);
         if ((fm < 0.0) == (flo < 0.0)) { lo=mid; flo=fm; }
         else hi=mid;
     }
@@ -35,6 +41,9 @@ bool CaptureIntervalKS(double lo,double hi,double P,double Q,double C,double M)
 
 bool GuaranteedCaptureKS(double3 pos,double4 p,double M,double a,double rH)
 {
+#ifdef KS_ON_CAPTURE_CHECK
+    KS_ON_CAPTURE_CHECK();
+#endif
     KSPoint k=EvalKS(pos,M,a);
     double E=-p[0];
     if (abs(E)<1e-12 || k.r<=rH) return false;

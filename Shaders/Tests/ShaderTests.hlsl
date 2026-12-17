@@ -24,6 +24,8 @@ static int    g_bisections = 10;
 #define KS_CROSS_BISECTIONS g_bisections
 static int    g_attempts = 0;          // RK4 attempts of the integrator (TEST_INTEGRATE, TEST_REJECT o2.x)
 #define KS_ON_ATTEMPT() (++g_attempts)
+static int g_captureChecks = 0;
+#define KS_ON_CAPTURE_CHECK() (++g_captureChecks)
 
 #include "../BlackHole/GeodesicKS.hlsl"
 #include "../BlackHole/TetradKS.hlsl"
@@ -144,12 +146,16 @@ void main(uint3 id : SV_DispatchThreadID)
     }
     else if (pushConsts.test == TEST_INTEGRATE)
     {
-        // in0 = (pos, M), in1 = P, in2 = (a, rHorizon, rEscape, hInit), in3.x = maxSteps
-        KSScene nothing = (KSScene) 0;          // no disk, star or object: the hole alone
-        KSResult r = IntegrateKS(in0.xyz, in1, in0.w, in2.x, in2.y, in2.z, in2.w, (int) in3.x, nothing);
+        // in0 = (pos, M), in1 = P, in2 = (a, rHorizon, rEscape, hInit), in3 = (maxSteps, diskInner, diskOuter, 0)
+        KSScene scene = (KSScene) 0;
+        scene.diskOn = in3.z > 0.0;
+        scene.diskInner = in3.y;
+        scene.diskOuter = in3.z;
+        scene.diskLook.w = 10.0;
+        KSResult r = IntegrateKS(in0.xyz, in1, in0.w, in2.x, in2.y, in2.z, in2.w, (int) in3.x, scene);
         o0 = double4((double) r.outcome, (double) r.steps, r.closestR, (double) r.sweep);
         o1 = double4((double3) r.escapeDir, 0.0);
-        o2 = double4((double) g_attempts, 0.0, 0.0, 0.0);
+        o2 = double4((double) g_attempts, (double) g_captureChecks, r.diskR, 0.0);
     }
     else if (pushConsts.test == TEST_REDSHIFT)
     {
