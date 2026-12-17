@@ -29,6 +29,7 @@ static int    g_bisections = 10;
 #include "../BlackHole/SkyDoppler.hlsli"
 #include "../FlatSpace/SkyAberration.hlsli"
 #include "../FlatSpace/Starfield.hlsli"
+#include "../BlackHole/PilotJacobian.hlsli"
 
 #include "TestCodes.hlsli"
 
@@ -365,6 +366,29 @@ void main(uint3 id : SV_DispatchThreadID)
             m += mi;
         }
         o0 = double4((double) (m / 65536.0), (double) jump, (double) (hard / 65536.0), 0.0);
+    }
+    else if (pushConsts.test == TEST_PILOTJAC)
+    {
+        // in0 = (offsets 0 and 1 in px), in1 = (offsets 2 and 3), in2 = (jx, curvature c),
+        // in3 = (jy, nf). The pilots' direction differences are d_k = jx o_k.x + jy o_k.y
+        // + c |o_k|^2 e, e a fixed unit vector (a map that is not exactly linear).
+        // o0 = jx fitted, o1 = jy fitted, o2 = (res2, fit kept, linear, normal determinant).
+        float2 fo[4] = {float2((float) in0.x, (float) in0.y), float2((float) in0.z, (float) in0.w),
+                        float2((float) in1.x, (float) in1.y), float2((float) in1.z, (float) in1.w)};
+        float3 tjx = (float3) in2.xyz, tjy = (float3) in3.xyz;
+        float  cur = (float) in2.w;
+        uint   nf  = (uint) in3.w;
+        float3 e   = float3(0.36, 0.48, 0.8);
+        float3 fd[4];
+        [unroll] for (uint k = 0u; k < 4u; ++k)
+            fd[k] = tjx * fo[k].x + tjy * fo[k].y + cur * dot(fo[k], fo[k]) * e;
+        float3 jx, jy;
+        float  res2;
+        bool   fit = PilotJacobianFit(fo, fd, nf, jx, jy, res2);
+        o0 = double4((double3) jx, 0.0);
+        o1 = double4((double3) jy, 0.0);
+        o2 = double4((double) res2, fit ? 1.0 : 0.0, (fit && PilotFitIsLinear(jx, jy, res2, nf)) ? 1.0 : 0.0,
+                     (double) PilotNormalDet(PilotNormal(fo, nf)));
     }
     else if (pushConsts.test == TEST_SKYABERR)
     {

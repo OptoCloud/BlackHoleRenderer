@@ -24,5 +24,6 @@
 #define TEST_DISKCROSS  17u  // IntegrateKS with the thin disk on, every step cap scaled (convergence of the crossing)
 #define TEST_REJECT     18u  // IntegrateKS with the Hamiltonian drift tolerance replaced (reject-exhaustion path)
 #define TEST_NEARSTAR   19u  // StarfieldSky with a near-star buffer read by device address
+#define TEST_PILOTJAC   20u  // PilotJacobianFit / PilotFitIsLinear on synthetic pilot samples
 
 #endif // TESTS_TEST_CODES_HLSLI
