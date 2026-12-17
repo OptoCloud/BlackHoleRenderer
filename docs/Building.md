@@ -184,6 +184,13 @@ rises, and `--update` lowers the baseline after a cleanup (it never raises it). 
 HLSL-shared headers keep C arrays; library switches stay `#define`s). CI and the pre-commit
 hook run it after the layer check.
 
+## ASCII text
+
+`tools/check-ascii.sh` fails when a tracked text file under `Source/`, `Shaders/`, `Tests/`,
+`docs/` or `tools/` contains an em-dash (U+2014) or an emoji. There is no baseline: replace the
+character with a hyphen, comma or colon. CI and the pre-commit hook run it after the C-style
+count check.
+
 `.clang-tidy` holds a narrow advisory set (`modernize-use-nullptr`, `modernize-use-override`,
 `modernize-use-using`, `google-readability-casting`, `readability-container-size-empty`).
 The Linux CI job runs it after the tests on `Utils`, `Physics`, `Universe`, `View`,

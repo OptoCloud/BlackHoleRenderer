@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs a pre-commit hook that runs tools/check-file-size.sh, tools/check-includes.sh,
-# tools/check-layers.sh and tools/check-modern.sh, and then every executable
+# tools/check-layers.sh, tools/check-modern.sh and tools/check-ascii.sh, and then every executable
 # file in the hooks folder's pre-commit.d/ (in name order). A pre-commit hook that is
 # already there and was not written by this script is kept: it moves to
 # pre-commit.d/50-previous and keeps running after the size check. Safe to rerun.
@@ -32,7 +32,7 @@ fi
 cat > "$hooks/pre-commit" <<'EOF'
 #!/usr/bin/env bash
 # bhr-hook-dispatcher: written by tools/install-hooks.sh. Runs the file size, include,
-# layer and C-style count checks, then every executable in pre-commit.d/ next to this file. Rerun tools/install-hooks.sh if
+# layer, C-style count and ASCII checks, then every executable in pre-commit.d/ next to this file. Rerun tools/install-hooks.sh if
 # another tool replaces this file.
 set -euo pipefail
 top=$(git rev-parse --show-toplevel)
@@ -40,6 +40,7 @@ top=$(git rev-parse --show-toplevel)
 "$top/tools/check-includes.sh"
 "$top/tools/check-layers.sh"
 "$top/tools/check-modern.sh"
+"$top/tools/check-ascii.sh"
 dir="$(dirname "$0")/pre-commit.d"
 for h in "$dir"/*; do
     if [ -f "$h" ] && [ -x "$h" ]; then

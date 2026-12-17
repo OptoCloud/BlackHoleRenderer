@@ -117,5 +117,6 @@ folders lowercase (`cmake/`, `docs/`), docs Title-Case-With-Hyphens
   changes.
 - Git LFS for binary assets (see `.gitattributes`). `docs/images/*.jpg` stay plain git so
   README images load on GitHub.
-- No em-dash (U+2014) and no emoji in code, docs or commits; plain ASCII preferred.
+- No em-dash (U+2014) and no emoji in code, docs or commits; plain ASCII preferred. `tools/check-ascii.sh` (CI and pre-commit) fails on an em-dash or emoji under `Source/`, `Shaders/`,
+  `Tests/`, `docs/` and `tools/`; there is no baseline.
 - License: GPL v3.

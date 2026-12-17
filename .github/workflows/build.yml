@@ -53,7 +53,8 @@ jobs:
   # (tools/check-file-size.sh, baseline in tools/file-size-baseline.txt) and keep the
   # include rules (tools/check-includes.sh, allowlist in tools/include-allowlist.txt) and
   # the layer rules (tools/check-layers.sh, allowlist in tools/layer-allowlist.txt), and
-  # C-style code does not grow (tools/check-modern.sh, counts in tools/modern-baseline.txt).
+  # C-style code does not grow (tools/check-modern.sh, counts in tools/modern-baseline.txt), and
+  # sources stay plain ASCII text (tools/check-ascii.sh).
   size-check:
     name: file size limits
     runs-on: ubuntu-24.04
@@ -73,6 +74,9 @@ jobs:
 
       - name: Check C-style code counts
         run: bash tools/check-modern.sh
+
+      - name: Check ASCII text (no em-dash, no emoji)
+        run: bash tools/check-ascii.sh
 
   build:
     name: ${{ matrix.os }}
