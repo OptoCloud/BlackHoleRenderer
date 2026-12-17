@@ -99,6 +99,9 @@ add_executable(BlackHoleTests
     TestRenderExr.cpp
     # The EXR metadata blocks: observer, ship, forces, time.
     TestExportMetadata.cpp
+    # Picture export: colour spaces and encoders, the PNG 16 / TIFF / JPEG XL / AVIF writers read back.
+    TestColorSpace.cpp
+    TestImageWrite.cpp
     TestGpuGolden.cpp
     # VHS record/playback chain (CPU reference).
     TestVhs.cpp

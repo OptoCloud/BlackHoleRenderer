@@ -23,6 +23,15 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release"
       }
+    },
+    {
+      "name": "avif",
+      "inherits": "default",
+      "binaryDir": "${sourceDir}/build-avif",
+      "cacheVariables": {
+        "VCPKG_MANIFEST_FEATURES": "avif",
+        "BHR_EXPORT_AVIF": "ON"
+      }
     }
   ],
   "buildPresets": [

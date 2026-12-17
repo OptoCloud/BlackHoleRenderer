@@ -46,23 +46,24 @@ stb, gtest, openexr, nativefiledialog-extended, openvr, cli11 (command-line pars
 so only the `.cpp` files that parse include `<CLI/CLI.hpp>`).
 Picture export codecs: libpng, tiff (only the `zip` feature: Deflate, no JPEG or WebP),
 libjxl, and with the manifest feature `avif` libavif with the aom encoder (optional: aom makes
-the first dependency build much longer).
+the first dependency build much longer; see the `avif` preset below).
 
 The Vulkan loader itself is not taken from vcpkg: CMake uses `find_package(Vulkan)`, and
 on Linux the system `libvulkan` from `/usr/lib64` or `/usr/lib` is preferred when present.
 
 ## Presets
 
-`CMakePresets.json` has three configure presets and matching build presets:
+`CMakePresets.json` has these configure presets and matching build presets for the first three:
 
 | Preset | Build directory | Build type |
 |---|---|---|
 | `default` | `build/` | not set (multi-config generators pick per build) |
 | `debug` | `build/` | Debug |
 | `release` | `build/` | Release |
+| `avif` | `build-avif/` | not set; adds the vcpkg feature `avif` (libavif with aom) and `BHR_EXPORT_AVIF=ON`, the AVIF picture writer |
 
-All three use `$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake` as the toolchain file
-and write `compile_commands.json`. They share one build directory: the build type only
+All of them use `$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake` as the toolchain file
+and write `compile_commands.json`. Build the `avif` one with `cmake --build build-avif --config Release --parallel`. The first three share one build directory: the build type only
 matters for single-config generators (Ninja, Makefiles), and switching between `debug`
 and `release` reconfigures the same `build/`.
 

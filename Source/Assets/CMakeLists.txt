@@ -7,6 +7,15 @@ add_library(Assets STATIC
     GoldenJson.cpp    # tolerance files
     ImageWriter.cpp   # the one stb_image_write implementation (PNG output for the tools)
     MeshBvh.cpp
+    # Display-referred picture export (PNG 16, TIFF, JPEG XL, AVIF) with colour spaces.
+    ColorSpace.cpp
+    IccProfile.cpp
+    ImageWrite.cpp
+    ImageWritePng.cpp
+    ImageWriteTiff.cpp
+    ImageWriteJxl.cpp
+    ImageReadBack.cpp
+    TiffMemory.cpp
 )
 target_include_directories(Assets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 # PostProcessCore/OutputDither.h (header only) includes Post/PostDither.hlsli from Shaders/.
@@ -40,4 +49,15 @@ else()
     find_library(BHR_JXL_THREADS_LIBRARY NAMES jxl_threads REQUIRED)
     target_include_directories(Assets PRIVATE ${BHR_JXL_INCLUDE_DIR})
     target_link_libraries(Assets PRIVATE ${BHR_JXL_THREADS_LIBRARY} ${BHR_JXL_LIBRARY})
+endif()
+
+# AVIF (libavif + aom) is optional: aom makes the first dependency build much longer.
+# Enable both the vcpkg feature and the code: -DVCPKG_MANIFEST_FEATURES=avif -DBHR_EXPORT_AVIF=ON
+# (the "avif" configure preset sets both).
+option(BHR_EXPORT_AVIF "AVIF picture export through libavif + aom (long first dependency build)" OFF)
+if(BHR_EXPORT_AVIF)
+    find_package(libavif CONFIG REQUIRED)
+    target_sources(Assets PRIVATE ImageWriteAvif.cpp)
+    target_link_libraries(Assets PRIVATE avif)
+    target_compile_definitions(Assets PUBLIC BHR_EXPORT_AVIF)
 endif()
