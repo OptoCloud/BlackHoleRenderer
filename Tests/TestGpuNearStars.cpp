@@ -146,3 +146,70 @@ TEST(GpuShaders, NearStarsAreReadFromTheirBuffer)
     fmt::print("[ NEARSTAR ] {} stars, {} queries, worst relative deviation {:.2e}\n", stars.size(), dirs.size(),
                 worst);
 }
+
+// Stars built at one position, seen from another: the shader subtracts the observer's
+// displacement (the gate in Universe/NearStarGate.h keeps the buffer instead of rebuilding), so
+// a star appears in the direction and at the distance of p - shift, with the brightness of that
+// distance, and a star pushed past the near radius by the move is dropped (the hashed stars own
+// it). Same closed form as above, with the star's apparent direction and distance after the move.
+TEST(GpuShaders, NearStarsSeenFromAShiftedObserver)
+{
+    REQUIRE_GPU();
+    const double sigma = 1.0e-3, temp = 5772.0, nearPc = 20.0;
+    const DVec3 shift(0.03, -0.02, 0.01);
+    const double drift = std::sqrt(0.03 * 0.03 + 0.02 * 0.02 + 0.01 * 0.01) / 2.0;   // nearest star at 2 pc
+    struct Placed { DVec3 dir; double dist, lum; };
+    const std::vector<Placed> placed = {
+        {Unit(1.0, 0.03, 0.02), 2.0, 1e8},   {Unit(-1.0, 0.4, -0.3), 3.0, 2e8}, {Unit(0.2, 1.0, -0.5), 4.0, 3e8},
+        {Unit(0.1, -1.0, 0.7), 5.0, 4e8},    {Unit(-0.6, 0.2, 1.0), 6.0, 5e8},  {Unit(0.3, -0.4, -1.0), 7.0, 6e8},
+        {Unit(0.5, 0.5, 0.1), 19.99, 7e8},   // inside nearPc after the move or not: decided below from p - shift
+        {Unit(-0.5, 0.2, 0.4), 20.01, 7e8},
+    };
+    std::vector<TestStar> stars;
+    for (const Placed& p : placed) stars.push_back({p.dir, p.dist, p.lum, false});
+    const NearStarBuffer packed = Pack(stars, temp);
+
+    GpuContext& gpu = GpuContext::Get();
+    auto buf = gpu.MakeAddressBuffer(packed.ByteSize());
+    if (!buf.address) GTEST_SKIP() << "no bufferDeviceAddress";
+    packed.Write(buf.mapped);
+
+    std::vector<In> in;
+    std::vector<DVec3> apparent;
+    std::vector<double> dist;
+    for (const Placed& p : placed)
+    {
+        const DVec3 rel(p.dir.x * p.dist - shift.x, p.dir.y * p.dist - shift.y, p.dir.z * p.dist - shift.z);
+        const double d = std::sqrt(rel.x * rel.x + rel.y * rel.y + rel.z * rel.z);
+        apparent.push_back(DVec3(rel.x / d, rel.y / d, rel.z / d));
+        dist.push_back(d);
+        In c;
+        c.v[0] = {rel.x / d, rel.y / d, rel.z / d, sigma};
+        c.v[1] = {3.0, -2.0, 1.0, 1.0};
+        c.v[2] = {nearPc, static_cast<double>(packed.bins), static_cast<double>(buf.address & 0xffffffffull),
+                  static_cast<double>(buf.address >> 32)};
+        c.v[3] = {shift.x, shift.y, shift.z, drift};
+        in.push_back(c);
+    }
+    const auto out = gpu.Run(TEST_NEARSTAR, in);
+    gpu.Free(buf);
+
+    double C[3] = {0, 0, 0};
+    for (size_t q = 0; q < placed.size(); ++q)
+    {
+        const double R = NearStarRadiusPc(placed[q].lum, temp);
+        const double angR = R / dist[q], v = sigma * sigma + 0.25 * angR * angR;
+        const double shape = angR * angR / v;
+        if (dist[q] > nearPc)
+        {
+            for (int k = 0; k < 3; ++k)
+                EXPECT_EQ(out[q].v[0][k], 0.0) << "star " << q << " is beyond the near radius after the move";
+            continue;
+        }
+        for (int k = 0; k < 3; ++k)
+        {
+            if (q == 0) { C[k] = out[q].v[0][k] / shape; ASSERT_GT(C[k], 0.0) << "the first star was not drawn"; }
+            EXPECT_NEAR(out[q].v[0][k] / (C[k] * shape), 1.0, 2e-3) << "star " << q << " channel " << k;
+        }
+    }
+}

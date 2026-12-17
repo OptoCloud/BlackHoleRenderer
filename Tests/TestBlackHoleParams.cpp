@@ -242,7 +242,7 @@ TEST(ToGpu, IntegratorParams)
 
 TEST(ToGpu, SizeIs256Bytes)
 {
-    EXPECT_EQ(sizeof(GpuBlackHole), 320u);   // 20 vec4; mirror of Shaders/BlackHole/BlackHoleCommon.hlsl
+    EXPECT_EQ(sizeof(GpuBlackHole), 336u);   // 21 vec4; mirror of Shaders/BlackHole/BlackHoleCommon.hlsl
 }
 
 TEST(ToGpu, VolumetricDiskIsTheDefaultAndPacksClamped)

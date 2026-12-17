@@ -102,7 +102,8 @@ void main(uint3 id : SV_DispatchThreadID)
         // A pixel covers g times the sky's angle in the rest frame (aberration squeezes the sky
         // ahead into few pixels): the footprint grows with it, so stars blend into glow there.
         float  skyRad = min(0.5 * length(dx) * skyG, 3.0);
-        float3 stars = StarfieldSky(bh.starfieldOrigin.xyz, rayDir, skyRad, bh.starfield0, bh.starfield1, bh.starfieldNear)
+        float3 stars = StarfieldSky(bh.starfieldOrigin.xyz, rayDir, skyRad, bh.starfield0, bh.starfield1, bh.starfieldNear,
+                              bh.starfieldNearShift)
                      + SkySun(rayDir, skyRad, bh.sunDirSize, bh.sunColor);
         OutputImage[id.xy] = float4(SkyDopplerKS(stars + glow, skyG, bh.diskLook3.w), 1.0);
         return;

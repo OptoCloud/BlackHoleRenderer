@@ -155,3 +155,127 @@ TEST(StarStaleness, Float32ObserverOriginQuantisesParallaxNearTheSun)
     EXPECT_LT(jumpHash, 0.2 * kPixelEps);    // 0.03 px: invisible
     EXPECT_LT(0.5 * jumpNear, 2.0 * kPixelEps);
 }
+
+// ---- the near-star gate (Universe/NearStarGate.h) ----
+
+#include "Universe/NearStarGate.h"
+#include "Universe/NearStars.h"
+
+#include <vector>
+
+using namespace bhr;
+using namespace bhr::universe;
+
+TEST(NearStarGate, RebuildsOnFirstUseSetChangeAndOffsetPastTheBudget)
+{
+    NearStarGate gate;
+    NearStarGate::Set set;
+    set.seed = 7; set.radiusPc = 15000.0; set.densityMul = 1.0;
+    const DVec3 cam(8200.0, 0.0, 20.0);
+    EXPECT_TRUE(gate.NeedsBuild(set, cam));
+    gate.Built(set, cam, 1.5);
+    const double budget = gate.BudgetPc();
+    EXPECT_NEAR(budget, NearStarGate::Margin(), 1e-15);          // nearest beyond 1.3 pc: the shell-0 budget
+    EXPECT_FALSE(gate.NeedsBuild(set, cam));
+    EXPECT_FALSE(gate.NeedsBuild(set, cam + DVec3(0.9 * budget, 0.0, 0.0)));
+    EXPECT_TRUE(gate.NeedsBuild(set, cam + DVec3(1.1 * budget, 0.0, 0.0)));
+    NearStarGate::Set other = set;
+    other.seed = 8;
+    EXPECT_TRUE(gate.NeedsBuild(other, cam));
+    other = set; other.densityMul = 2.0;
+    EXPECT_TRUE(gate.NeedsBuild(other, cam));
+    EXPECT_TRUE(gate.NeedsBuild(set, DVec3(std::nan(""), 0.0, 0.0)));
+    // A close star shrinks the budget in proportion (the bin margin applies to the nearest one).
+    gate.Built(set, cam, 0.1);
+    EXPECT_NEAR(gate.BudgetPc(), 0.5 * kBinEps * 0.1, 1e-15);
+    // Nothing nearby, or no star at all and the camera stays put: still one build.
+    gate.Built(set, cam, 0.0);
+    EXPECT_FALSE(gate.NeedsBuild(set, cam));
+    EXPECT_TRUE(gate.NeedsBuild(set, cam + DVec3(1e-9, 0.0, 0.0)));
+}
+
+// The shift is the displacement rotated into the tier frame, the same rotation the stars get.
+TEST(NearStarGate, ShiftIsTheRotatedDisplacement)
+{
+    NearStarGate gate;
+    NearStarGate::Set set;
+    set.modelToTier = glm::dmat3(0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0);    // 90 degrees about z
+    const DVec3 ref(1.0, 2.0, 3.0);
+    gate.Built(set, ref, 2.0);
+    const DVec3 s = gate.Shift(ref + DVec3(0.01, 0.0, 0.0));
+    const DVec3 e = set.modelToTier * DVec3(0.01, 0.0, 0.0);
+    EXPECT_NEAR(s.x, e.x, 1e-15);
+    EXPECT_NEAR(s.y, e.y, 1e-15);
+    EXPECT_NEAR(s.z, e.z, 1e-15);
+}
+
+// Gated frames show what rebuilding every frame would: for observers anywhere within the budget
+// of the build, every star of a fresh build (radius r) is in the stale one (radius r + margin) at
+// its shifted position, and sits within the bin margin of its bin.
+TEST(NearStarGate, StaleBuildHoldsEveryStarOfAFreshOne)
+{
+    const Galaxy mw = MilkyWay();
+    const glm::dmat3 m = GalaxyToTier(mw);
+    const DVec3 ref(8200.0, 0.0, 20.0);
+    constexpr double r = 30.0;
+
+    NearStarField stale;
+    NearStarBuffer base;
+    stale.Build(mw, ref, m, r + NearStarGate::Margin(), kNearStarBins, base);
+    double nearest = 1e30;
+    for (uint32_t i = 0; i < base.count; ++i)
+    {
+        const float* p = &base.stars[static_cast<size_t>(i) * 8];
+        nearest = std::min(nearest, std::sqrt(double(p[0]) * p[0] + double(p[1]) * p[1] + double(p[2]) * p[2]));
+    }
+    NearStarGate gate;
+    NearStarGate::Set set{mw.seed, mw.radiusPc, mw.densityMul, m};
+    gate.Built(set, ref, nearest);
+    ASSERT_GT(gate.BudgetPc(), 0.0);
+
+    const std::vector<DVec3> moves = {DVec3(1, 0, 0), DVec3(0, -1, 0), DVec3(0.3, 0.5, -0.8), DVec3(-0.6, 0.1, 0.2)};
+    for (const DVec3& dir : moves)
+    {
+        const DVec3 cam = ref + dir / std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z) * (0.99 * gate.BudgetPc());
+        ASSERT_FALSE(gate.NeedsBuild(set, cam));
+        const DVec3 shift = gate.Shift(cam);
+
+        NearStarField fresh;
+        NearStarBuffer now;
+        fresh.Build(mw, cam, m, r, kNearStarBins, now);
+        std::vector<DVec3> staleRel;
+        for (uint32_t i = 0; i < base.count; ++i)
+        {
+            const float* p = &base.stars[static_cast<size_t>(i) * 8];
+            const DVec3 q(p[0] - shift.x, p[1] - shift.y, p[2] - shift.z);
+            if (std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z) <= r) staleRel.push_back(q);
+        }
+        EXPECT_EQ(staleRel.size(), static_cast<size_t>(now.count));
+        size_t missing = 0;
+        for (uint32_t i = 0; i < now.count; ++i)
+        {
+            const float* p = &now.stars[static_cast<size_t>(i) * 8];
+            bool found = false;
+            for (const DVec3& q : staleRel)
+                if (std::abs(q.x - p[0]) < 2e-3 && std::abs(q.y - p[1]) < 2e-3 && std::abs(q.z - p[2]) < 2e-3) { found = true; break; }
+            missing += found ? 0 : 1;
+        }
+        EXPECT_EQ(missing, 0u);
+    }
+}
+
+TEST(NearStarGate, DriftBoundIsDisplacementOverNearestAndAtMostHalfTheBinMargin)
+{
+    NearStarGate gate;
+    NearStarGate::Set set;
+    const DVec3 ref(5.0, 6.0, 7.0);
+    for (double nearest : {0.05, 1.3, 4.0, 40.0})
+    {
+        gate.Built(set, ref, nearest);
+        const DVec3 cam = ref + DVec3(0.999 * gate.BudgetPc(), 0.0, 0.0);
+        EXPECT_FALSE(gate.NeedsBuild(set, cam));
+        EXPECT_LE(gate.DriftRad(cam), 0.5 * kBinEps * (1.0 + 1e-12));
+        EXPECT_NEAR(gate.DriftRad(ref + DVec3(0.0, 0.5 * gate.BudgetPc(), 0.0)), 0.5 * gate.BudgetPc() / nearest, 1e-15);
+    }
+    EXPECT_EQ(gate.DriftRad(ref), 0.0);
+}

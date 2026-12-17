@@ -191,10 +191,10 @@ TEST(JsonRoundTrip, EveryBlackHoleParamsFieldSurvives)
 // Every member of the struct is either written (one key each; objColor is one key for its 3
 // elements, which the arity counts one by one) or one of the runtime-only members, which are
 // never saved: cameraVel, starfieldObserverPc, starfieldNearAddress, starfieldNearRadiusPc,
-// starfieldNearBins. A new member fails here until it gets a table entry (or joins the list).
+// starfieldNearBins, starfieldNearShiftPc, starfieldNearDriftRad. A new member fails here until it gets a table entry (or joins the list).
 TEST(JsonRoundTrip, BlackHoleParamsTableCoversTheStruct)
 {
-    constexpr std::size_t kRuntimeOnly = 5;
+    constexpr std::size_t kRuntimeOnly = 7;
     constexpr std::size_t kObjColorExtra = 2;
     const json def = ParamsJson(BlackHoleParams{});
     ASSERT_TRUE(def.contains("objColor"));

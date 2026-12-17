@@ -18,7 +18,8 @@
 float3 SampleSkyKS(TextureCube<float4> cube, SamplerState smp, float3 dir, float radius, float lod, GpuBlackHole bh)
 {
     if (bh.starfield0.w > 0.5)
-        return StarfieldSky(bh.starfieldOrigin.xyz, dir, radius, bh.starfield0, bh.starfield1, bh.starfieldNear)
+        return StarfieldSky(bh.starfieldOrigin.xyz, dir, radius, bh.starfield0, bh.starfield1, bh.starfieldNear,
+                           bh.starfieldNearShift)
              + SkySun(dir, radius, bh.sunDirSize, bh.sunColor);
     if (BH_SkyProcedural(bh))
         return SkyColorFull(dir, radius, bh.skyLook, bh.sunDirSize, bh.sunColor);
@@ -60,7 +61,7 @@ float3 SampleStarfieldPixelKS(float3 dir, SfKernel K, GpuBlackHole bh, float pT)
     // Footprint for the point / glow split of the far stars: a quarter pixel, the value the
     // full render used with its four sub-samples (so the far stars look as they did).
     return ShiftSkyKS(StarfieldSkyK(bh.starfieldOrigin.xyz, dir, 0.25 * K.pxSky, K, bh.starfield0, bh.starfield1,
-                                    bh.starfieldNear), bh, pT);
+                                    bh.starfieldNear, bh.starfieldNearShift), bh, pT);
 }
 
 float3 SampleSunShiftedKS(float3 dir, float radius, GpuBlackHole bh, float pT)

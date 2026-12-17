@@ -327,7 +327,7 @@ uint NearStarBin(float3 d, int bins)
 // footprint = the ray's footprint radius on the sky (rad): it splits the far stars between
 // points and glow. K = how a point star lands in the image (SfKernel).
 float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, float4 params0, float4 params1,
-                     float4 nearStars)
+                     float4 nearStars, float4 nearShift = float4(0.0, 0.0, 0.0, 0.0))
 {
     float  gain   = params0.y;
     uint   seed   = (uint) params0.z;
@@ -537,7 +537,9 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
         int    nb    = int(nearStars.y);
         uint64_t base = (uint64_t(asuint(nearStars.w)) << 32) | uint64_t(asuint(nearStars.z));
         uint64_t starBase = base + uint64_t(((uint(6 * nb * nb + 2) + 3u) / 4u) * 16u);
-        float  pad   = min(K.cull + 0.001, 0.03);
+        // nearShift.w: the most a star's direction can have drifted from its bin since the build (rad); the
+        // bins the ray reads widen by it so a star that crossed its bin's edge is still found.
+        float  pad   = min(K.cull + 0.001, 0.03) + nearShift.w;
         float3 e1    = normalize(cross(dir, abs(dir.z) < 0.9 ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0)));
         float3 e2    = cross(dir, e1);
         uint   seen[10];
@@ -558,10 +560,11 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
             [loop] for (uint si = s0; si < s1; ++si)
             {
                 float4 A = vk::RawBufferLoad<float4>(starBase + uint64_t(si) * 32ull, 16);
-                float3 v = A.xyz;
+                float3 v = A.xyz - nearShift.xyz;     // stored from where the stars were built; the observer has moved on
                 float  t = dot(v, dir);
                 if (t <= 0.0) continue;
                 float  d = length(v);
+                if (d > nearStars.x) continue;    // the build covers a margin past the radius; the hashed stars own it
                 float3 w = v - t * dir;
                 float  theta = atan2(length(w), t);
                 float  Tk = vk::RawBufferLoad<float>(starBase + uint64_t(si) * 32ull + 16ull, 4);
@@ -582,10 +585,11 @@ float3 StarfieldSkyK(float3 originPc, float3 dir, float footprint, SfKernel K, f
 
 // The sky along one ray: every star seen through an isotropic Gaussian of the ray's
 // footprint (sigma = SF_PSF x footprint) around dir.
-float3 StarfieldSky(float3 originPc, float3 dir, float footprint, float4 params0, float4 params1, float4 nearStars)
+float3 StarfieldSky(float3 originPc, float3 dir, float footprint, float4 params0, float4 params1, float4 nearStars,
+                    float4 nearShift = float4(0.0, 0.0, 0.0, 0.0))
 {
     return StarfieldSkyK(originPc, dir, footprint, SfKernelPoint(dir, max(SF_PSF * footprint, 1e-9)), params0,
-                         params1, nearStars);
+                         params1, nearStars, nearShift);
 }
 
 #endif // FLATSPACE_STARFIELD_HLSLI

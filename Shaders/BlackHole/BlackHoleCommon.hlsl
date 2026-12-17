@@ -32,6 +32,7 @@ struct GpuBlackHole
     float4 starfieldOrigin;   // xyz = the hole's position in the field (pc), w = unused
     float4 starfieldNear;     // generated stars near the camera (Universe/NearStars.h): x = radius pc (0 = off),
                               // y = bins per cube face side, z/w = low/high 32 bits of the buffer address
+    float4 starfieldNearShift; // xyz = the observer's displacement from where the near stars were built (pc), w = bound of the drift of any star's direction (rad)
 };
 
 // Accessors.

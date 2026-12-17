@@ -25,12 +25,16 @@ void UpdateUniverseNav(Scene& scene, BlackHoleParams& bp, NearStarStream& nearSt
     bp.starfieldNearAddress = 0;
     bp.starfieldNearRadiusPc = 0.0f;
     bp.starfieldNearBins = 0;
+    bp.starfieldNearShiftPc = DVec3(0.0);
+    bp.starfieldNearDriftRad = 0.0;
     if (bp.skyProcedural && nearStars.Ready() && nearStarsOn)
     {
         double radius = 0.0;
+        DVec3  shift(0.0);
+        double drift = 0.0;
         static const universe::Galaxy mw = universe::MilkyWay();   // constant: built once
         const uint64_t addr = nearStars.Update(mw, scene.nav.GalaxyModelPositionPc(),
-                                                 scene.nav.GalaxyToTierMatrix(), radius);
+                                                 scene.nav.GalaxyToTierMatrix(), radius, shift, drift);
         static const bool nearDebug = EnvFlag("BHR_NEAR_DEBUG");
         if (nearDebug)
         {
@@ -48,6 +52,8 @@ void UpdateUniverseNav(Scene& scene, BlackHoleParams& bp, NearStarStream& nearSt
             bp.starfieldNearAddress  = addr;
             bp.starfieldNearRadiusPc = static_cast<float>(radius);
             bp.starfieldNearBins     = universe::kNearStarBins;
+            bp.starfieldNearShiftPc  = shift;
+            bp.starfieldNearDriftRad = drift;
         }
     }
 }

@@ -12,9 +12,9 @@
 //
 // Three tolerances (angles in rad, apparent, camera frame):
 //   kPixelEps  a point whose direction is cached as a value: a quarter pixel (1 mrad / px).
-//   kBinEps    the margin of a direction bin: a star may leave its bin by this much before a
-//              ray that looks into the bin and its neighbours can miss it (NearStars.h: bins
-//              of 0.098 rad, a 5 sigma + 0.001 rad read margin).
+//   kBinEps    the angle a star's direction may drift from the one it was binned at, when the
+//              reader widens the bins it looks into by that drift (NearStars.h: bins of 0.098
+//              rad; the 3 x 3 read then spans at most 0.03 + kBinEps / 2 per step, under a bin).
 //   kFluxTol   a smooth cached value (glow): half an 8-bit code value, relative.
 //
 // Frame times are ship (proper) times; divide by the ship's timeRate for wall time.

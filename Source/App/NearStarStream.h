@@ -4,8 +4,10 @@
 //
 // A ring of host-visible buffers. The stars within a radius of the camera are built
 // (Universe/NearStars.h) into the next slot only when the camera, the galaxy or the frame
-// matrix changed; otherwise the previous address is returned and nothing is built or
-// uploaded. The address goes to the shaders through the black-hole parameters (BlackHoleParams
+// matrix changed, or the camera moved past the gate's budget (Universe/NearStarGate.h: stars
+// are stored relative to the build position and the shader subtracts the displacement, so a
+// small move needs no rebuild); otherwise the previous address is returned and nothing is
+// built or uploaded. The address goes to the shaders through the black-hole parameters (BlackHoleParams
 // starfieldNear*), so it must stay the same while the stars do: the trace restarts when the
 // parameters change. Shaders read the buffer by address: no descriptor binding.
 //
@@ -21,6 +23,7 @@
 
 #include "Renderer/Buffer.h"
 #include "Renderer/FrameResources.h"
+#include "Universe/NearStarGate.h"
 #include "Universe/NearStars.h"
 
 namespace bhr {
@@ -63,33 +66,42 @@ public:
     // Builds the stars around `cameraModelPc` into the next slot (only when the inputs changed
     // since the last call) and returns the buffer's address (0 = nothing to draw: leave the
     // starfield to its own stars). `radiusOut` is the radius the stars cover (smaller than
-    // kRadiusPc if the density would not fit).
+    // kRadiusPc if the density would not fit). `shiftOut` is the camera's displacement from the
+    // position the stars were built at (tier frame, pc; zero right after a build): the shader
+    // subtracts it from the stored positions; `driftOut` bounds the angle any star moved (rad).
     uint64_t Update(const universe::Galaxy& g, const DVec3& cameraModelPc,
-                    const glm::dmat3& modelToTier, double& radiusOut)
+                    const glm::dmat3& modelToTier, double& radiusOut, DVec3& shiftOut, double& driftOut)
     {
         radiusOut = 0.0;
+        shiftOut  = DVec3(0.0);
+        driftOut  = 0.0;
         if (!m_ready)
             return 0;
-        const Key key{g.seed, g.radiusPc, g.densityMul, cameraModelPc, modelToTier};
-        if (m_haveKey && SameKey(key, m_key))
+        const universe::NearStarGate::Set set{g.seed, g.radiusPc, g.densityMul, modelToTier};
+        if (!m_gate.NeedsBuild(set, cameraModelPc))
         {
             radiusOut = m_cachedRadius;
+            shiftOut  = m_gate.Shift(cameraModelPc);
+            driftOut  = m_gate.DriftRad(cameraModelPc);
             return m_cachedAddr;
         }
-        m_key     = key;
-        m_haveKey = true;
         m_cachedRadius = 0.0;
         m_cachedAddr   = 0;
+        m_gate.Built(set, cameraModelPc, 0.0);     // a failed build below stays failed until the camera moves
+        // The build covers a margin past the drawn radius, so every star inside the drawn ball
+        // stays in it while the camera stays within the gate's budget.
+        const double margin = universe::NearStarGate::Margin();
         double r = kRadiusPc;
         for (int attempt = 0; attempt < 8; ++attempt)
         {
-            m_field.Build(g, cameraModelPc, modelToTier, r, universe::kNearStarBins, m_set);
+            m_field.Build(g, cameraModelPc, modelToTier, r + margin, universe::kNearStarBins, m_set);
             if (m_set.count <= kMaxStars)
                 break;
             r *= 0.7;                       // too dense here (the bulge): a smaller ball
         }
         if (m_set.count > kMaxStars || (m_set.count == 0 && glm::length(cameraModelPc) > 1.3 * g.radiusPc + 2.0 * kRadiusPc))
             return 0;
+        m_gate.Built(set, cameraModelPc, std::min(NearestPc(), r + margin));
         m_slot = (m_slot + 1) % m_buf.size();
         void* dst = m_buf[m_slot].Map(m_allocator);
         m_set.Write(dst);
@@ -120,20 +132,6 @@ public:
     }
 
 private:
-    struct Key
-    {
-        uint64_t   seed;
-        double     radiusPc;
-        double     densityMul;
-        DVec3      camera;
-        glm::dmat3 modelToTier;
-    };
-    static bool SameKey(const Key& a, const Key& b)
-    {
-        return a.seed == b.seed && a.radiusPc == b.radiusPc && a.densityMul == b.densityMul &&
-               a.camera == b.camera && a.modelToTier == b.modelToTier;
-    }
-
     static VkDeviceSize TableBytes()
     {
         const size_t words = static_cast<size_t>(6) * universe::kNearStarBins * universe::kNearStarBins + 2;
@@ -148,8 +146,7 @@ private:
     universe::NearStarBuffer m_set;
     bool m_ready = false;
 
-    Key      m_key{};
-    bool     m_haveKey      = false;
+    universe::NearStarGate m_gate;
     size_t   m_slot         = 0;
     double   m_cachedRadius = 0.0;
     uint64_t m_cachedAddr   = 0;
