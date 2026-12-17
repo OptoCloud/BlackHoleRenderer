@@ -28,6 +28,7 @@ add_executable(BlackHoleTests
     TestUniverseNav.cpp
     TestUnitCosts.cpp
     TestUniverseNearStars.cpp
+    TestUniverseStaleness.cpp
     TestUniverseObjectId.cpp
     TestUniverseLevelSelect.cpp
     TestUniverseActiveSet.cpp
@@ -83,6 +84,9 @@ add_executable(BlackHoleTests
     TestGpuPost.cpp
     # GPU swapchain encode pass vs the closed forms; the 8-bit display pass vs its old source.
     TestGpuDisplay.cpp
+    # Golden-image compare: the library on synthetic images (CPU) and the full-render scenes (GPU).
+    TestGolden.cpp
+    TestGpuGolden.cpp
     # VHS record/playback chain (CPU reference).
     TestVhs.cpp
     # VR hidden-area mask rasteriser (header-only, CPU).
@@ -105,7 +109,11 @@ target_link_libraries(BlackHoleTests PRIVATE GTest::gtest_main AppCore UI Utils 
 target_compile_definitions(BlackHoleTests PRIVATE
     BHR_SHADER_TEST_SPV="${CMAKE_BINARY_DIR}/Shaders/Tests/ShaderTests.spv"
     BHR_SHADER_DIR="${CMAKE_BINARY_DIR}/Shaders"
-    BHR_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Fixtures")
+    BHR_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Fixtures"
+    BHR_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Golden")
+if(TARGET BlackHoleRenderer)
+    target_compile_definitions(BlackHoleTests PRIVATE BHR_GOLDEN_RENDERER="$<TARGET_FILE:BlackHoleRenderer>")
+endif()
 if(TARGET Shaders)
     add_dependencies(BlackHoleTests Shaders)
 endif()
