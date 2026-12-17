@@ -1,7 +1,7 @@
 find_program(DXC_EXECUTABLE dxc HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin")
 
 if(NOT DXC_EXECUTABLE)
-    message(WARNING "DXC not found — shader compilation disabled. Install the Vulkan SDK or set VULKAN_SDK.")
+    message(WARNING "DXC not found â€” shader compilation disabled. Install the Vulkan SDK or set VULKAN_SDK.")
     return()
 endif()
 
@@ -35,9 +35,9 @@ function(compile_hlsl_compute SOURCE_FILE ENTRY_POINT)
 
     # Only a single-config Debug build drops optimisation. RelWithDebInfo used to as well,
     # which ran the fp64 integrator unoptimised and made any timing from such a build
-    # meaningless. Multi-config generators (Visual Studio) leave CMAKE_BUILD_TYPE empty and
+    # meaningless. Multi-config generators (Visual Studio) ignore CMAKE_BUILD_TYPE and
     # always get -O3: the .spv files are shared by every configuration.
-    if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    if(NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_BUILD_TYPE STREQUAL "Debug")
         list(APPEND DXC_FLAGS -Zi -Od)
     else()
         list(APPEND DXC_FLAGS -O3)
@@ -130,3 +130,20 @@ foreach(shader IN LISTS BHR_SHADERS)
 endforeach()
 
 add_custom_target(Shaders ALL DEPENDS ${ALL_SPIRV_OUTPUTS})
+
+# One writer for all programs, including incremental builds without a link.
+# Keep the manifest separate from the output tree: removed shaders may still
+# be present there from an earlier build.
+set(shader_manifest "${CMAKE_BINARY_DIR}/ShaderDeps/outputs.txt")
+list(JOIN ALL_SPIRV_OUTPUTS "\n" manifest_text)
+file(CONFIGURE OUTPUT "${shader_manifest}" CONTENT "@manifest_text@" @ONLY)
+set(shader_runtime "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+if(CMAKE_CONFIGURATION_TYPES)
+    string(APPEND shader_runtime "/$<CONFIG>")
+endif()
+add_custom_target(ShadersCopy ALL
+    COMMAND "${CMAKE_COMMAND}" "-Dmanifest=${shader_manifest}" "-Dsource=${SHADER_OUTPUT_DIR}"
+            "-Ddest=${shader_runtime}/Shaders" -P "${CMAKE_CURRENT_LIST_DIR}/StageShaders.cmake"
+    COMMENT "Staging compiled shaders"
+    VERBATIM)
+add_dependencies(ShadersCopy Shaders)

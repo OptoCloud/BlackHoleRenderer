@@ -1,0 +1,18 @@
+# Only touch changed outputs. Running this small check on every build also
+# repairs a missing runtime file without compiling or linking again.
+cmake_minimum_required(VERSION 3.25)
+if(NOT manifest OR NOT source OR NOT dest OR NOT EXISTS "${manifest}")
+    message(FATAL_ERROR "Shader staging requires a manifest, source and destination")
+endif()
+file(STRINGS "${manifest}" outputs)
+file(GLOB_RECURSE stale LIST_DIRECTORIES false "${dest}/*.spv")
+foreach(spv IN LISTS outputs)
+    file(RELATIVE_PATH rel "${source}" "${spv}")
+    get_filename_component(dir "${dest}/${rel}" DIRECTORY)
+    file(MAKE_DIRECTORY "${dir}")
+    file(COPY_FILE "${spv}" "${dest}/${rel}" ONLY_IF_DIFFERENT)
+    list(REMOVE_ITEM stale "${dest}/${rel}")
+endforeach()
+if(stale)
+    file(REMOVE ${stale})
+endif()

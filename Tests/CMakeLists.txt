@@ -136,6 +136,7 @@ target_compile_definitions(BlackHoleTests PRIVATE
     BHR_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Fixtures"
     BHR_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Golden")
 if(TARGET BlackHoleRenderer)
+    add_dependencies(BlackHoleTests BlackHoleRenderer)
     target_compile_definitions(BlackHoleTests PRIVATE BHR_GOLDEN_RENDERER="$<TARGET_FILE:BlackHoleRenderer>")
 endif()
 if(TARGET Shaders)

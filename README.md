@@ -152,3 +152,9 @@ docs/                     user and developer documentation
 ## License
 
 GNU General Public License v3.0. See [LICENSE](LICENSE).
+
+Release packages include third-party notices in `licenses/<port>.txt` for the vcpkg
+dependencies, including GLFW, GLM, Dear ImGui, ImPlot, FreeType, OpenVR, Native File
+Dialog Extended, Vulkan Memory Allocator, vk-bootstrap, SPIRV-Reflect, fmt, spdlog,
+nlohmann/json, CLI11, TinyGLTF, stb, OpenEXR, Imath, libpng, TIFF, JPEG XL and their
+dependencies. AVIF builds also include notices for libavif and its codec dependencies.

@@ -13,7 +13,7 @@ cmake --build build --config Release --parallel
 Without presets:
 
 ```
-cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake
 cmake --build build --config Release --parallel
 ```
 
@@ -48,8 +48,9 @@ Picture export codecs: libpng, tiff (only the `zip` feature: Deflate, no JPEG or
 libjxl, and with the manifest feature `avif` libavif with the aom encoder (optional: aom makes
 the first dependency build much longer; see the `avif` preset below).
 
-The Vulkan loader itself is not taken from vcpkg: CMake uses `find_package(Vulkan)`, and
-on Linux the system `libvulkan` from `/usr/lib64` or `/usr/lib` is preferred when present.
+Linux builds prefer the system `libvulkan` in `/usr/lib/<architecture>` (for example
+`/usr/lib/x86_64-linux-gnu`), `/usr/lib64` or `/usr/lib`. Otherwise the build links
+the loader found by `find_package(Vulkan)`.
 
 ## Presets
 
@@ -57,10 +58,10 @@ on Linux the system `libvulkan` from `/usr/lib64` or `/usr/lib` is preferred whe
 
 | Preset | Build directory | Build type |
 |---|---|---|
-| `default` | `build/` | not set (multi-config generators pick per build) |
+| `default` | `build/` | Release (multi-config generators pick per build) |
 | `debug` | `build/` | Debug |
 | `release` | `build/` | Release |
-| `avif` | `build-avif/` | not set; adds the vcpkg feature `avif` (libavif with aom) and `BHR_EXPORT_AVIF=ON`, the AVIF picture writer |
+| `avif` | `build-avif/` | Release; adds the vcpkg feature `avif` (libavif with aom) and `BHR_EXPORT_AVIF=ON`, the AVIF picture writer |
 
 All of them use `$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake` as the toolchain file
 and write `compile_commands.json`. Build the `avif` one with `cmake --build build-avif --config Release --parallel`. The first three share one build directory: the build type only
@@ -133,8 +134,10 @@ crashes on Debug builds of the CUDA targets; build them in Release.
 - Multi-config generators (Visual Studio): `build/bin/<Config>/`, for example
   `build/bin/Release/`.
 - Single-config generators (Ninja, Makefiles): `build/bin/`.
-- Shaders are compiled to `build/Shaders/` and copied after the build to
-  `<bin dir>/Shaders/`. `Assets/Menu` (the main-menu background) is copied to
+- Shaders are compiled to `build/Shaders/` and staged in `<bin dir>/Shaders/` by
+  `ShadersCopy`. This runs even without a relink, replaces changed files and removes
+  obsolete SPIR-V files. Use `python3 tools/check-shader-staging.py` with
+  Ninja and DXC to check incremental builds in a temporary project. `Assets/Menu` (the main-menu background) is copied to
   `<bin dir>/Assets/Menu`.
 
 **Run the programs from the bin directory.** Shaders are loaded from `Shaders/...`
@@ -207,9 +210,12 @@ Related layering: `Utils` has no Vulkan (`VK_CHECK` is `Renderer/VkCheck.h`); th
 settings (`PostProcessCore/PostSettings.h`) carry no per-pixel code, which only
 `PostKernels.h` brings in.
 
+Pushes to master and pull requests run the repository checks even for documentation
+changes. The Linux and Windows builds run for changes to build inputs, manual runs and releases.
+
 ## Packages and releases
 
-`cmake/Packaging.cmake` holds the install rules: `BlackHoleRenderer` and `PostProcessor` with `Shaders/`, `Assets/Menu`, `LICENSE` and `README.md` in one flat folder, plus the vcpkg DLLs on Windows. `cpack` builds the package from a configured and built tree:
+`cmake/Packaging.cmake` holds the install rules: `BlackHoleRenderer` and `PostProcessor` with `Shaders/`, `Assets/Menu`, `licenses/` (vcpkg notices), `LICENSE` and `README.md` in one flat folder, plus the vcpkg DLLs on Windows. `cpack` builds the package from a configured and built tree:
 
 ```
 cpack --config build/CPackConfig.cmake -C Release   # build/package/BlackHoleRenderer-<version>-<system>.zip or .tar.gz
@@ -222,7 +228,7 @@ git tag vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-`.github/workflows/release.yml` checks that the tag matches the CMake version, runs the full build and tests on both platforms (`build.yml`), and publishes a GitHub release with the Windows `.zip`, the Linux `.tar.gz`, `SHA256SUMS.txt` and generated notes. The Linux package needs the system Vulkan loader (`libvulkan1`), and the Windows package needs a GPU driver that installs `vulkan-1.dll`.
+`.github/workflows/release.yml` checks that the tag matches both the CMake and vcpkg versions, runs the full build and tests on both platforms (`build.yml`), and publishes a GitHub release with the Windows `.zip`, the Linux `.tar.gz`, `SHA256SUMS.txt` and generated notes. The Linux package needs the system Vulkan loader (`libvulkan1`), and the Windows package needs a GPU driver that installs `vulkan-1.dll`.
 
 ## Shader build notes
 

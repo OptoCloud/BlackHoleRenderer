@@ -296,6 +296,10 @@ jobs:
           cmake --build build --config Release --parallel
           ccache --show-stats
 
+      - name: Check incremental shader staging
+        if: runner.os == 'Linux'
+        run: python3 tools/check-shader-staging.py
+
       - name: Test
         # Unit tests. The CPU suites (math, Kerr-Schild, geodesics, camera, ship,
         # timeline, post-process) need no GPU. The GpuShaders suite runs the shipped
