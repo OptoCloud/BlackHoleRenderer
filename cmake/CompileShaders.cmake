@@ -113,6 +113,14 @@ set(BHR_SHADERS
     # GPU test harness kernels (Tests/TestGpuShaders.cpp), fp64 and fp32
     Tests/ShaderTests.hlsl
     Tests/ShaderTestsF32.hlsl
+    # StarfieldSky cost by part (Tests/TestGpuSkyCost.cpp)
+    Tests/SkyCostFull.hlsl
+    Tests/SkyCostNoNear.hlsl
+    Tests/SkyCostNoWalk.hlsl
+    Tests/SkyCostWalk.hlsl
+    Tests/SkyCostNoLattice.hlsl
+    Tests/SkyCostMarch.hlsl
+    Tests/SkyCostEmpty.hlsl
     # The 8-bit display pass as it was before the HDR headroom (Tests/TestGpuDisplay.cpp)
     Tests/PreviewDisplayGolden.hlsl
 )
