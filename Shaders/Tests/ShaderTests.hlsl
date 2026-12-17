@@ -22,6 +22,8 @@ static double g_hTol      = TEST_DEFAULT_H_TOL;
 #define KS_H_TOL      g_hTol
 static int    g_bisections = 10;
 #define KS_CROSS_BISECTIONS g_bisections
+static int    g_attempts = 0;          // RK4 attempts of the integrator (TEST_INTEGRATE, TEST_REJECT o2.x)
+#define KS_ON_ATTEMPT() (++g_attempts)
 
 #include "../BlackHole/GeodesicKS.hlsl"
 #include "../BlackHole/TetradKS.hlsl"
@@ -147,6 +149,7 @@ void main(uint3 id : SV_DispatchThreadID)
         KSResult r = IntegrateKS(in0.xyz, in1, in0.w, in2.x, in2.y, in2.z, in2.w, (int) in3.x, nothing);
         o0 = double4((double) r.outcome, (double) r.steps, r.closestR, (double) r.sweep);
         o1 = double4((double3) r.escapeDir, 0.0);
+        o2 = double4((double) g_attempts, 0.0, 0.0, 0.0);
     }
     else if (pushConsts.test == TEST_REDSHIFT)
     {
@@ -173,7 +176,8 @@ void main(uint3 id : SV_DispatchThreadID)
     else if (pushConsts.test == TEST_DISKCROSS)
     {
         // in0 = (pos, M), in1 = P (covariant), in2 = (a, rHorizon, rEscape, hInit),
-        // in3 = (crossing bisections, step cap scale, disk inner, disk outer). The thin disk is
+        // in3 = (crossing bisections, step cap scale, disk inner, disk outer); negative bisections
+        // = that many, with the drift tolerance 0 so every retry is rejected. The thin disk is
         // fully opaque (opacity scale 10 saturates it), prograde. The drift test never rejects, so
         // the steps are exactly the scaled caps. o0 = (outcome, steps, crossing
         // radius, sweep); o1 = (DiskRedshift at that radius, lambda = L_z / E, E, 0). The
@@ -186,8 +190,8 @@ void main(uint3 id : SV_DispatchThreadID)
         sc.diskOuter = in3.w;
         sc.diskLook  = float4(0.0, 0.0, 0.0, 10.0);
         g_stepScale  = in3.y;
-        g_hTol       = 1e30;
-        g_bisections = (int) in3.x;
+        g_hTol       = in3.x < 0.0 ? 0.0 : 1e30;
+        g_bisections = (int) abs(in3.x);
         KSResult r = IntegrateKS(in0.xyz, in1, in0.w, in2.x, in2.y, in2.z, in2.w, 20000, sc);
         double E      = in1[0];
         double lambda = -(in0.x * in1[2] - in0.y * in1[1]) / E;
@@ -206,6 +210,7 @@ void main(uint3 id : SV_DispatchThreadID)
         KSResult r = IntegrateKS(in0.xyz, in1, in0.w, in2.x, in2.y, in2.z, in2.w, (int) in3.x, nothing);
         o0 = double4((double) r.outcome, (double) r.steps, r.closestR, (double) r.sweep);
         o1 = double4((double3) r.escapeDir, 0.0);
+        o2 = double4((double) g_attempts, 0.0, 0.0, 0.0);
     }
     else if (pushConsts.test == TEST_CAPTURE)
     {

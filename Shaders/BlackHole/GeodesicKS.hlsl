@@ -36,6 +36,12 @@
 #define KS_CROSS_BISECTIONS 10
 #endif
 
+// Called once per RK4 attempt (accepted or rejected). Empty in the renderer; the GPU tests count
+// the attempts with it (each costs three RHS evaluations and a Hamiltonian).
+#ifndef KS_ON_ATTEMPT
+#define KS_ON_ATTEMPT()
+#endif
+
 #include "KerrSchildKS.hlsl"
 #include "CaptureKS.hlsl"
 #include "DiskPattern.hlsl"
@@ -366,6 +372,7 @@ KSResult IntegrateKS(double3 startPos, double4 P0, double M, double a,
         [loop] for (int retry = 0; retry < 9; ++retry)
         {
             nextX = X; nextP = P;
+            KS_ON_ATTEMPT();
             RK4StepK1KS(nextX, nextP, M, a, h, v, force);   // v, force = RhsKS(X, P) from above
             double newH  = HamiltonianKS(nextX.yzw, nextP, M, a);
             double drift = abs(newH - oldH);
