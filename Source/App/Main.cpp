@@ -4,6 +4,8 @@
 #include "Utils/Env.h"
 #include "Utils/Log.h"
 
+#include <fmt/format.h>
+
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -20,14 +22,14 @@ int main(int argc, char** argv)
 {
     try
     {
-        bhr::InitLogging();
-
+        // --help, --version, --display-info and a bad command line exit before the log file is
+        // opened: opening it truncates blackhole.log, the last real run's (or crash's) log.
         const char* const* args = argv;
         const auto parsed = bhr::ParseAppArgs(std::span(args, static_cast<size_t>(argc)), BHR_VERSION);
         if (const auto* quit = std::get_if<bhr::AppCommandLineExit>(&parsed))
         {
             std::fputs(quit->out.c_str(), stdout);
-            if (!quit->err.empty()) LOG_ERROR("{}", quit->err);
+            if (!quit->err.empty()) fmt::print(stderr, "error: {}\n", quit->err);
             return quit->code;
         }
         const auto& cl = std::get<bhr::AppCommandLine>(parsed);
@@ -37,6 +39,7 @@ int main(int argc, char** argv)
             std::fputs(bhr::FormatDisplayTable(bhr::EnumerateDisplays()).c_str(), stdout);
             return 0;
         }
+        bhr::InitLogging();
         const bhr::Application::HeadlessRequest& headless = cl.headless;
         const bool isHeadless = headless.kind != bhr::Application::HeadlessRequest::Kind::None;
         bhr::VrLaunch vr = cl.vr;

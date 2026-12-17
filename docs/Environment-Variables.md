@@ -20,7 +20,7 @@ main menu replaces the scene, so for scripted runs combine them with `--no-start
 | Variable | Value | Default | Effect |
 |---|---|---|---|
 | `BHR_SIZE` | `W,H`, 64..7680 x 64..4320 | 1920,1080 | Window size. `--size` sets this variable. |
-| `BHR_RENDER_SIZE` | `W,H`, 16..16384 | the window size | Offscreen render size; the window then shows a scaled preview. Takes precedence over a headless job's `--size`. Ignored in VR. |
+| `BHR_RENDER_SIZE` | `W,H` or `WxH`, 16..16384 | the window size | Offscreen render size; the window then shows a scaled preview. Takes precedence over a headless job's `--size`; a malformed value is ignored with a warning (the `--size` stays). Ignored in VR. |
 | `BHR_BG_DUTY` | 0.05..1 | 0.8 | Share of GPU time a background job in the GUI may use (the GUI slider goes down to 30 %). Headless jobs use `--duty` instead (default 1.0). |
 
 ## Launch and UI
@@ -29,7 +29,7 @@ main menu replaces the scene, so for scripted runs combine them with `--no-start
 |---|---|---|
 | `BHR_NOSTARTUP` | flag | Skip the main menu and start in the view (same as `--no-startup`). |
 | `BHR_UI` | `startup`, `fly` or `menu` | Force the GUI state at launch: the main menu, the view, or the view with the Adjustments panel open. |
-| `BHR_VR` | `1` or `sim` | Start in VR, or with the simulated headset (same as `--vr` / `--vr-sim`). See [VR](VR.md). |
+| `BHR_VR` | `1` or `sim` | Start in VR, or with the simulated headset (same as `--vr` / `--vr-sim`). Like those, an error (exit code 2) with a headless job. See [VR](VR.md). |
 | `BHR_SHOW_WINDOW` | flag | Headless jobs and `BHR_SHOT` runs show their window (preview and progress) instead of running hidden without taking the focus (same as `--show-window`). |
 
 ## Scene and camera

@@ -54,7 +54,7 @@ PostProcessor renders/default_4k.exr renders/default_4k_graded.exr --png renders
 | `--peak <nits>` | 1000 | For the HDR spaces: the peak (80..10000, at least the paper white); the composite rolls its highlights off to peak / paper white. |
 | `--show-window` | off | Show the window (preview and progress overlay) instead of running hidden. Same as `BHR_SHOW_WINDOW=1`. |
 
-`--vr` and `--vr-sim` cannot be combined with a headless job, `--render-still` not with
+`--vr`, `--vr-sim` and `BHR_VR` cannot be combined with a headless job, `--render-still` not with
 `--render-sequence`, and `--timeline` (a still's pose) not with `--render-sequence`. An
 unknown argument, a missing value or a malformed one (`--time soon`, `--size big`) prints
 the error and exits with code 2.

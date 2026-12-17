@@ -58,11 +58,20 @@ struct AppCommandLineExit
 
 using AppCommandLineResult = std::variant<AppCommandLine, AppCommandLineExit>;
 
-// Parses argv (args[0] is the program name). Reads BHR_NOSTARTUP and BHR_SHOW_WINDOW;
+// Parses argv (args[0] is the program name). Reads BHR_NOSTARTUP, BHR_SHOW_WINDOW and BHR_VR;
 // never prints and never exits.
 AppCommandLineResult ParseAppArgs(std::span<const char* const> args, std::string_view version);
 
 // "1920x1080" or "1920,1080" (positive integers, nothing else); nullopt otherwise.
 std::optional<CommandLineSize> ParseCommandLineSize(std::string_view s);
+
+// BHR_VR as the application reads it: "sim", or any value EnvFlag counts as on. False for
+// nullptr (unset). ParseAppArgs rejects it with a headless job, as it rejects --vr.
+[[nodiscard]] bool VrEnvRequested(const char* value);
+
+// The offscreen render size: BHR_RENDER_SIZE (`env`, "WxH" or "W,H") when it parses, else
+// `cli` (a headless --size; 0x0 when none). A malformed value is ignored with `warning` set,
+// so it never cancels --size.
+[[nodiscard]] CommandLineSize ResolveRenderSize(CommandLineSize cli, const char* env, std::string& warning);
 
 } // namespace bhr

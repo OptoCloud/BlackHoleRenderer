@@ -47,6 +47,7 @@ struct CleanEnv
 {
     ScopedEnv noStartup{"BHR_NOSTARTUP", nullptr};
     ScopedEnv showWindow{"BHR_SHOW_WINDOW", nullptr};
+    ScopedEnv vr{"BHR_VR", nullptr};
 };
 
 bhr::AppCommandLineResult Parse(std::initializer_list<const char*> flags)
@@ -217,6 +218,42 @@ TEST(AppCommandLine, VrSwitches)
     EXPECT_EQ(Ok({"--vr"}).vr, bhr::VrLaunch::SteamVR);
     EXPECT_EQ(Ok({"--vr-sim"}).vr, bhr::VrLaunch::Simulated);
     EXPECT_TRUE(Ok({"--vr", "--no-startup"}).noStartup);
+}
+
+TEST(AppCommandLine, VrEnvIsRejectedWithAHeadlessJobLikeVr)
+{
+    CleanEnv env;
+    for (const char* on : {"1", "sim", "yes"})
+    {
+        ScopedEnv vr("BHR_VR", on);
+        EXPECT_NE(Fail({"--render-still", "a.exr"}).err.find("BHR_VR"), std::string::npos) << on;
+        EXPECT_EQ(Fail({"--render-sequence", "t.json"}).code, 2) << on;
+        EXPECT_EQ(Ok({}).vr, bhr::VrLaunch::Off) << on;   // interactive: Application reads it
+    }
+    ScopedEnv off("BHR_VR", "0");
+    EXPECT_EQ(Ok({"--render-still", "a.exr"}).headless.kind, Kind::Still);
+    EXPECT_FALSE(bhr::VrEnvRequested(nullptr));
+    EXPECT_FALSE(bhr::VrEnvRequested("off"));
+}
+
+TEST(AppCommandLine, MalformedRenderSizeEnvKeepsTheCommandLineSize)
+{
+    using bhr::CommandLineSize;
+    const CommandLineSize cli{3840, 2160};
+    std::string warning;
+    EXPECT_EQ(bhr::ResolveRenderSize(cli, nullptr, warning), cli);
+    EXPECT_EQ(bhr::ResolveRenderSize(cli, "", warning), cli);
+    EXPECT_TRUE(warning.empty());
+    EXPECT_EQ(bhr::ResolveRenderSize(cli, "800,600", warning), (CommandLineSize{800, 600}));
+    EXPECT_EQ(bhr::ResolveRenderSize(cli, "800x600", warning), (CommandLineSize{800, 600}));
+    EXPECT_TRUE(warning.empty());
+    for (const char* bad : {"big", "800", "0,600", "800,600,3"})
+    {
+        warning.clear();
+        EXPECT_EQ(bhr::ResolveRenderSize(cli, bad, warning), cli) << bad;
+        EXPECT_NE(warning.find(bad), std::string::npos) << warning;
+    }
+    EXPECT_EQ(bhr::ResolveRenderSize({}, "big", warning), (CommandLineSize{}));   // no --size: none
 }
 
 TEST(AppCommandLine, InteractiveSizeIsTheWindowSize)

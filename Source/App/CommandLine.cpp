@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstdlib>
 #include <map>
 #include <sstream>
 
@@ -185,6 +186,8 @@ AppCommandLineResult ParseAppArgs(std::span<const char* const> args, std::string
     }
     if (r.headless.kind != Kind::None && r.vr != VrLaunch::Off)
         return Exit(2, {}, "--vr cannot be combined with a headless render");
+    if (r.headless.kind != Kind::None && VrEnvRequested(std::getenv("BHR_VR")))
+        return Exit(2, {}, "BHR_VR cannot be combined with a headless render (unset it or set it to 0)");
 
     if (*formatOpt || *colorOpt || *paperOpt || *peakOpt)
     {
@@ -228,6 +231,23 @@ AppCommandLineResult ParseAppArgs(std::span<const char* const> args, std::string
         r.windowSize = std::to_string(window.width) + "," + std::to_string(window.height);
     }
     return r;
+}
+
+bool VrEnvRequested(const char* value)
+{
+    if (!value || !*value) return false;
+    const std::string_view v = value;
+    return v == "sim" || EnvFlagValue(std::string(v)) == "true";
+}
+
+CommandLineSize ResolveRenderSize(CommandLineSize cli, const char* env, std::string& warning)
+{
+    if (!env || !*env)
+        return cli;
+    if (const auto size = ParseCommandLineSize(env))
+        return *size;
+    warning = std::string("BHR_RENDER_SIZE=") + env + " is not WxH or W,H: ignored";
+    return cli;
 }
 
 } // namespace bhr

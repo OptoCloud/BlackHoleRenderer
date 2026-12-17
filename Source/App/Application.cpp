@@ -20,6 +20,7 @@
 #include "App/Frame/TracerDeps.h"
 #include "App/Calibration.h"
 #include "App/Capture.h"
+#include "App/CommandLine.h"
 #include "App/State/Ship.h"
 
 #include <nlohmann/json.hpp>
@@ -125,14 +126,10 @@ void Application::Init()
     // Offscreen render size: a headless job's --size, or BHR_RENDER_SIZE=W,H. The
     // window then only shows a scaled preview and the progress overlay.
     {
-        unsigned rw = m_jobs.headless.width, rh = m_jobs.headless.height;
-        double wh[2];
-        if (EnvString("BHR_RENDER_SIZE"))
-        {
-            const bool ok = EnvNumbers("BHR_RENDER_SIZE", wh, 2) == 2 && wh[0] >= 1.0 && wh[1] >= 1.0;
-            rw = ok ? static_cast<unsigned>(std::min(wh[0], 1e6)) : 0u;
-            rh = ok ? static_cast<unsigned>(std::min(wh[1], 1e6)) : 0u;
-        }
+        std::string warning;
+        const auto [rw, rh] = ResolveRenderSize({m_jobs.headless.width, m_jobs.headless.height},
+                                                EnvString("BHR_RENDER_SIZE"), warning);
+        if (!warning.empty()) LOG_WARN("{}", warning);
         if (rw != 0 && rh != 0 && m_vrRequest == VRRequest::Off)
         {
             rendererOptions.renderExtent = {std::clamp(rw, 16u, 16384u), std::clamp(rh, 16u, 16384u)};

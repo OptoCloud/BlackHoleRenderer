@@ -30,7 +30,8 @@ options that exclude each other) or a failed headless job, 1 a fatal error (for 
 missing shader file).
 
 The log goes to the console and to `blackhole.log` in the working directory (rewritten
-on every start).
+on every start; `--help`, `--version`, `--display-info` and a rejected command line leave
+it alone).
 
 ## Main menu
 

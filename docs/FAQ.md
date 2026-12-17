@@ -68,7 +68,8 @@ The GPU shader tests need a Vulkan 1.3 device with fp64 shader support
 
 Relative to the working directory: screenshots in `screenshots/`, GUI renders in
 `renders/`, settings, key bindings and sessions in `user/`, the scheduler calibration in
-`calibration.json`, and the log in `blackhole.log` (overwritten on every start). See
+`calibration.json`, and the log in `blackhole.log` (overwritten on every start that opens
+a window). See
 [Running](Running.md).
 
 ## Why does the graded image never replace the render?
