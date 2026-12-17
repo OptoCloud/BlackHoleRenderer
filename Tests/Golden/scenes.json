@@ -1,0 +1,10 @@
+{
+ "size": "160x96",
+ "scenes": [
+  "disk",
+  "photon_ring",
+  "starfield",
+  "spin_high",
+  "spin_zero"
+ ]
+}

@@ -1,6 +1,9 @@
 add_library(Assets STATIC
     ImageLoader.cpp
     ExrWriter.cpp
+    ExrReader.cpp     # every EXR channel as floats (golden-image compare)
+    GoldenCompare.cpp # statistical per-channel image compare, derived tolerances
+    GoldenJson.cpp    # tolerance files
     ImageWriter.cpp   # the one stb_image_write implementation (PNG output for the tools)
     MeshBvh.cpp
 )

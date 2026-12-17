@@ -7,3 +7,7 @@ target_link_libraries(SkyPreview PRIVATE Sky Utils Assets BlackHole CLI11::CLI11
 # their effects now live once in the shared PostProcessCore, run on CUDA/CPU, and
 # are exposed by the standalone PostProcessor CLI (Source/PostProcessor).
 
+
+# GoldenTool: golden-image regression on EXR channels (derive tolerances from N renders, compare).
+add_executable(GoldenTool GoldenTool.cpp)
+target_link_libraries(GoldenTool PRIVATE Assets Utils CLI11::CLI11 fmt::fmt nlohmann_json::nlohmann_json)

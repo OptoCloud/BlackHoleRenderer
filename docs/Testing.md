@@ -60,6 +60,8 @@ Do not run the GPU suites while a long render is using the same GPU. They compet
 | `GpuShaders`, `GpuShadersF32` | TestGpuShaders.cpp, TestGpuIntegrator.cpp, TestGpuNearStars.cpp, TestGpuReconstruct.cpp, TestGpuWeakField.cpp | The shipped HLSL on the GPU, fp64 and fp32 ([below](#the-gpu-shader-harness)) | GPU |
 | `GpuDisplay` | TestGpuDisplay.cpp | The display pass with headroom 1 bit-identical to its old source (`Shaders/Tests/PreviewDisplayGolden.hlsl`) and the headroom curve against the closed form; the output encode pass (`Composite/OutputEncode*.hlsl`) against the CPU header for 10-bit and fp16 sRGB, scRGB, HDR10 and the swapped A2R10G10B10 layout; HDR10 golden codes; the UI layer composed at its white level | GPU |
 | `GpuPost` | TestGpuPost.cpp | The GPU post chain against the CPU grade (drift of at most two half-float steps), the preview display pass against the closed-form exposure and Reinhard (one half-float step), the output dither (off is bit-identical; on lands on 8-bit sRGB codes within 1.5 steps, unbiased, mean run of one code at most 2.46 px on a gradient; deterministic per seed; same codes as the CPU twin), and its cost at 1280 x 720 | GPU |
+| `Golden` | TestGolden.cpp | The golden-image compare library on synthetic images: metric values against closed forms, injected run-to-run noise at the measured level passes, injected local defects, scale errors, non-finite pixels and count mismatches fail, derived tolerances and their JSON | CPU |
+| `GpuGolden` | TestGpuGolden.cpp | Full renders of the scenes in `Tests/Golden` against their committed baselines ([below](#golden-images)); skipped without a device, the renderer executable or a baseline | GPU |
 
 ## CI
 
@@ -120,6 +122,38 @@ Tolerances must follow from physics or convergence order, never be tuned until a
 ### TDR rule
 
 Windows resets the GPU if a single submission runs longer than about 2 s (TDR). Keep every test dispatch well under that. A weak-field ray started 1e5 M away once lost the device; 2e4 M is fine. Tests that need several distances use one dispatch per distance. After a device loss, `vkAllocateDescriptorSets` errors in later tests are only fallout from the first failure: fix that one.
+
+## Golden images
+
+Full renders are not bit reproducible (a few whole 64x8 trace units differ by about 1e-4 relative from run to run), so a golden check is statistical, per EXR channel, with tolerances measured from that noise. The method lives in `Source/Assets/GoldenCompare.h` (pure CPU, unit tested by `Golden.*`); `Source/Assets/ExrReader.h` loads every channel of an EXR; `GoldenTool` (`Source/Tools`) and `tools/golden.py` are the command line.
+
+**Scenes.** `Tests/Golden/scenes.json` lists them and the render size (160x96): `disk`, `photon_ring` (disk with ring gain, narrow field), `starfield` (lensed procedural starfield, no disk), `spin_high` and `spin_zero` (the same view at a = 0.998 and a = 0). Each has a timeline (`<scene>.timeline.json`), a baseline EXR (`<scene>.exr`, Git LFS, a few hundred KB) and its tolerances (`<scene>.tol.json`, which also record the device they were measured on). A scene takes a few seconds, far below the TDR limit.
+
+**Channels.** The colour layer (`R G B A`, half), `escapeDir.*` (half), `closestR.Y` (float32) and the uint layers `hitMask.Y`, `stepCount.Y`, `ssaaCount.Y` (compared as equal or not) are each judged on their own.
+
+**Metrics** (per channel; error `e = |a-b| / (max(|a|,|b|) + floor)`, floor = 1e-3 of the channel's mean magnitude so black stays stable; for the uint layers `e` is 0 or 1):
+
+| Metric | What it catches |
+|---|---|
+| `l1`, `l2` | whole-image drift (mean and RMS of `e`) |
+| `p999`, `maxErr` | a tail of bad pixels, the single worst pixel |
+| `grossFrac` | fraction of pixels more than 5 % off |
+| `tileMean`, `tileGross` | the worst 16x16 tile: a small wrong region that the image averages hide; the report names the tile |
+| `nonFinite` | pixels that are NaN or infinite in one image and not the other (limit is exactly 0) |
+
+**Tolerances.** `GoldenTool tolerances` renders nothing; it takes N renders of one scene (at least 5, so 10 pairs), computes every metric for every pair, takes the worst per channel and multiplies by a margin of 4. The limit is never below the stored precision: one half step (2^-10) for half channels, 2^-22 for the float layer, two pixels for the pixel-fraction metrics. Nothing is tuned until a test passes; to tighten or loosen, change the margin or the number of runs and regenerate. Consequence: colour noise below 1e-3 relative is invisible to the check by design (the half float step), while a 2 % scale error, a 12x12 region 4 % off, a moved edge or a NaN fail. At 160x96 on the RTX 4090 the five renders of every scene were identical (observed noise 0), so the committed limits are the precision floors; the noise runs matter at larger sizes and on other GPUs. Tolerances belong to the GPU they were measured on; a different GPU or driver may need its own measurement.
+
+**Commands** (GPU: not while a long render or a VR session runs; from the repository root after a Release build):
+
+```
+python tools/golden.py noise                 # render every scene 5 times, print the measured noise, write nothing
+python tools/golden.py bless                 # regenerate baselines and tolerances (an intentional change only)
+python tools/golden.py check [scene...]      # render once and compare
+BlackHoleTests --gtest_filter=GpuGolden*     # the same check as a test
+GoldenTool compare base.exr new.exr --tol scene.tol.json
+```
+
+`bless` stores the first of its renders as the baseline and the tolerances from all of them; commit the `.exr` and `.tol.json` files together and say why the image changed.
 
 ## Image-level shadow check: `Tests/shadow_check.py`
 

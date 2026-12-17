@@ -1,0 +1,274 @@
+{
+  "channels": [
+    {
+      "kind": "hdr",
+      "limit": {
+        "grossFrac": 0.00013020833333333333,
+        "l1": 0.0009765625,
+        "l2": 0.0009765625,
+        "maxErr": 0.0009765625,
+        "p999": 0.0009765625,
+        "tileGross": 0.0078125,
+        "tileMean": 0.0009765625
+      },
+      "name": "A",
+      "observedWorst": {
+        "grossFrac": 0.0,
+        "l1": 0.0,
+        "l2": 0.0,
+        "maxErr": 0.0,
+        "p999": 0.0,
+        "tileGross": 0.0,
+        "tileMean": 0.0
+      }
+    },
+    {
+      "kind": "hdr",
+      "limit": {
+        "grossFrac": 0.00013020833333333333,
+        "l1": 0.0009765625,
+        "l2": 0.0009765625,
+        "maxErr": 0.0009765625,
+        "p999": 0.0009765625,
+        "tileGross": 0.0078125,
+        "tileMean": 0.0009765625
+      },
+      "name": "B",
+      "observedWorst": {
+        "grossFrac": 0.0,
+        "l1": 0.0,
+        "l2": 0.0,
+        "maxErr": 0.0,
+        "p999": 0.0,
+        "tileGross": 0.0,
+        "tileMean": 0.0
+      }
+    },
+    {
+      "kind": "hdr",
+      "limit": {
+        "grossFrac": 0.00013020833333333333,
+        "l1": 0.0009765625,
+        "l2": 0.0009765625,
+        "maxErr": 0.0009765625,
+        "p999": 0.0009765625,
+        "tileGross": 0.0078125,
+        "tileMean": 0.0009765625
+      },
+      "name": "G",
+      "observedWorst": {
+        "grossFrac": 0.0,
+        "l1": 0.0,
+        "l2": 0.0,
+        "maxErr": 0.0,
+        "p999": 0.0,
+        "tileGross": 0.0,
+        "tileMean": 0.0
+      }
+    },
+    {
+      "kind": "hdr",
+      "limit": {
+        "grossFrac": 0.00013020833333333333,
+        "l1": 0.0009765625,
+        "l2": 0.0009765625,
+        "maxErr": 0.0009765625,
+        "p999": 0.0009765625,
+        "tileGross": 0.0078125,
+        "tileMean": 0.0009765625
+      },
+      "name": "R",
+      "observedWorst": {
+        "grossFrac": 0.0,
+        "l1": 0.0,
+        "l2": 0.0,
+        "maxErr": 0.0,
+        "p999": 0.0,
+        "tileGross": 0.0,
+        "tileMean": 0.0
+      }
+    },
+    {
+      "kind": "float",
+      "limit": {
+        "grossFrac": 0.00013020833333333333,
+        "l1": 2.384185791015625e-07,
+        "l2": 2.384185791015625e-07,
+        "maxErr": 2.384185791015625e-07,
+        "p999": 2.384185791015625e-07,
+        "tileGross": 0.0078125,
+        "tileMean": 2.384185791015625e-07
+      },
+      "name": "closestR.Y",
+      "observedWorst": {
+        "grossFrac": 0.0,
+        "l1": 0.0,
+        "l2": 0.0,
+        "maxErr": 0.0,
+        "p999": 0.0,
+        "tileGross": 0.0,
+        "tileMean": 0.0
+      }
+    },
+    {
+      "kind": "hdr",
+      "limit": {
+        "grossFrac": 0.00013020833333333333,
+        "l1": 0.0009765625,
+        "l2": 0.0009765625,
+        "maxErr": 0.0009765625,
+        "p999": 0.0009765625,
+        "tileGross": 0.0078125,
+        "tileMean": 0.0009765625
+      },
+      "name": "escapeDir.A",
+      "observedWorst": {
+        "grossFrac": 0.0,
+        "l1": 0.0,
+        "l2": 0.0,
+        "maxErr": 0.0,
+        "p999": 0.0,
+        "tileGross": 0.0,
+        "tileMean": 0.0
+      }
+    },
+    {
+      "kind": "hdr",
+      "limit": {
+        "grossFrac": 0.00013020833333333333,
+        "l1": 0.0009765625,
+        "l2": 0.0009765625,
+        "maxErr": 0.0009765625,
+        "p999": 0.0009765625,
+        "tileGross": 0.0078125,
+        "tileMean": 0.0009765625
+      },
+      "name": "escapeDir.B",
+      "observedWorst": {
+        "grossFrac": 0.0,
+        "l1": 0.0,
+        "l2": 0.0,
+        "maxErr": 0.0,
+        "p999": 0.0,
+        "tileGross": 0.0,
+        "tileMean": 0.0
+      }
+    },
+    {
+      "kind": "hdr",
+      "limit": {
+        "grossFrac": 0.00013020833333333333,
+        "l1": 0.0009765625,
+        "l2": 0.0009765625,
+        "maxErr": 0.0009765625,
+        "p999": 0.0009765625,
+        "tileGross": 0.0078125,
+        "tileMean": 0.0009765625
+      },
+      "name": "escapeDir.G",
+      "observedWorst": {
+        "grossFrac": 0.0,
+        "l1": 0.0,
+        "l2": 0.0,
+        "maxErr": 0.0,
+        "p999": 0.0,
+        "tileGross": 0.0,
+        "tileMean": 0.0
+      }
+    },
+    {
+      "kind": "hdr",
+      "limit": {
+        "grossFrac": 0.00013020833333333333,
+        "l1": 0.0009765625,
+        "l2": 0.0009765625,
+        "maxErr": 0.0009765625,
+        "p999": 0.0009765625,
+        "tileGross": 0.0078125,
+        "tileMean": 0.0009765625
+      },
+      "name": "escapeDir.R",
+      "observedWorst": {
+        "grossFrac": 0.0,
+        "l1": 0.0,
+        "l2": 0.0,
+        "maxErr": 0.0,
+        "p999": 0.0,
+        "tileGross": 0.0,
+        "tileMean": 0.0
+      }
+    },
+    {
+      "kind": "count",
+      "limit": {
+        "grossFrac": 0.00013020833333333333,
+        "l1": 0.00013020833333333333,
+        "l2": 0.01141088661469096,
+        "maxErr": 0.0,
+        "p999": 0.0,
+        "tileGross": 0.0078125,
+        "tileMean": 0.0078125
+      },
+      "name": "hitMask.Y",
+      "observedWorst": {
+        "grossFrac": 0.0,
+        "l1": 0.0,
+        "l2": 0.0,
+        "maxErr": 0.0,
+        "p999": 0.0,
+        "tileGross": 0.0,
+        "tileMean": 0.0
+      }
+    },
+    {
+      "kind": "count",
+      "limit": {
+        "grossFrac": 0.00013020833333333333,
+        "l1": 0.00013020833333333333,
+        "l2": 0.01141088661469096,
+        "maxErr": 0.0,
+        "p999": 0.0,
+        "tileGross": 0.0078125,
+        "tileMean": 0.0078125
+      },
+      "name": "ssaaCount.Y",
+      "observedWorst": {
+        "grossFrac": 0.0,
+        "l1": 0.0,
+        "l2": 0.0,
+        "maxErr": 0.0,
+        "p999": 0.0,
+        "tileGross": 0.0,
+        "tileMean": 0.0
+      }
+    },
+    {
+      "kind": "count",
+      "limit": {
+        "grossFrac": 0.00013020833333333333,
+        "l1": 0.00013020833333333333,
+        "l2": 0.01141088661469096,
+        "maxErr": 0.0,
+        "p999": 0.0,
+        "tileGross": 0.0078125,
+        "tileMean": 0.0078125
+      },
+      "name": "stepCount.Y",
+      "observedWorst": {
+        "grossFrac": 0.0,
+        "l1": 0.0,
+        "l2": 0.0,
+        "maxErr": 0.0,
+        "p999": 0.0,
+        "tileGross": 0.0,
+        "tileMean": 0.0
+      }
+    }
+  ],
+  "device": "NVIDIA GeForce RTX 4090",
+  "height": 96,
+  "margin": 4.0,
+  "runs": 5,
+  "version": 1,
+  "width": 160
+}

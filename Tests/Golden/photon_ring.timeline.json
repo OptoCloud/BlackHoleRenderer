@@ -1,0 +1,32 @@
+{
+ "version": 1,
+ "fps": 30,
+ "smooth": true,
+ "animateParams": true,
+ "keys": [
+  {
+   "t": 0,
+   "pos": [
+    0.0,
+    -20.0,
+    2.0
+   ],
+   "yaw": 1.5708,
+   "pitch": -0.0997,
+   "roll": 0.0,
+   "fovY": 0.45,
+   "params": {
+    "starEnabled": false,
+    "objEnabled": false,
+    "sunEnabled": false,
+    "mass": 1.0,
+    "cameraVelocityBlend": 0.0,
+    "ssaaSamples": 1,
+    "maxSteps": 4000,
+    "spin": 0.5,
+    "diskEnabled": true,
+    "photonRingGain": 4.0
+   }
+  }
+ ]
+}
