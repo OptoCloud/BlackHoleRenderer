@@ -80,6 +80,7 @@ private:
     // --- SPH fluid ------------------------------------------------
     void SphStep(const StepParams& p);
     void EnsureSphCapacity(int count);
+    void ReleaseSphParticleBuffers();
     void DestroySph();
 
     SphParams m_sph;
@@ -127,6 +128,7 @@ private:
         VkBuffer buffer   = VK_NULL_HANDLE;
         uint32_t capacity = 0;         // points
     };
+    void ReleaseRenderFrame(InteropFrame& frame);
     std::array<InteropFrame, kInteropFrames> m_render{};
 };
 

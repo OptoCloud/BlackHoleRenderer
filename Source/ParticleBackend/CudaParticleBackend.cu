@@ -236,12 +236,7 @@ void CudaParticleBackend::EnsureSphCapacity(int count)
 {
     if (count <= m_sphCapacity && m_dSphPos) return;
 
-    auto freeIf = [](void*& q) { if (q) { cudaFree(q); q = nullptr; } };
-    freeIf(m_dSphPos); freeIf(m_dSphVel); freeIf(m_dDensity); freeIf(m_dAccel);
-    freeIf(m_dEnergy); freeIf(m_dDuDt); freeIf(m_dH); freeIf(m_dBalsara); freeIf(m_dDtCfl);
-    freeIf(m_dReduceTemp); freeIf(m_dReduceOut);
-    freeIf(m_dCellHash); freeIf(m_dCellHashOut); freeIf(m_dIndex); freeIf(m_dIndexOut);
-    freeIf(m_dCubTemp);
+    ReleaseSphParticleBuffers();
 
     const int cap = count + count / 2 + 256;
     cudaMalloc(&m_dSphPos,     (size_t)cap * sizeof(float4));
@@ -352,15 +347,27 @@ void CudaParticleBackend::SphStep(const StepParams& p)
     SphKickKernel<<<gr, block>>>(states, acc, m_count, p.M, p.a, p.dt);
 }
 
-void CudaParticleBackend::DestroySph()
+// The fixed-size cell ranges survive a particle capacity change.
+void CudaParticleBackend::ReleaseSphParticleBuffers()
 {
     auto freeIf = [](void*& q) { if (q) { cudaFree(q); q = nullptr; } };
     freeIf(m_dSphPos); freeIf(m_dSphVel); freeIf(m_dDensity); freeIf(m_dAccel);
     freeIf(m_dEnergy); freeIf(m_dDuDt); freeIf(m_dH); freeIf(m_dBalsara); freeIf(m_dDtCfl);
     freeIf(m_dReduceTemp); freeIf(m_dReduceOut);
     freeIf(m_dCellHash); freeIf(m_dCellHashOut); freeIf(m_dIndex); freeIf(m_dIndexOut);
-    freeIf(m_dCellStart); freeIf(m_dCellEnd); freeIf(m_dCubTemp);
-    m_sphCapacity = 0; m_numCells = 0; m_cubTempBytes = 0; m_energyInit = false;
+    freeIf(m_dCubTemp);
+    m_sphCapacity = 0;
+    m_reduceTempBytes = m_cubTempBytes = 0;
+}
+
+void CudaParticleBackend::DestroySph()
+{
+    ReleaseSphParticleBuffers();
+    if (m_dCellStart) cudaFree(m_dCellStart);
+    if (m_dCellEnd) cudaFree(m_dCellEnd);
+    m_dCellStart = m_dCellEnd = nullptr;
+    m_numCells = 0;
+    m_energyInit = false;
 }
 
 void CudaParticleBackend::DownloadFlags(uint8_t* flags)
@@ -407,23 +414,7 @@ void CudaParticleBackend::EnsureRenderCapacity(uint32_t frame, uint32_t points)
     const uint32_t cap = points + points / 2 + 1024;   // grow with slack
     const VkDeviceSize bytes = (VkDeviceSize)cap * sizeof(float4);
 
-    // Tear down the old frame buffer (CUDA mapping first, then the Vk buffer, then
-    // the OS handle we own).
-    if (f.extMem) { cudaDestroyExternalMemory(reinterpret_cast<cudaExternalMemory_t>(f.extMem)); f.extMem = nullptr; }
-    f.mapped = nullptr;
-    if (f.interop)
-    {
-        auto* ib = reinterpret_cast<bhr::cuda::InteropBuffer*>(f.interop);
-        ib->Destroy(m_vkDevice);
-        delete ib;
-        f.interop = nullptr;
-    }
-#if defined(_WIN32)
-    if (f.memHandle) { CloseHandle(static_cast<HANDLE>(f.memHandle)); f.memHandle = nullptr; }
-#else
-    f.memHandle = nullptr;   // fd ownership transferred to CUDA on import
-#endif
-    f.buffer = VK_NULL_HANDLE;
+    ReleaseRenderFrame(f);
 
     // Exportable, dedicated, DEVICE_LOCAL storage buffer the splat shader reads.
     auto* ib = new bhr::cuda::InteropBuffer();
@@ -510,27 +501,26 @@ VkBuffer CudaParticleBackend::ExtractVolumeParticles(uint32_t frame,uint32_t& ou
     return m_render[frame].buffer;
 }
 
+void CudaParticleBackend::ReleaseRenderFrame(InteropFrame& f)
+{
+    // The mapping has its own lifetime, even for a dedicated allocation.
+    if (f.mapped) CudaOk(cudaFree(f.mapped), "cudaFree(render mapping)");
+    if (f.extMem)
+        CudaOk(cudaDestroyExternalMemory(static_cast<cudaExternalMemory_t>(f.extMem)), "cudaDestroyExternalMemory");
+    if (auto* ib = static_cast<bhr::cuda::InteropBuffer*>(f.interop))
+    {
+        ib->Destroy(m_vkDevice);
+        delete ib;
+    }
+#if defined(_WIN32)
+    if (f.memHandle) CloseHandle(static_cast<HANDLE>(f.memHandle));
+#endif
+    f = {};
+}
+
 void CudaParticleBackend::DestroyInterop()
 {
-    for (auto& f : m_render)
-    {
-        if (f.extMem) { cudaDestroyExternalMemory(reinterpret_cast<cudaExternalMemory_t>(f.extMem)); f.extMem = nullptr; }
-        f.mapped = nullptr;
-        if (f.interop)
-        {
-            auto* ib = reinterpret_cast<bhr::cuda::InteropBuffer*>(f.interop);
-            ib->Destroy(m_vkDevice);
-            delete ib;
-            f.interop = nullptr;
-        }
-#if defined(_WIN32)
-        if (f.memHandle) { CloseHandle(static_cast<HANDLE>(f.memHandle)); f.memHandle = nullptr; }
-#else
-        f.memHandle = nullptr;
-#endif
-        f.buffer   = VK_NULL_HANDLE;
-        f.capacity = 0;
-    }
+    for (auto& f : m_render) ReleaseRenderFrame(f);
     m_interopReady = false;
 }
 

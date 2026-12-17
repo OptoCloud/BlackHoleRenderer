@@ -31,6 +31,24 @@ __device__ __forceinline__ unsigned CellId(int x, int y, int z, int dim)
     return (unsigned)((z * dim + y) * dim + x);
 }
 
+// Visit candidates in the same order for density and force. The caller decides
+// the support radius and whether to include the particle itself.
+template<class Visit>
+__device__ __forceinline__ void ForEachNeighbour(int3 c, int dim, const unsigned* sortedIdx,
+                                                 const unsigned* cellStart, const unsigned* cellEnd, Visit visit)
+{
+    for (int dz = -1; dz <= 1; ++dz)
+    for (int dy = -1; dy <= 1; ++dy)
+    for (int dx = -1; dx <= 1; ++dx)
+    {
+        int nx = c.x + dx, ny = c.y + dy, nz = c.z + dz;
+        if (nx < 0 || ny < 0 || nz < 0 || nx >= dim || ny >= dim || nz >= dim) continue;
+        unsigned cid = CellId(nx, ny, nz, dim);
+        for (unsigned k = cellStart[cid]; k < cellEnd[cid]; ++k)
+            visit(sortedIdx[k]);
+    }
+}
+
 // 3D cubic-spline kernel and its radial derivative dW/dr (support 2h).
 __device__ __forceinline__ float SphW(float r, float h)
 {
@@ -121,30 +139,20 @@ __global__ void SphDensityKernel(const float4* pos, const float4* vel, const flo
     int3 c = CellCoord(pi, grid);
     float rho = 0.0f, div = 0.0f;
     float3 curl = make_float3(0.0f, 0.0f, 0.0f);
-    for (int dz = -1; dz <= 1; ++dz)
-    for (int dy = -1; dy <= 1; ++dy)
-    for (int dx = -1; dx <= 1; ++dx)
-    {
-        int nx = c.x + dx, ny = c.y + dy, nz = c.z + dz;
-        if (nx < 0 || ny < 0 || nz < 0 || nx >= grid.dim || ny >= grid.dim || nz >= grid.dim) continue;
-        unsigned cid = CellId(nx, ny, nz, grid.dim);
-        for (unsigned k = cellStart[cid]; k < cellEnd[cid]; ++k)
-        {
-            unsigned j = sortedIdx[k];
-            float3 rij = vsub(pi, make_float3(pos[j].x, pos[j].y, pos[j].z));
-            float r = vlen(rij);
-            if (r >= 2.0f * hi) continue;
-            rho += mass * SphW(r, hi);
-            if ((int)j == i || r < 1e-6f) continue;
-            float  dWdr = SphdWdr(r, hi);
-            float3 gW   = make_float3(dWdr * rij.x / r, dWdr * rij.y / r, dWdr * rij.z / r);
-            float3 vij  = vsub(vi, make_float3(vel[j].x, vel[j].y, vel[j].z));
-            div    -= mass * vdot(vij, gW);
-            curl.x += mass * (vij.y * gW.z - vij.z * gW.y);
-            curl.y += mass * (vij.z * gW.x - vij.x * gW.z);
-            curl.z += mass * (vij.x * gW.y - vij.y * gW.x);
-        }
-    }
+    ForEachNeighbour(c, grid.dim, sortedIdx, cellStart, cellEnd, [&](unsigned j) {
+        float3 rij = vsub(pi, make_float3(pos[j].x, pos[j].y, pos[j].z));
+        float r = vlen(rij);
+        if (r >= 2.0f * hi) return;
+        rho += mass * SphW(r, hi);
+        if ((int)j == i || r < 1e-6f) return;
+        float  dWdr = SphdWdr(r, hi);
+        float3 gW   = make_float3(dWdr * rij.x / r, dWdr * rij.y / r, dWdr * rij.z / r);
+        float3 vij  = vsub(vi, make_float3(vel[j].x, vel[j].y, vel[j].z));
+        div    -= mass * vdot(vij, gW);
+        curl.x += mass * (vij.y * gW.z - vij.z * gW.y);
+        curl.y += mass * (vij.z * gW.x - vij.x * gW.z);
+        curl.z += mass * (vij.x * gW.y - vij.y * gW.x);
+    });
     rho = fmaxf(rho, 1e-12f);
     density[i] = rho;   // includes the self term (r=0)
 
@@ -247,71 +255,61 @@ __global__ void SphForceKernel(const float4* pos, const float4* vel, const float
     float3 acc = make_float3(0.0f, 0.0f, 0.0f);
     float du = 0.0f;
     float vsigMax = ci;
-    for (int dz = -1; dz <= 1; ++dz)
-    for (int dy = -1; dy <= 1; ++dy)
-    for (int dx = -1; dx <= 1; ++dx)
-    {
-        int nx = c.x + dx, ny = c.y + dy, nz = c.z + dz;
-        if (nx < 0 || ny < 0 || nz < 0 || nx >= grid.dim || ny >= grid.dim || nz >= grid.dim) continue;
-        unsigned cid = CellId(nx, ny, nz, grid.dim);
-        for (unsigned k = cellStart[cid]; k < cellEnd[cid]; ++k)
+    ForEachNeighbour(c, grid.dim, sortedIdx, cellStart, cellEnd, [&](unsigned j) {
+        if ((int)j == i) return;
+        float3 pj = make_float3(pos[j].x, pos[j].y, pos[j].z);
+        float3 rij = vsub(pi, pj);
+        float r = vlen(rij);
+        float hj = hArr[j];
+        if (r >= 2.0f * fmaxf(hi, hj) || r < 1e-6f) return;
+
+        float rhoj = fmaxf(density[j], 1e-12f);
+        float uj = fmaxf(energy[j], 0.0f);
+        float Pj = (gamma - 1.0f) * rhoj * uj;
+        float cj = sqrtf(fmaxf(gamma * (gamma - 1.0f) * uj, 0.0f));
+
+        // Symmetrized kernel gradient (each particle has its own h): keeps the
+        // pair force equal and opposite, i.e. momentum conserving.
+        float dWdr = 0.5f * (SphdWdr(r, hi) + SphdWdr(r, hj));
+        float3 gradW = make_float3(dWdr * rij.x / r, dWdr * rij.y / r, dWdr * rij.z / r);
+        float hbar = 0.5f * (hi + hj);
+        float rhobar = 0.5f * (rhoi + rhoj);
+        float cbar = 0.5f * (ci + cj);
+
+        // Monaghan artificial viscosity (approaching pairs only), Balsara-limited.
+        float visc = 0.0f, amu = 0.0f;
+        float3 vij = vsub(vi, make_float3(vel[j].x, vel[j].y, vel[j].z));
+        float vr = vdot(vij, rij);
+        if (vr < 0.0f)
         {
-            unsigned j = sortedIdx[k];
-            if ((int)j == i) continue;
-            float3 pj = make_float3(pos[j].x, pos[j].y, pos[j].z);
-            float3 rij = vsub(pi, pj);
-            float r = vlen(rij);
-            float hj = hArr[j];
-            if (r >= 2.0f * fmaxf(hi, hj) || r < 1e-6f) continue;
-
-            float rhoj = fmaxf(density[j], 1e-12f);
-            float uj = fmaxf(energy[j], 0.0f);
-            float Pj = (gamma - 1.0f) * rhoj * uj;
-            float cj = sqrtf(fmaxf(gamma * (gamma - 1.0f) * uj, 0.0f));
-
-            // Symmetrized kernel gradient (each particle has its own h): keeps the
-            // pair force equal and opposite, i.e. momentum conserving.
-            float dWdr = 0.5f * (SphdWdr(r, hi) + SphdWdr(r, hj));
-            float3 gradW = make_float3(dWdr * rij.x / r, dWdr * rij.y / r, dWdr * rij.z / r);
-            float hbar = 0.5f * (hi + hj);
-            float rhobar = 0.5f * (rhoi + rhoj);
-            float cbar = 0.5f * (ci + cj);
-
-            // Monaghan artificial viscosity (approaching pairs only), Balsara-limited.
-            float visc = 0.0f, amu = 0.0f;
-            float3 vij = vsub(vi, make_float3(vel[j].x, vel[j].y, vel[j].z));
-            float vr = vdot(vij, rij);
-            if (vr < 0.0f)
-            {
-                float mu = hbar * vr / (r * r + 0.01f * hbar * hbar);
-                float fb = useBalsara ? 0.5f * (fi + balsara[j]) : 1.0f;
-                visc = fb * (-alpha * cbar * mu + beta * mu * mu) / rhobar;
-                amu  = fabsf(mu);
-            }
-            vsigMax = fmaxf(vsigMax, cbar * (1.0f + 1.2f * alpha) + 1.2f * beta * amu);
-
-            float coeff = Pi / (rhoi * rhoi) + Pj / (rhoj * rhoj) + visc;
-            acc.x -= mass * coeff * gradW.x;
-            acc.y -= mass * coeff * gradW.y;
-            acc.z -= mass * coeff * gradW.z;
-
-            // du_i/dt = sum_j m_j (P_i/rho_i^2 + Pi_ij/2) (v_ij . grad W):
-            // adiabatic compression heating + viscous (irreversible) heating.
-            float vdotgrad = vdot(vij, gradW);
-            du += mass * (Pi / (rhoi * rhoi) + 0.5f * visc) * vdotgrad;
-
-            // Heat conduction (Price 2008 artificial conductivity): neighbours
-            // exchange internal energy at the signal speed sqrt(|dP|/rho), hot -> cold.
-            // dWdr < 0, so u_i > u_j cools i. Pairwise antisymmetric => conserves heat.
-            // Without it a hot particle next to a cold one never warms it, which is
-            // both unphysical and what makes temperature maps look like confetti.
-            if (condAlpha > 0.0f)
-            {
-                float vsigU = sqrtf(fabsf(Pi - Pj) / rhobar);
-                du += mass * condAlpha * vsigU * (ui - uj) * dWdr / rhobar;
-            }
+            float mu = hbar * vr / (r * r + 0.01f * hbar * hbar);
+            float fb = useBalsara ? 0.5f * (fi + balsara[j]) : 1.0f;
+            visc = fb * (-alpha * cbar * mu + beta * mu * mu) / rhobar;
+            amu  = fabsf(mu);
         }
-    }
+        vsigMax = fmaxf(vsigMax, cbar * (1.0f + 1.2f * alpha) + 1.2f * beta * amu);
+
+        float coeff = Pi / (rhoi * rhoi) + Pj / (rhoj * rhoj) + visc;
+        acc.x -= mass * coeff * gradW.x;
+        acc.y -= mass * coeff * gradW.y;
+        acc.z -= mass * coeff * gradW.z;
+
+        // du_i/dt = sum_j m_j (P_i/rho_i^2 + Pi_ij/2) (v_ij . grad W):
+        // adiabatic compression heating + viscous (irreversible) heating.
+        float vdotgrad = vdot(vij, gradW);
+        du += mass * (Pi / (rhoi * rhoi) + 0.5f * visc) * vdotgrad;
+
+        // Heat conduction (Price 2008 artificial conductivity): neighbours
+        // exchange internal energy at the signal speed sqrt(|dP|/rho), hot -> cold.
+        // dWdr < 0, so u_i > u_j cools i. Pairwise antisymmetric => conserves heat.
+        // Without it a hot particle next to a cold one never warms it, which is
+        // both unphysical and what makes temperature maps look like confetti.
+        if (condAlpha > 0.0f)
+        {
+            float vsigU = sqrtf(fabsf(Pi - Pj) / rhobar);
+            du += mass * condAlpha * vsigU * (ui - uj) * dWdr / rhobar;
+        }
+    });
 
     if (turbAlpha > 0.0f)
     {
