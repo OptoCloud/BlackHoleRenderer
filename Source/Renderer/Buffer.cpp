@@ -1,7 +1,10 @@
 #define VMA_IMPLEMENTATION
 #include "Buffer.h"
 
+#include "Renderer/VkCheck.h"
 #include "Utils/Log.h"
+
+#include <fmt/format.h>
 
 #include <stdexcept>
 #include <utility>
@@ -68,13 +71,21 @@ void Buffer::reset() noexcept
     }
 }
 
+// Host-visible memory need not be coherent (VMA may pick a cached, non-coherent type for
+// CPU_TO_GPU or GPU_TO_CPU). Map invalidates, so the host sees what the device wrote; Unmap
+// flushes, so the device sees what the host wrote. Both are no-ops on coherent memory.
 void* Buffer::Map(VmaAllocator allocator) const {
-    void* data;
-    vmaMapMemory(allocator, m_allocation, &data);
+    void* data = nullptr;
+    const VkResult r = vmaMapMemory(allocator, m_allocation, &data);
+    if (r != VK_SUCCESS || data == nullptr)
+        throw std::runtime_error(fmt::format("Buffer: vmaMapMemory failed ({}, {} bytes)",
+                                             VkResultName(r), m_size));
+    vmaInvalidateAllocation(allocator, m_allocation, 0, VK_WHOLE_SIZE);
     return data;
 }
 
 void Buffer::Unmap(VmaAllocator allocator) const {
+    vmaFlushAllocation(allocator, m_allocation, 0, VK_WHOLE_SIZE);
     vmaUnmapMemory(allocator, m_allocation);
 }
 

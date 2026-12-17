@@ -132,6 +132,7 @@ bool HeadlessGpuPost::Init(const std::string& shaderDir, std::string* why)
 
     VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     f13.synchronization2 = VK_TRUE;
+    f13.maintenance4 = VK_TRUE;   // required of 1.3; ComputePass frees unused set layouts
     const float prio = 1.0f;
     VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
     qci.queueFamilyIndex = m->qf; qci.queueCount = 1; qci.pQueuePriorities = &prio;
@@ -162,6 +163,7 @@ std::vector<Half4> HeadlessGpuPost::Run(const post::PostProcessSettings& s, int 
     m->Prepare(w, h);
     const VkDeviceSize bytes = static_cast<VkDeviceSize>(w) * h * sizeof(Half4);
     std::memcpy(m->upMapped, in.data(), bytes);
+    m->up.Flush(m->alloc);   // persistently mapped: make the host write visible
 
     OneShot shot = BeginOneShot(m->dev, m->queue, m->qf);
     VkCommandBuffer cmd = shot.cmd;
@@ -185,6 +187,7 @@ std::vector<Half4> HeadlessGpuPost::Run(const post::PostProcessSettings& s, int 
     if (!EndOneShot(shot)) return out;
 
     out.resize(static_cast<size_t>(w) * h);
+    m->down.Invalidate(m->alloc);   // the device's copy, visible to the host
     std::memcpy(out.data(), m->downMapped, bytes);
     if (gpuMs)
     {
@@ -215,6 +218,8 @@ std::vector<Half4> HeadlessGpuPost::RunPreviewDisplay(const DisplayParams& p, in
     const VkDeviceSize bytes = static_cast<VkDeviceSize>(w) * h * sizeof(Half4);
     std::memcpy(m->upMapped, in.data(), bytes);
     std::memset(m->downMapped, 0, bytes);
+    m->up.Flush(m->alloc);
+    m->down.Flush(m->alloc);
 
     OneShot shot = BeginOneShot(m->dev, m->queue, m->qf);
     VkCommandBuffer cmd = shot.cmd;
@@ -233,6 +238,7 @@ std::vector<Half4> HeadlessGpuPost::RunPreviewDisplay(const DisplayParams& p, in
     if (!EndOneShot(shot)) return out;
 
     out.resize(static_cast<size_t>(w) * h);
+    m->down.Invalidate(m->alloc);   // the device's copy, visible to the host
     std::memcpy(out.data(), m->downMapped, bytes);
     return out;
 }

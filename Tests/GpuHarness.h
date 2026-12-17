@@ -234,6 +234,7 @@ private:
         want12.bufferDeviceAddress = has12.bufferDeviceAddress;
         VkPhysicalDeviceVulkan13Features want13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
         want13.synchronization2 = VK_TRUE;                  // required of every 1.3 device
+        want13.maintenance4 = VK_TRUE;                      // also required; ComputePass relies on it
         want12.pNext = &want13;
         dci.pNext = &want12;
         dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qci; dci.pEnabledFeatures = &feats;

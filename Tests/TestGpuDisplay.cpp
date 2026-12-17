@@ -131,6 +131,7 @@ private:
         if (qf == UINT32_MAX) return Fail("no graphics + compute queue");
         VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
         f13.synchronization2 = VK_TRUE;
+        f13.maintenance4 = VK_TRUE;   // ComputePass frees unused set layouts
         const float prio = 1.0f;
         VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
         qci.queueFamilyIndex = qf;

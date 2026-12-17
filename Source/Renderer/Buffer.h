@@ -27,9 +27,13 @@ public:
     void Destroy(VmaAllocator allocator);
     void reset() noexcept;
 
+    // Map throws if the memory cannot be mapped and invalidates it (device writes visible);
+    // Unmap flushes it (host writes visible to the device), so callers need no Flush.
     void* Map(VmaAllocator allocator) const;
     void  Unmap(VmaAllocator allocator) const;
+    // For memory that stays mapped: Flush after host writes, Invalidate before host reads.
     void  Flush(VmaAllocator allocator) const { vmaFlushAllocation(allocator, m_allocation, 0, VK_WHOLE_SIZE); }
+    void  Invalidate(VmaAllocator allocator) const { vmaInvalidateAllocation(allocator, m_allocation, 0, VK_WHOLE_SIZE); }
 
     VkBuffer     GetBuffer() const { return m_buffer; }
     VkDeviceSize GetSize() const { return m_size; }

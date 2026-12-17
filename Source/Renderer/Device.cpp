@@ -24,6 +24,9 @@ void Device::Init(VulkanContext& context, const ExtraExtensionsFn& extraDeviceEx
     features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
     features13.dynamicRendering = VK_TRUE;
     features13.synchronization2 = VK_TRUE;
+    // Required by Vulkan 1.3. ComputePass frees the set layouts a pass does not allocate from
+    // right after the pipeline is made; without it the pipeline layout becomes invalid.
+    features13.maintenance4 = VK_TRUE;
 
     VkPhysicalDeviceVulkan12Features features12{};
     features12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
