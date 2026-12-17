@@ -1,6 +1,7 @@
 // Window and capture: borderless full screen (F11), the display choice and the quick screenshot.
 
 #include "App/Capture.h"
+#include "App/FrameView.h"
 #include "App/State/LiveView.h"
 #include "App/State/WindowPacing.h"
 #include "App/Ui/DisplayChoices.h"
@@ -104,33 +105,51 @@ void ApplyDisplayChoice(WindowPacing& pacing, Window& window, StartupUI& startup
     startup.display = 0;   // applied; "keep" from now on
 }
 
-bool SaveShownView(Renderer& renderer, const LiveView& live, const std::string& path, const std::string& metadata)
+bool SaveShownView(Renderer& renderer, const LiveView& live, const TileRenderer& tile, RenderMode shown,
+                   const std::string& path, const std::string& metadata)
 {
-    if (live.shownPost == nullptr)
+    const bool normalView = tile.GetDebugView() == TileRenderer::DebugView::Normal;
+    switch (ShownViewImage(live.shownPost != nullptr, shown, normalView))
     {
-        // The shared HDR image, linear (the "clean export" contract).
-        uint32_t w = 0, h = 0;
-        const std::vector<uint16_t> px = renderer.ReadbackStorageImageRGBA16F(w, h);
+    case ShownImage::PostChain:
+    {
+        const auto ext = renderer.GetRenderExtent();
+        const std::vector<uint16_t> px = renderer.ReadbackImageRGBA16F(live.shownPost->GetOutputImage(), ext.width, ext.height);
         const std::vector<ExrLayer> layers = {{"", ExrLayer::Format::RGBA16F, px.data()}};
-        const bool ok = !px.empty() && WriteMultiLayerExr(path, w, h, layers, metadata);   // empty: the readback failed
-        if (ok) LOG_INFO("EXR exported: {} ({}x{})", path, w, h);
+        return !px.empty() && WriteMultiLayerExr(path, ext.width, ext.height, layers, metadata);
+    }
+    case ShownImage::FullRenderHdr:
+    {
+        // The full render's own HDR image: the display image holds its tone-mapped composite.
+        const VkExtent2D ext = tile.GetExtent();
+        const std::vector<uint16_t> px = renderer.ReadbackImageRGBA16F(tile.GetHdrColorImage(), ext.width, ext.height);
+        const std::vector<ExrLayer> layers = {{"", ExrLayer::Format::RGBA16F, px.data()}};
+        const bool ok = !px.empty() && WriteMultiLayerExr(path, ext.width, ext.height, layers, metadata);
+        if (ok) LOG_INFO("EXR exported: {} ({}x{}, full render, linear)", path, ext.width, ext.height);
         else    LOG_INFO("EXR export FAILED: {}", path);
         return ok;
     }
-    const auto ext = renderer.GetRenderExtent();
-    const std::vector<uint16_t> px = renderer.ReadbackImageRGBA16F(live.shownPost->GetOutputImage(), ext.width, ext.height);
-    std::vector<ExrLayer> layers;
-    layers.push_back({"", ExrLayer::Format::RGBA16F, px.data()});
-    return !px.empty() && WriteMultiLayerExr(path, ext.width, ext.height, layers, metadata);
+    case ShownImage::Display:
+        break;
+    }
+    // The shared HDR image (linear for the preview and the sky-only view).
+    uint32_t w = 0, h = 0;
+    const std::vector<uint16_t> px = renderer.ReadbackStorageImageRGBA16F(w, h);
+    const std::vector<ExrLayer> layers = {{"", ExrLayer::Format::RGBA16F, px.data()}};
+    const bool ok = !px.empty() && WriteMultiLayerExr(path, w, h, layers, metadata);   // empty: the readback failed
+    if (ok) LOG_INFO("EXR exported: {} ({}x{})", path, w, h);
+    else    LOG_INFO("EXR export FAILED: {}", path);
+    return ok;
 }
 
 // Fast screenshot: the picture on screen now (the realtime preview, with its post FX
 // when they are on; or the full render as far as it has got), as a linear EXR.
-std::string QuickScreenshot(Renderer& renderer, const LiveView& live, const std::string& metadata)
+std::string QuickScreenshot(Renderer& renderer, const LiveView& live, const TileRenderer& tile, RenderMode shown,
+                            const std::string& metadata)
 {
     const std::string path = ResolveOutPath("", "screenshots", "_view.exr");
     EnsureParentDir(path);
-    const bool ok = SaveShownView(renderer, live, path, metadata);
+    const bool ok = SaveShownView(renderer, live, tile, shown, path, metadata);
     if (ok) LOG_INFO("Screenshot: {}", path);
     else    LOG_ERROR("Screenshot failed: {}", path);
     return ok ? "Saved " + path : "Could not write " + path;

@@ -72,4 +72,12 @@ struct ViewInputs
 // The camera of this frame, whether it moved, the far tier of `body` and the mode it renders in.
 [[nodiscard]] FrameView BuildView(const ViewCtx& c, const BlackHoleParams& body, const ViewInputs& in);
 
+// The image a screenshot of the shown view exports (SaveShownView, App/Capture.h), always as
+// linear HDR where there is one: the GPU post chain's image when a chain is shown; the full
+// render's own HDR image when its beauty is shown (the display image then holds the tone-mapped
+// composite or the CPU grade); else the display image (linear for the preview and the sky-only
+// view, the visualisation for a debug view).
+enum class ShownImage { PostChain, FullRenderHdr, Display };
+[[nodiscard]] ShownImage ShownViewImage(bool postChainShown, RenderMode shown, bool normalView);
+
 } // namespace bhr

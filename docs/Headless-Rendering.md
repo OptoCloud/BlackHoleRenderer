@@ -129,7 +129,7 @@ settings) and exit after one capture:
 
 | Variable | Effect |
 |---|---|
-| `BHR_SHOT=<frame>` | Switch to the full render, wait for it to finish (from that frame on; gives up 20000 frames later), write `auto_shot.exr` and exit. The file is the displayed composite (RGBA half) without metadata. |
+| `BHR_SHOT=<frame>` | Switch to the full render, wait for it to finish (from that frame on; gives up 20000 frames later), write `auto_shot.exr` and exit. The file is the full render's linear beauty (RGBA half, before bloom and tone map, the same as the `R G B A` layer above) without metadata; with `BHR_SHOT_PREVIEW` it is the preview's linear image. |
 | `BHR_SHOT_RAW=1` | With `BHR_SHOT`: also write `auto_shot_raw.exr`, the multi-layer EXR with metadata described above. |
 | `BHR_SHOT_PREVIEW=1` | With `BHR_SHOT`: capture the progressive preview at that frame instead of the full render. With `--timeline f --time s` the camera is posed from that timeline. |
 

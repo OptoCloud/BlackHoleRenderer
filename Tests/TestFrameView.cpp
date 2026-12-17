@@ -157,3 +157,15 @@ TEST(SceneNav, SyncNavConfiguresOnceAndFollowsTheCamera)
     SyncNav(s, body);
     EXPECT_EQ(s.navScale, units::MetresPerM(body.bhLog10SolarMass) / 2.0);
 }
+
+// A screenshot of the full render exports its linear HDR image, not the tone-mapped composite
+// on the display image; a shown post chain and the other views export what is on screen.
+TEST(FrameView, ShownViewExportsTheFullRenderLinear)
+{
+    EXPECT_EQ(ShownViewImage(false, RenderMode::Full, true),         ShownImage::FullRenderHdr);
+    EXPECT_EQ(ShownViewImage(true,  RenderMode::Full, true),         ShownImage::PostChain);
+    EXPECT_EQ(ShownViewImage(false, RenderMode::Full, false),        ShownImage::Display);
+    EXPECT_EQ(ShownViewImage(false, RenderMode::Progressive, true),  ShownImage::Display);
+    EXPECT_EQ(ShownViewImage(false, RenderMode::SkyOnly, true),      ShownImage::Display);
+    EXPECT_EQ(ShownViewImage(true,  RenderMode::Progressive, true),  ShownImage::PostChain);
+}
