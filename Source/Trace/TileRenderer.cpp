@@ -371,7 +371,7 @@ void TileRenderer::DestroyTargets(VkDevice device, VmaAllocator allocator)
 }
 
 // --------------------------------------------------------------------------
-// Pipelines — descriptor set layouts + push ranges are all derived by
+// Pipelines - descriptor set layouts + push ranges are all derived by
 // SPIRV-Reflect directly from the compiled .spv files. No hand-maintained
 // VkDescriptorSetLayoutBinding arrays, nothing to drift against the HLSL.
 // --------------------------------------------------------------------------
@@ -807,7 +807,7 @@ void TileRenderer::TraceUnits(VkCommandBuffer cmd, const CameraData& camData)
 }
 
 // --------------------------------------------------------------------------
-// RecordComposite — bloom pyramid + tonemap into the output image.
+// RecordComposite - bloom pyramid + tonemap into the output image.
 //
 // Reads the converged HDR / aux buffers (assumed already in GENERAL) and writes
 // the final image into m_outputImage. Records no tile tracing, so it is cheap to

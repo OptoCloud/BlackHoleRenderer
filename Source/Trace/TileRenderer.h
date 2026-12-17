@@ -224,9 +224,9 @@ private:
     Image m_hdrColor;       // RGBA16F
     Image m_hitMask;        // R32UINT
     Image m_stepCount;      // R32UINT
-    Image m_closestR;       // R32F   — closest radial approach per pixel
-    Image m_ssaaCount;      // R32UINT — SSAA sample count per pixel
-    Image m_escapeDir;      // RGBA16F — escape direction (or straight ray dir if not escaped)
+    Image m_closestR;       // R32F   - closest radial approach per pixel
+    Image m_ssaaCount;      // R32UINT - SSAA sample count per pixel
+    Image m_escapeDir;      // RGBA16F - escape direction (or straight ray dir if not escaped)
 
     // Bloom pyramid: 5 half-resolution levels (mip0=W/2, mip1=W/4, ..., mip4=W/32).
 

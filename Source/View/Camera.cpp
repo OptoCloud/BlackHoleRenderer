@@ -361,7 +361,7 @@ DMat4 Camera::ComputeOrbitViewMatrix() const
 
     // The "right" vector is derived purely from the azimuth, so it lies in the
     // XY plane (level horizon, no roll) and is well-defined for ALL elevations
-    // including straight up/down — no cross(forward, worldUp) singularity, no
+    // including straight up/down - no cross(forward, worldUp) singularity, no
     // gimbal flip. It equals cross(forward, +Z) everywhere away from the pole.
     DVec3 right(-std::sin(m_azimuth), std::cos(m_azimuth), 0.0);
     DVec3 up = SafeNormalize(glm::cross(right, forward), DVec3(0.0, 0.0, 1.0));
