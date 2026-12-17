@@ -20,6 +20,7 @@
 #include "Disk.hlsl"
 #include "../FlatSpace/SkyModel.hlsli"
 #include "TransportCommon.hlsl"
+#include "PilotJacobian.hlsli"
 
 // Push constants of one traced unit (C++: PushTileInfo in TileRenderer.cpp). Declared in
 // this file on purpose: sharing the struct by name through an include miscompiled in DXC.
@@ -305,43 +306,25 @@ void main(uint3 id : SV_DispatchThreadID)
             fo[k3 - 1u] = SubSampleOffset(globalPixel, k3);
             fd[k3 - 1u] = smp[k3].escapeDir - c.escapeDir;
         }
-        float a00 = 0.0, a01 = 0.0, a11 = 0.0;
-        [unroll] for (uint k4 = 0u; k4 < 3u; ++k4)
-        {
-            a00 += fo[k4].x * fo[k4].x; a01 += fo[k4].x * fo[k4].y; a11 += fo[k4].y * fo[k4].y;
-        }
         // About 1% of pixels have their three pilot offsets nearly on a line through the
         // centre (the per-pixel rotation wraps them): J would be blind across it. One more
         // sample of the same sequence always fixes that (the 4-offset determinant is >= 0.057).
-        if (a00 * a11 - a01 * a01 < 2e-3)
+        if (PilotNormalDet(PilotNormal(fo, nf)) < kPilotMinDet)
         {
             xs    = TracePixel(pc + SubSampleOffset(globalPixel, 4u), res);
             haveX = true;
             fo[3] = SubSampleOffset(globalPixel, 4u);
             fd[3] = xs.escapeDir - c.escapeDir;
             if (SameSkyImage(xs, c))
-            {
                 nf = 4u;
-                a00 += fo[3].x * fo[3].x; a01 += fo[3].x * fo[3].y; a11 += fo[3].y * fo[3].y;
-            }
         }
-        float adet = a00 * a11 - a01 * a01;
-        if (adet >= 2e-3)
+        float3 jx, jy;
+        float  res2;
+        if (PilotJacobianFit(fo, fd, nf, jx, jy, res2))
         {
-            float3 bx = float3(0, 0, 0), by = float3(0, 0, 0);
-            [loop] for (uint k5 = 0u; k5 < nf; ++k5) { bx += fd[k5] * fo[k5].x; by += fd[k5] * fo[k5].y; }
-            float3 jx = (bx * a11 - by * a01) / adet;
-            float3 jy = (by * a00 - bx * a01) / adet;
-            // Linear over the pixel? The fit's rms residual must stay below ~1.5% of a pixel step.
-            float res2 = 0.0;
-            [loop] for (uint k6 = 0u; k6 < nf; ++k6)
-            {
-                float3 e = fd[k6] - jx * fo[k6].x - jy * fo[k6].y;
-                res2 += dot(e, e);
-            }
             float ok;
             starK     = SfKernelPixel(jx, jy, SF_PIXEL_SIGMA, ok);
-            starsOnce = ok > 0.5 && res2 < 1.3e-4 * float(nf) * (dot(jx, jx) + dot(jy, jy));
+            starsOnce = ok > 0.5 && PilotFitIsLinear(jx, jy, res2, nf);
         }
     }
     float3 starsPx = float3(0, 0, 0);
