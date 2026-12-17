@@ -167,3 +167,171 @@ TEST(GpuShaders, EscapeDirectionReferenceAccuracy)
         }
     }
 }
+
+// ---- The escape-sphere tail (Shaders/BlackHole/GeodesicKS.hlsl, IntegrateKS) ----
+// The sky direction of an escaped ray must not depend on where the integration stops: the bending
+// left beyond the escape sphere is added in closed form, the Schwarzschild part at first order in
+// M / R and the frame dragging part at first order in M a / R^2 (WfSpinFirst, WeakFieldKerr.hlsli).
+// Each ray is traced to R = 60 M and to R = 6000 M; the two exit directions must agree.
+
+namespace {
+
+// Angle between two directions (any lengths), in radians.
+double AngleBetween(const D4& p, const D4& q)
+{
+    const double cx = p[1] * q[2] - p[2] * q[1], cy = p[2] * q[0] - p[0] * q[2], cz = p[0] * q[1] - p[1] * q[0];
+    const double dt = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    return std::atan2(std::sqrt(cx * cx + cy * cy + cz * cz), dt);
+}
+
+struct Case
+{
+    double x, y, z, dx, dy, dz, a;
+};
+
+// Exit directions at R = 60 M and R = 6000 M for each camera start (all rays must escape).
+struct Exits
+{
+    std::vector<D4> atR, atInf, infRef;
+};
+
+Exits TraceExits(const std::vector<Case>& cases, double M, bool f32)
+{
+    std::vector<In> cam;
+    for (const Case& c : cases)
+    {
+        const double l = std::sqrt(c.dx * c.dx + c.dy * c.dy + c.dz * c.dz);
+        cam.push_back(CamIn(c.x, c.y, c.z, M, (float) (c.dx / l), (float) (c.dy / l), (float) (c.dz / l), c.a));
+    }
+    const auto rays = GpuContext::Get().Run(TEST_CAMRAY, cam, f32);
+    std::vector<In> in;
+    for (double R : {60.0, 6000.0})
+        for (size_t i = 0; i < cam.size(); ++i)
+        {
+            const double a = cam[i].v[1][3];
+            In c;
+            c.v[0] = cam[i].v[0];
+            c.v[1] = rays[i].v[0];
+            c.v[2] = {a, Horizon(M, a), R, 0.5};
+            c.v[3] = {40000.0, 0, 0, 0};
+            in.push_back(c);
+        }
+    const auto out = GpuContext::Get().Run(TEST_INTEGRATE, in, f32);
+    // The fp64 trace of the same rays to R = 6000 M: the fp32 exit direction must match it.
+    const auto ref = f32 ? GpuContext::Get().Run(TEST_INTEGRATE, in) : out;
+    const size_t n = cam.size();
+    Exits e;
+    for (size_t i = 0; i < n; ++i)
+    {
+        EXPECT_EQ(static_cast<int>(out[i].v[0][0]), KS_ESCAPED) << "case " << i;
+        EXPECT_EQ(static_cast<int>(out[n + i].v[0][0]), KS_ESCAPED) << "case " << i;
+        e.atR.push_back(out[i].v[1]);
+        e.atInf.push_back(out[n + i].v[1]);
+        e.infRef.push_back(ref[n + i].v[1]);
+    }
+    return e;
+}
+
+const std::vector<Case>& Cases()
+{
+    static const std::vector<Case> cases = {
+        {-40, 30, 0, 1, 0, 0, 0.0}, {-40, 30, 0, 1, 0, 0, 0.9}, {-40, -30, 5, 1, 0, 0, 0.9},
+        {20, 25, 10, 0, 1, 0.2, 0.0}, {-45, 12, 0, 1, 0, 0, 0.5}, {30, 0, 40, 0.3, 1, 0, -0.9}};
+    return cases;
+}
+
+// Impact parameter of the straight line through the camera start.
+double ImpactOf(const Case& c)
+{
+    const double l = std::sqrt(c.dx * c.dx + c.dy * c.dy + c.dz * c.dz);
+    const double along = (c.x * c.dx + c.y * c.dy + c.z * c.dz) / l;
+    return std::sqrt(std::max(c.x * c.x + c.y * c.y + c.z * c.z - along * along, 0.0));
+}
+
+// f32: the single-precision build (preview / VR); it must also match fp64 at R = 6000 M.
+void CheckEscapeDirection(bool f32)
+{
+    const double M = 1.0;
+    const Exits e = TraceExits(Cases(), M, f32);
+    for (size_t i = 0; i < Cases().size(); ++i)
+    {
+        const Case& c = Cases()[i];
+        const double diff = AngleBetween(e.atR[i], e.atInf[i]);
+        // Size of the first-order remainder at R = 60 M for this ray (straight-line estimate).
+        const double b = ImpactOf(c);
+        const double sn = b / 60.0, cs = std::sqrt(1.0 - sn * sn);
+        const double first = (M / 60.0) * (2.0 * (1.0 - cs) / sn - sn * cs);
+        const double vsRef = AngleBetween(e.atInf[i], e.infRef[i]);
+        fmt::print("[ {} ] b={:.1f} M a={:+.1f}: exit directions at R=60 and R=6000 differ by {:.2e} rad (uncorrected remainder {:.2e}), vs fp64 {:.2e}\n",
+                    f32 ? "f32 esc  " : "escape  ", b, c.a, diff, first, vsRef);
+        EXPECT_LT(diff, 2.5e-4) << "case " << i;
+        EXPECT_LT(diff, 0.25 * first) << "case " << i;
+        EXPECT_LT(vsRef, 1e-5) << "case " << i;
+    }
+}
+
+// The spin part of the tail on its own. A ray with spin a and the same start with a = 0 share
+// the Schwarzschild tail (and its second order remainder, which hides the spin in the test
+// above); the difference of their R = 60 -> 6000 exit changes is the frame dragging tail, of
+// size up to about 2 M |a| / R^2 (the leading term, a geometry factor of order one). Without
+// the spin term in the escape correction all of it is left; with it, what remains is the next
+// order, M^2 a / R^3 with a factor of order ten (WeakFieldKerr.EscapeTailCarriesTheSpinTerm
+// measures 3% of the tail at R = 60 M against the double reference), plus the fp32 build's
+// rounding of the trace (the 1e-5 of the check above).
+void CheckSpinTail(bool f32)
+{
+    const double M = 1.0;
+    std::vector<Case> cases;
+    for (const Case& c : Cases())
+        if (c.a != 0.0)
+        {
+            cases.push_back(c);
+            Case z = c;
+            z.a = 0.0;
+            cases.push_back(z);
+        }
+    const Exits e = TraceExits(cases, M, f32);
+    for (size_t i = 0; i < cases.size(); i += 2)
+    {
+        const double b = ImpactOf(cases[i]);
+        double d2 = 0.0;
+        for (int k = 1; k < 4; ++k)
+        {
+            const double ta = e.atR[i][k] - e.atInf[i][k], t0 = e.atR[i + 1][k] - e.atInf[i + 1][k];
+            d2 += (ta - t0) * (ta - t0);
+        }
+        const double spinPart = std::sqrt(d2);
+        const double scale = 2.0 * M * std::abs(cases[i].a) / (60.0 * 60.0);
+        fmt::print("[ {} ] b={:.1f} M a={:+.1f}: spin part of the tail left at R=60: {:.2e} rad (the tail itself is up to {:.2e})\n",
+                    f32 ? "f32 spin " : "spin tail", b, cases[i].a, spinPart, scale);
+        EXPECT_LT(spinPart, 0.1 * scale + (f32 ? 2e-5 : 0.0)) << "case " << i / 2;
+    }
+}
+
+} // namespace
+
+TEST(GpuShaders, EscapeDirectionIsIndependentOfTheEscapeRadius)
+{
+    REQUIRE_GPU();
+    CheckEscapeDirection(false);
+}
+
+TEST(GpuShaders, EscapeTailCarriesTheSpin)
+{
+    REQUIRE_GPU();
+    CheckSpinTail(false);
+}
+
+// The escaped ray's sky direction in fp32: independent of the escape radius, and the same
+// as fp64's.
+TEST(GpuShadersF32, EscapeDirectionIsIndependentOfTheEscapeRadius)
+{
+    REQUIRE_GPU();
+    CheckEscapeDirection(true);
+}
+
+TEST(GpuShadersF32, EscapeTailCarriesTheSpin)
+{
+    REQUIRE_GPU();
+    CheckSpinTail(true);
+}

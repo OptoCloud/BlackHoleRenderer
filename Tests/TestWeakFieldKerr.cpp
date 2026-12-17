@@ -5,6 +5,7 @@
 // WeakFieldAutoB asks for. The previous series is kept below to measure the gain.
 
 #include <gtest/gtest.h>
+#include <fmt/core.h>
 
 #include "BlackHole/WeakFieldAuto.hlsli"
 #include "BlackHole/WeakFieldKerr.hlsli"
@@ -153,6 +154,48 @@ double FloatInputNoise(double r0, double b)
 }
 
 } // namespace
+
+namespace {
+
+// The spin part of the escape-sphere tail: the first-order frame dragging deflection from the
+// escape radius out, WfSpinFirst of Shaders/BlackHole/WeakFieldKerr.hlsli.
+DVec3 EscapeSpinTail(double M, double a, const DVec3& x0, const DVec3& d)
+{
+    const glm::vec3 xf(x0), df(d);
+    return DVec3(wf::WfSpinFirst(static_cast<float>(M), static_cast<float>(a), xf, df, wf::WfMakeGeom(xf, df)));
+}
+
+} // namespace
+
+// The spin dependent part of the tail beyond the escape sphere, a M / R^2 at leading order, is
+// the first-order frame dragging deflection from the escape radius out. Against the double
+// precision integrator run to 2e4 M (a and a = 0 from the same start): the true spin tail is
+// ref(a) - ref(0); the model leaves out a remainder of the next order in M / R, so it must be a
+// small fraction of the tail and shrink faster than the tail itself when R grows.
+TEST(WeakFieldKerr, EscapeTailCarriesTheSpinTerm)
+{
+    std::mt19937 rng(41);
+    std::uniform_real_distribution<double> uni(0.0, 1.0);
+    double prevRemainder = 0.0;
+    for (double R : {60.0, 120.0, 240.0})
+    {
+        double worstTail = 0.0, worstRem = 0.0;
+        for (int i = 0; i < 24; ++i)
+        {
+            const double b = R * (0.1 + 0.85 * uni(rng));
+            const double a = (i % 2 ? -1.0 : 1.0) * (0.3 + 0.698 * uni(rng));
+            const Ray ray = MakeRay(rng, R, b, false);
+            const DVec3 tail = ReferenceDirection(1.0, a, ray.x0, ray.d) - ReferenceDirection(1.0, 0.0, ray.x0, ray.d);
+            const DVec3 rem  = tail - EscapeSpinTail(1.0, a, ray.x0, ray.d);
+            worstTail = std::max(worstTail, glm::length(tail));
+            worstRem  = std::max(worstRem, glm::length(rem));
+        }
+        fmt::print("[ spin tail ] R={:.0f} M: spin tail {:.2e}, left after the correction {:.2e}\n", R, worstTail, worstRem);
+        EXPECT_LT(worstRem, 0.15 * worstTail) << "R " << R;
+        if (prevRemainder > 0.0) EXPECT_LT(worstRem, std::max(0.4 * prevRemainder, kFloatFloor)) << "R " << R;   // next order: ~1/8 per doubling, down to the float floor
+        prevRemainder = worstRem;
+    }
+}
 
 // Without spin the bending is exact: any observer distance, either side of the closest approach,
 // from just outside the 8 M limit, all within what float can hold. The old series was off by

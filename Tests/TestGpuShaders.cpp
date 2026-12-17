@@ -758,10 +758,6 @@ TEST(GpuShaders, WeakFieldDeflectionAndFrameDragging)
     EXPECT_NEAR((alpha[ir] - alpha[ip]) / want, 1.0, 0.01);
 }
 
-// The sky direction of an escaped ray must not depend on where the integration stops:
-// the bending left beyond the escape sphere is added in closed form (first order in M/R).
-// Each ray is traced to R = 60 M and to R = 6000 M; the two exit directions must agree.
-// Without the correction they differ by the first-order remainder printed below.
 // Angle between two directions (any lengths), in radians.
 static double AngleBetween(const D4& p, const D4& q)
 {
@@ -770,69 +766,6 @@ static double AngleBetween(const D4& p, const D4& q)
     return std::atan2(std::sqrt(cx * cx + cy * cy + cz * cz), dt);
 }
 
-// f32: the single-precision build (preview / VR); it must also match fp64 at R = 6000 M.
-static void CheckEscapeDirection(bool f32);
-
-TEST(GpuShaders, EscapeDirectionIsIndependentOfTheEscapeRadius)
-{
-    REQUIRE_GPU();
-    CheckEscapeDirection(false);
-}
-
-static void CheckEscapeDirection(bool f32)
-{
-    const double M = 1.0;
-    struct Case { double x, y, z, dx, dy, dz, a; };
-    const Case cases[] = {
-        {-40, 30, 0, 1, 0, 0, 0.0}, {-40, 30, 0, 1, 0, 0, 0.9}, {-40, -30, 5, 1, 0, 0, 0.9},
-        {20, 25, 10, 0, 1, 0.2, 0.0}, {-45, 12, 0, 1, 0, 0, 0.5}, {30, 0, 40, 0.3, 1, 0, -0.9}};
-    std::vector<In> cam;
-    for (const Case& c : cases)
-    {
-        const double l = std::sqrt(c.dx * c.dx + c.dy * c.dy + c.dz * c.dz);
-        cam.push_back(CamIn(c.x, c.y, c.z, M, (float) (c.dx / l), (float) (c.dy / l), (float) (c.dz / l), c.a));
-    }
-    const auto rays = GpuContext::Get().Run(TEST_CAMRAY, cam, f32);
-    std::vector<In> in;
-    for (double R : {60.0, 6000.0})
-        for (size_t i = 0; i < cam.size(); ++i)
-        {
-            const double a = cam[i].v[1][3];
-            In c;
-            c.v[0] = cam[i].v[0];
-            c.v[1] = rays[i].v[0];
-            c.v[2] = {a, Horizon(M, a), R, 0.5};
-            c.v[3] = {40000.0, 0, 0, 0};
-            in.push_back(c);
-        }
-    const auto out = GpuContext::Get().Run(TEST_INTEGRATE, in, f32);
-    // The fp64 trace of the same rays to R = 6000 M: the fp32 exit direction must match it.
-    const auto ref = f32 ? GpuContext::Get().Run(TEST_INTEGRATE, in) : out;
-    const size_t n = cam.size();
-    for (size_t i = 0; i < n; ++i)
-    {
-        ASSERT_EQ(static_cast<int>(out[i].v[0][0]), KS_ESCAPED) << "case " << i;
-        ASSERT_EQ(static_cast<int>(out[n + i].v[0][0]), KS_ESCAPED) << "case " << i;
-        const D4& e0 = out[i].v[1];
-        const D4& e1 = out[n + i].v[1];
-        const double cx = e0[1] * e1[2] - e0[2] * e1[1], cy = e0[2] * e1[0] - e0[0] * e1[2], cz = e0[0] * e1[1] - e0[1] * e1[0];
-        const double diff = std::sqrt(cx * cx + cy * cy + cz * cz);
-        // Size of the first-order remainder at R = 60 M for this ray (straight-line estimate).
-        const Case& c = cases[i];
-        const double l = std::sqrt(c.dx * c.dx + c.dy * c.dy + c.dz * c.dz);
-        const double along = (c.x * c.dx + c.y * c.dy + c.z * c.dz) / l;
-        const double b = std::sqrt(std::max(c.x * c.x + c.y * c.y + c.z * c.z - along * along, 0.0));
-        const double sn = b / 60.0, cs = std::sqrt(1.0 - sn * sn);
-        const double first = (M / 60.0) * (2.0 * (1.0 - cs) / sn - sn * cs);
-        const D4& e2 = ref[n + i].v[1];
-        const double vsRef = AngleBetween(e1, e2);
-        fmt::print("[ {} ] b={:.1f} M a={:+.1f}: exit directions at R=60 and R=6000 differ by {:.2e} rad (uncorrected remainder {:.2e}), vs fp64 {:.2e}\n",
-                    f32 ? "f32 esc " : "escape  ", b, c.a, diff, first, vsRef);
-        EXPECT_LT(diff, 2.5e-4) << "case " << i;
-        EXPECT_LT(diff, 0.25 * first) << "case " << i;
-        EXPECT_LT(vsRef, 1e-5) << "case " << i;
-    }
-}
 
 // The closed-form shortcut, started from the photon's own coordinate velocity
 // (so the infalling observer's aberration is in it), against the full integrator.
@@ -1061,14 +994,6 @@ TEST(GpuShadersF32, CaptureShortcutHasNoFalsePositives)
 {
     REQUIRE_GPU();
     CheckCaptureShortcut(true);
-}
-
-// The escaped ray's sky direction in fp32: independent of the escape radius, and the same
-// as fp64's.
-TEST(GpuShadersF32, EscapeDirectionIsIndependentOfTheEscapeRadius)
-{
-    REQUIRE_GPU();
-    CheckEscapeDirection(true);
 }
 
 // The VR / preview far-field shortcut (fp32) against the fp64 integrator.

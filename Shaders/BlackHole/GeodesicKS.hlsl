@@ -42,6 +42,7 @@
 #include "SceneObject.hlsl"
 
 #include "Codes.hlsli"
+#include "WeakFieldKerr.hlsli"   // WfSpinFirst: the frame dragging tail beyond the escape sphere
 
 // H = 1/2 g^{mu nu} p_mu p_nu = 1/2 ( eta(p,p) - f (l.p)^2 ).
 double HamiltonianKS(double3 pos, double4 p, double M, double a)
@@ -310,6 +311,17 @@ KSResult IntegrateKS(double3 startPos, double4 P0, double M, double a,
                     double3 n     = (c * v - xh) / sn;                  // unit, across the ray, toward the hole
                     double  delta = (M / R) * (2.0 * (1.0 - c) / sn - sn * c);
                     v = v * (1.0 - 0.5 * delta * delta) + n * delta;   // small angle
+                    v /= LengthKS(v);
+                }
+                // The spin part of the same tail, first order in M a / R^2: the frame dragging
+                // deflection from R to infinity (WeakFieldKerr.hlsli, validated against the CPU
+                // reference in Tests/TestWeakFieldKerr.cpp). Float is ample for a term of 1e-4.
+                if (a != 0.0)
+                {
+                    float3 xf = float3(xc);
+                    float3 vf = float3(v);
+                    WfGeom g  = WfMakeGeom(xf, vf);
+                    v += double3(WfSpinFirst(float(M), float(a), xf, vf, g));
                     v /= LengthKS(v);
                 }
             }

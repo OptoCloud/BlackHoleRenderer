@@ -181,7 +181,7 @@ Step budgets: the full render uses `maxSteps` (default 1024, `BHR_MAXSTEPS`). Th
    delta = (M / R) * (2 tan(psi/2) - sin(psi) cos(psi))
    ```
 
-   where `psi` is the angle between the outward radius and the ray. Without it the sky direction would be off by up to `2M/R` and would depend on the camera distance. The spin's contribution to the tail is not included.
+   where `psi` is the angle between the outward radius and the ray. Without it the sky direction would be off by up to `2M/R` and would depend on the camera distance. The spin's contribution to the tail, the first-order frame dragging deflection from `R` to infinity (`WfSpinFirst` in `WeakFieldKerr.hlsli`, about `2 M a / R^2`, 5e-4 rad at `R = 60 M`, `a = 0.9`), is added in the same place, in float in both the fp64 and fp32 builds; for `a = 0` the code path is skipped. Against the double precision integrator it removes all but about 3% of the spin tail (`WeakFieldKerr.EscapeTailCarriesTheSpinTerm`: remainder 6e-6 at `R = 60 M`, 1e-6 at 120 M, 4e-7 at 240 M, the next order falling by about 8 per doubling), and `GpuShaders.EscapeTailCarriesTheSpin` checks it on the GPU: the spin part of the R = 60 to 6000 exit difference (same ray with and without spin) went from 1.2e-5 .. 1.8e-4 rad to 8e-8 .. 2.3e-5 rad.
 4. **Bodies and disk.** After each accepted step. See the sections below. The star and the scene object are tested against the straight chord of the step, and the nearer of the two along the chord wins. The thin disk is tested at each equatorial-plane crossing and wins only if it lies in front of a body hit on the same step.
 5. **Step budget exhausted, or no step accepted** (`KS_MAXED`). The radiance is unknown. Both the full render and the preview draw these pixels black, never as fabricated sky. The hit mask marks them (`HIT_MAXED`, plus `HIT_FLAG_SUB_MAXED` when any sub-sample maxed, both in `Codes.hlsli`) so the "hit mask" debug view shows them.
 
@@ -472,7 +472,7 @@ What the renderer deliberately does not model, in one place:
 - **Gas.** Emission plus absorption along the ray, with the scattering option entering only through the Eddington source function; no scattered light is transported between rays. The momentum inside a step is interpolated linearly.
 - **Illumination.** Sunlight on the disk and the object, and disk light on the object, travel in straight lines: they are not lensed. Disk light on the object has no shadow from the hole or the gas. Only the outgoing leg's `g^4` is applied to scattered sunlight.
 - **Bodies.** The star and the object are tested against straight chords of each step. Far from the hole, where a body can exist, a step's path is straight to well under a pixel. The star and the object are static emitters (they do not orbit).
-- **Escape tail.** The bending beyond the escape sphere is first order in `M/R` and ignores spin.
+- **Escape tail.** The Schwarzschild bending beyond the escape sphere is first order in `M/R` (the second order, about `(M/R)^2`, is left, 2e-4 rad at `R = 60 M` for a ray leaving sideways); the spin part is first order in `M a / R^2`.
 - **Weak-field shortcut.** Omits the cubic spin term and the fourth-order term, within the chosen tolerance.
 - **Sky Doppler.** Treats every sky colour as a blackbody of its fitted colour temperature.
 - **Integrator.** RK4 with heuristic caps and a drift test on the GPU; adaptive Dormand-Prince exists only in the CPU reference. Crossings (disk plane, gas samples) use the Hermite dense output of each step.
