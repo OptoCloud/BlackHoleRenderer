@@ -90,7 +90,7 @@ bool Application::Frame(bool poll, const ShotRequest& shot, FrameClock& clock)
     const long frameNo = static_cast<long>(clock.frameNo);
     if (shot.frame >= 0 && frameNo >= shot.frame && (shot.preview || m_tile->IsComplete() || frameNo > shot.frame + 20000))
     {
-        (void)SaveShownView(*m_renderer, *m_live, *m_tile, m_mode.lastEffectiveMode, "auto_shot.exr", "");
+        (void)SaveShownView(*m_renderer, *m_tile, m_mode.lastEffectiveMode, "auto_shot.exr", BuildScreenshotMetadata());
         if (EnvFlag("BHR_SHOT_RAW"))
             WriteCaptureExr("auto_shot_raw.exr", BuildScreenshotMetadata());
         return false;
@@ -215,7 +215,7 @@ void Application::EndFrameStep(const FrameView& view, const FrameClock& clock)
     if (m_quickShotPending)             // after submit, like every readback
     {
         m_quickShotPending = false;
-        ShowToast(QuickScreenshot(*m_renderer, *m_live, *m_tile, view.effective, BuildScreenshotMetadata()), 3.5);
+        ShowToast(QuickScreenshot(*m_renderer, *m_tile, view.effective, BuildScreenshotMetadata()), 3.5);
     }
     // Render job: frame finished -> write it, advance / finish (reads back
     // with the device idle, like the capture).

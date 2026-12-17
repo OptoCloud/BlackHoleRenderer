@@ -12,10 +12,11 @@
 #include "VR/VRSystem.h"
 #include "Utils/Env.h"
 #include "Renderer/VkHelpers.h"
-#include "Assets/ExrWriter.h"
+#include "App/Capture.h"
 #include "Utils/Log.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <vector>
@@ -146,7 +147,7 @@ bool Application::RenderVRFrame(long frameNo)
     static const long shotFrame = [] { long f = -1; EnvNumber("BHR_VR_SHOT", f, 0.0, 2e9); return f; }();
     if (shotFrame >= 0 && frameNo >= shotFrame)
     {
-        CaptureVrEyes(active, postOn);
+        CaptureVrEyes(active);
         return false;
     }
 
@@ -347,16 +348,15 @@ void Application::LogVrStats(VkExtent2D active)
     }
 }
 
-void Application::CaptureVrEyes(VkExtent2D active, bool postOn)
+// Each eye's scene-linear traced image (never the post chain's grade), one beauty part.
+void Application::CaptureVrEyes(VkExtent2D active)
 {
-    const char* names[2] = {"vr_left.exr", "vr_right.exr"};
+    const std::array<const char*, 2> names = {"vr_left.exr", "vr_right.exr"};
     for (int eye = 0; eye < 2; ++eye)
     {
         const std::vector<uint16_t> px =
-            m_renderer->ReadbackImageRGBA16F(postOn ? m_vrs->post[eye].GetOutputImage() : m_vrs->eyeHdr[eye].GetImage(),
-                                            active.width, active.height);
-        const std::vector<ExrLayer> layers = {{"", ExrLayer::Format::RGBA16F, px.data()}};
-        const bool ok = !px.empty() && WriteMultiLayerExr(names[eye], active.width, active.height, layers, "");
+            m_renderer->ReadbackImageRGBA16F(m_vrs->eyeHdr[eye].GetImage(), active.width, active.height);
+        const bool ok = WriteLinearExr(names[eye], active.width, active.height, px, "");
         LOG_INFO("VR eye capture {} ({}x{}): {}", names[eye], active.width, active.height, ok ? "ok" : "FAILED");
     }
 }

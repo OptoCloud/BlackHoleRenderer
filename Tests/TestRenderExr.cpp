@@ -198,3 +198,24 @@ TEST(RenderExr, MetadataJsonBecomesTypedAttributes)
     EXPECT_EQ(find("bhr:empty"), nullptr);
     EXPECT_EQ(find("bhr:none"), nullptr);
 }
+
+TEST(RenderExr, MetadataTextGoesToCommentsAndTypedAttributes)
+{
+    const std::string text = R"({"job": {"gpu": "test gpu", "frame": 3}, "blackHole": {"horizon": 1.9}})";
+    const std::vector<Attribute> a = MetadataAttributes(text);
+    ASSERT_FALSE(a.empty());
+    EXPECT_EQ(a[0].name, "comments");
+    EXPECT_EQ(std::get<std::string>(a[0].value), text);  // verbatim, for the PostProcessor
+    bool gpu = false, horizon = false;
+    for (const Attribute& x : a)
+    {
+        gpu = gpu || (x.name == "bhr:job.gpu" && std::get<std::string>(x.value) == "test gpu");
+        horizon = horizon || (x.name == "bhr:blackHole.horizon" && std::get<double>(x.value) == 1.9);
+    }
+    EXPECT_TRUE(gpu);
+    EXPECT_TRUE(horizon);
+    EXPECT_TRUE(MetadataAttributes("").empty());
+    const std::vector<Attribute> free = MetadataAttributes("not json");
+    ASSERT_EQ(free.size(), 1u);
+    EXPECT_EQ(free[0].name, "comments");
+}

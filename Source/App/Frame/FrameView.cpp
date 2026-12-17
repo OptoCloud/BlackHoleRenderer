@@ -47,13 +47,9 @@ FrameView BuildView(const ViewCtx& c, const BlackHoleParams& body, const ViewInp
     return v;
 }
 
-ShownImage ShownViewImage(bool postChainShown, RenderMode shown, bool normalView)
+ShownImage ShownLinearImage(RenderMode shown)
 {
-    if (postChainShown)
-        return ShownImage::PostChain;
-    if (shown == RenderMode::Full && normalView)
-        return ShownImage::FullRenderHdr;
-    return ShownImage::Display;
+    return shown == RenderMode::Full ? ShownImage::FullRenderHdr : ShownImage::SharedHdr;
 }
 
 } // namespace bhr

@@ -127,11 +127,12 @@ private:
     FarTierState m_far;
     ModeInputs ModeIn() const;      // this frame's inputs to EffectiveMode (App/State/ModeState.h)
 
-    // Every data channel of the finished trace into one multi-layer EXR (jobs, render mode).
+    // The finished trace as the render's multi-part EXR, beauty + data (jobs, render mode).
     bool WriteCaptureExr(const std::string& path, const std::string& metadata);
-    // Build the human-readable metadata block embedded in each screenshot:
-    // exposure, bloom, black-hole params, and the camera pose.
-    std::string BuildScreenshotMetadata() const;   // CaptureMetadata (App/Capture.h) as text
+    // The metadata block of every saved EXR: scenario, camera, observer, ship, forces, time
+    // (CaptureMetadata, App/Capture.h, plus ObserverMetadata, App/ExportMetadata.h).
+    nlohmann::json MetadataJson() const;
+    std::string BuildScreenshotMetadata() const;   // MetadataJson as text
 
     // ---- VR (ApplicationVR.cpp) -------------------------------------------
     // In VR the frame is: wait for the compositor's pose -> trace each eye with
@@ -151,7 +152,7 @@ private:
     void MirrorVrEyes(VkExtent2D active, VkExtent2D window);
     void SubmitVrEyes(VkExtent2D active);
     void LogVrStats(VkExtent2D active);
-    void CaptureVrEyes(VkExtent2D active, bool postOn);
+    void CaptureVrEyes(VkExtent2D active);   // BHR_VR_SHOT: each eye's linear image
     // Frame-rate governor: picks the render scale + sample density for the next
     // frame from the last frame's duration so the headset never drops below
     // kVRMinFps (and aims for m_vrGov.targetFps).

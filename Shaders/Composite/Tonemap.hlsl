@@ -41,7 +41,7 @@ struct Push
 [[vk::binding(4, 0)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> g_Bloom; // 1/2-res bloom mip[0]
 [[vk::binding(5, 0)]] [[vk::image_format("r32f")]]    RWTexture2D<float>  g_ClosestR;
 [[vk::binding(6, 0)]] [[vk::image_format("r32ui")]]   RWTexture2D<uint>   g_SsaaCount;
-[[vk::binding(7, 0)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> g_EscapeDir;
+[[vk::binding(7, 0)]] [[vk::image_format("rgba32f")]] RWTexture2D<float4> g_EscapeDir;
 
 // Bilinear-upsample the 1/2-res bloom mip[0].
 float3 BloomGlow(uint2 px)

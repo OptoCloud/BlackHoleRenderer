@@ -120,7 +120,7 @@ public:
 
     // Raw aux/debug buffers (GENERAL layout after Render), for the multi-layer
     // EXR capture. hitMask/stepCount/ssaaCount are R32_UINT, closestR is R32F,
-    // escapeDir is RGBA16F.
+    // escapeDir is RGBA32F.
     VkImage GetHitMaskImage() const   { return m_hitMask.GetImage(); }
     VkImage GetStepCountImage() const { return m_stepCount.GetImage(); }
     VkImage GetClosestRImage() const  { return m_closestR.GetImage(); }
@@ -224,7 +224,7 @@ private:
     Image m_stepCount;      // R32UINT
     Image m_closestR;       // R32F   - closest radial approach per pixel
     Image m_ssaaCount;      // R32UINT - SSAA sample count per pixel
-    Image m_escapeDir;      // RGBA16F - escape direction (or straight ray dir if not escaped)
+    Image m_escapeDir;      // RGBA32F - escape direction (or straight ray dir if not escaped); half would quantise it to ~0.03 deg, a pixel at 4K (+66 MB there)
 
     // Bloom pyramid: 5 half-resolution levels (mip0=W/2, mip1=W/4, ..., mip4=W/32).
 

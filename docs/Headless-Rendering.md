@@ -46,6 +46,8 @@ PostProcessor renders/default_4k.exr renders/default_4k_graded.exr --png renders
 | `--duty <0.05..1>` | 1.0 | Share of GPU time the job may use; the rest of each frame the GPU is left idle. Values outside the range are clamped to it. |
 | `--budget <ms>` | 400 | GPU time per submission, clamped to 4..1000. Lower it if the GPU is reset (Windows resets a submission that runs longer than about 2 s). |
 | `--draft` | off | Draft quality: fp64, 1 ray per pixel. Default is Final (fp64, supersampled on edges). |
+| `--single-part` | off | Write the EXR as one flat part (`R G B` plus `data.closestR.Z`, `data.hit.id`, ...) for tools that cannot read multi-part files. |
+| `--data-layers <none\|standard\|observer>` | `standard` | The EXR's data part: `none` writes the beauty only, `observer` adds the observer-frame arrival direction (`obsDir.X .Y .Z`). |
 | `--show-window` | off | Show the window (preview and progress overlay) instead of running hidden. Same as `BHR_SHOW_WINDOW=1`. |
 
 `--vr` and `--vr-sim` cannot be combined with a headless job, `--render-still` not with
@@ -86,31 +88,15 @@ submissions. Delete the file to measure again.
 
 ## EXR output
 
-Stills and sequence frames are one multi-layer OpenEXR file each:
-
-| Channels | Type | Content |
-|---|---|---|
-| `R G B A` | half | Linear beauty (scene-referred, no tone map). |
-| `post.R post.G post.B post.A` | half | Only from render mode in the GUI, when the CPU grade is on and current. Never written by headless jobs. |
-| `hitMask.Y` | uint32 | What the ray hit (data layer). |
-| `stepCount.Y` | uint32 | Integrator steps used. |
-| `closestR.Y` | float32 | Closest approach to the hole along the ray. |
-| `ssaaCount.Y` | uint32 | Rays traced for the pixel. |
-| `escapeDir.R G B A` | half | Direction the ray left in. |
-
-The data layers are absent in builds configured with `BHR_NO_DEBUG_LAYERS=ON`.
-
-The EXR `comments` header attribute holds a JSON block:
-
-- `renderer`, `exposureEV`, `bloom`
-- `blackHole`: mass, spin, spinPerMass, influenceMul, influenceRadius, stepSize,
-  maxSteps, ssaa, disk settings, photonRingGain, cameraHover, cameraVelocityBlend,
-  cameraVelocityApplied, horizon, isco
-- `camera`: position, forward, orientation (quaternion), basisForward / basisRight /
-  basisUp, fovY (radians), fovYDeg
-- `telemetry` and `subject`: only when the timeline carries them (see [Timeline](Timeline.md))
-- `job`: kind, quality, tracedSsaa, traceSeconds, gpu; for sequences also frame,
-  frameCount, time, fps
+Stills and sequence frames are one multi-part OpenEXR file each, and nothing else (no
+PNG): part `beauty` (scene-linear `R G B` half, no alpha, before exposure, bloom and tone
+mapping) and part `data` (float32 layers `closestR.Z`, `escapeDir.X .Y .Z`, `hit.id`,
+`hit.maxed`, `samples.count`, `steps.count`). Part 0 carries the metadata as a JSON block in
+`comments` and as typed `bhr:` attributes: the scenario (`params`, `blackHole`), the camera
+pose and basis, the observer's 4-velocity and speed, the forces, the ship in flight mode,
+the time and the job (kind, quality, GPU, frame). [Image export](Image-Export.md) defines
+every layer, value and metadata block. `--single-part` and `--data-layers` change the
+layout; builds configured with `BHR_NO_DEBUG_LAYERS=ON` write the beauty only.
 
 ## Turning an EXR into a PNG
 
@@ -129,8 +115,8 @@ settings) and exit after one capture:
 
 | Variable | Effect |
 |---|---|
-| `BHR_SHOT=<frame>` | Switch to the full render, wait for it to finish (from that frame on; gives up 20000 frames later), write `auto_shot.exr` and exit. The file is the full render's linear beauty (RGBA half, before bloom and tone map, the same as the `R G B A` layer above) without metadata; with `BHR_SHOT_PREVIEW` it is the preview's linear image. |
-| `BHR_SHOT_RAW=1` | With `BHR_SHOT`: also write `auto_shot_raw.exr`, the multi-layer EXR with metadata described above. |
+| `BHR_SHOT=<frame>` | Switch to the full render, wait for it to finish (from that frame on; gives up 20000 frames later), write `auto_shot.exr` and exit. The file is the full render's scene-linear beauty (the `beauty` part above, with the metadata, no data part); with `BHR_SHOT_PREVIEW` it is the preview's linear image. |
+| `BHR_SHOT_RAW=1` | With `BHR_SHOT`: also write `auto_shot_raw.exr`, the full EXR (beauty and data parts) described above. |
 | `BHR_SHOT_PREVIEW=1` | With `BHR_SHOT`: capture the progressive preview at that frame instead of the full render. With `--timeline f --time s` the camera is posed from that timeline. |
 
 `BHR_TRACE_MAX_UNITS` and `BHR_TRACE_BATCH` cap and log the full render's scheduling; see
@@ -141,5 +127,5 @@ settings) and exit after one capture:
 Final renders are not bit-reproducible from run to run: a few whole trace units can
 differ by about 1e-4 relative. An 8-bit PNG comparison hides this and reports the images
 as identical. Compare the EXR channels instead (for example with Python's OpenEXR
-bindings); `closestR.Y` is the most sensitive layer. Compare against more than one
+bindings); `closestR.Z` is the most sensitive layer. Compare against more than one
 baseline run before calling a difference real.

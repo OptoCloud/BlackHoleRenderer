@@ -90,6 +90,11 @@ private:
 // "bhr:blackHole.spin". Null and empty values are skipped.
 [[nodiscard]] std::vector<Attribute> AttributesFromJson(const nlohmann::json& j, std::string_view prefix = "bhr:");
 
+// The renderer's metadata block on part 0: the JSON text verbatim in "comments" (the
+// PostProcessor and scripts read it there) and every value as a typed "bhr:" attribute.
+// Text that is not a JSON object goes into "comments" only; empty text gives nothing.
+[[nodiscard]] std::vector<Attribute> MetadataAttributes(std::string_view jsonText);
+
 // The beauty part's colour statement (chromaticities is set on the part itself).
 [[nodiscard]] std::vector<Attribute> BeautyColourAttributes();
 

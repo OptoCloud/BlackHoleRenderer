@@ -19,6 +19,16 @@ enum class RenderMode : int
 // Draft = the same fp64 tracer with 1 ray per pixel (no supersampling).
 enum class FullQuality : int { Draft = 0, Final = 1 };
 
+// What the EXR of a trace holds (docs/Image-Export.md): the beauty part, plus the data part
+// (Standard), plus the observer-frame arrival direction in it (Observer); one flat part instead
+// of several with singlePart.
+enum class DataLayers : std::uint8_t { None, Standard, Observer };
+struct ExrLayout
+{
+    bool       singlePart = false;
+    DataLayers dataLayers = DataLayers::Standard;
+};
+
 // Headless render, chosen before Application::Run(): the job starts right after Init,
 // the window shows only the progress overlay, input is ignored and the app exits when the
 // job ends (exit code 0 ok, 2 failed).
@@ -34,6 +44,7 @@ struct HeadlessRequest
     double      budgetMs = 0.0;   // per-submission trace budget, 0 = default
     unsigned    width = 0;        // --size: OFFSCREEN render size (0 = the window size)
     unsigned    height = 0;
+    ExrLayout   exr;              // --single-part, --data-layers
 };
 
 // A running background still / sequence.

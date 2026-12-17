@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -51,6 +52,44 @@ std::string DeviceOf(const fs::path& exr)
     const auto j = nlohmann::json::parse(comments, nullptr, false);
     if (j.is_discarded() || !j.contains("job") || !j["job"].contains("gpu")) return {};
     return j["job"]["gpu"].get<std::string>();
+}
+
+// The data part of the render (docs/Image-Export.md): an absorbed centre ray's closestR.Z is
+// the outer horizon radius of the metadata (no step at the shadow edge), an escaped one's exit
+// direction is a float32 unit vector (half precision left |d| 5e-4 short), and a pixel that
+// did not escape has no exit direction.
+void CheckDataSemantics(const bhr::golden::Image& im, const fs::path& exr)
+{
+    const auto* id = im.Find("hit.id");
+    const auto* cr = im.Find("closestR.Z");
+    const auto* ex = im.Find("escapeDir.X");
+    const auto* ey = im.Find("escapeDir.Y");
+    const auto* ez = im.Find("escapeDir.Z");
+    ASSERT_TRUE(id && cr && ex && ey && ez) << "the render has no data part";
+    std::string comments;
+    ASSERT_TRUE(bhr::ReadExrComments(exr.string(), comments));
+    const auto j = nlohmann::json::parse(comments);
+    const float horizon = static_cast<float>(j.at("blackHole").at("horizon").get<double>());
+    int absorbed = 0, escaped = 0;
+    for (std::size_t i = 0; i < id->data.size(); ++i)
+    {
+        const double n = std::sqrt(double(ex->data[i]) * ex->data[i] + double(ey->data[i]) * ey->data[i] +
+                                   double(ez->data[i]) * ez->data[i]);
+        if (id->data[i] == 1.0f)
+        {
+            ++absorbed;
+            EXPECT_NEAR(cr->data[i], horizon, 1e-6f * horizon) << "pixel " << i;
+        }
+        if (id->data[i] == 2.0f)
+        {
+            ++escaped;
+            EXPECT_NEAR(n, 1.0, 1e-6) << "pixel " << i;  // float32 rounding of a unit vector
+        }
+        else
+            EXPECT_EQ(n, 0.0) << "pixel " << i;
+    }
+    EXPECT_GT(escaped, 0);
+    (void)absorbed;  // the starfield scenes may or may not show the shadow
 }
 
 } // namespace
@@ -101,6 +140,7 @@ TEST(GpuGolden, ScenesMatchTheirBaselines)
         ASSERT_TRUE(bhr::ReadExrChannels(base.string(), a, &err)) << err;
         ASSERT_TRUE(bhr::ReadExrChannels(out.string(), b, &err)) << err;
         ASSERT_TRUE(bhr::golden::ToleranceFromJson(ReadText(tolPath), tol, &err)) << err;
+        CheckDataSemantics(b, out);
         if (const std::string skip = bhr::golden::DeviceMismatch(tol, DeviceOf(out)); !skip.empty())
         {
             fs::remove_all(tmp);

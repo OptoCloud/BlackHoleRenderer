@@ -4,8 +4,12 @@
 #include "App/Application.h"
 #include "App/AppParts.h"
 #include "App/Capture.h"
+#include "App/ExportMetadata.h"
+#include "App/Timeline.h"
 #include "Assets/ExrWriter.h"
+#include "Assets/RenderExr.h"
 #include "Utils/Format.h"
+#include "Utils/Log.h"
 
 #include <nlohmann/json.hpp>
 
@@ -16,65 +20,85 @@
 
 namespace bhr {
 
-// The parameter block embedded in every saved EXR.
-std::string Application::BuildScreenshotMetadata() const
+namespace {
+
+// The camera's pinhole in world axes (view-matrix rows), for the observer-frame layers.
+exr::PinholeCamera Pinhole(const Camera& camera)
 {
-    return CaptureMetadata(m_scene.camera, TracedBody(), *m_tile, m_timeline, CurrentTelemetry(), m_player.sampleTime).dump(2);
+    const DMat4 invV = glm::inverse(camera.GetViewMatrix());
+    const DVec3 right = DVec3(invV[0]), up = DVec3(invV[1]), fwd = -DVec3(invV[2]);
+    return {.right = {right.x, right.y, right.z}, .up = {up.x, up.y, up.z}, .forward = {fwd.x, fwd.y, fwd.z},
+            .fovY = camera.GetFovY()};
 }
 
-// A finished trace: read every channel's RAW data straight off the tile buffers and pack
-// them into ONE multi-layer EXR. Used by render jobs, render mode's Save and the headless
-// BHR_SHOT capture when BHR_SHOT_RAW is set.
+} // namespace
+
+// The block embedded in every saved EXR: the scenario (CaptureMetadata) plus the observer,
+// ship, forces and time blocks (App/ExportMetadata.h).
+nlohmann::json Application::MetadataJson() const
+{
+    nlohmann::json j = CaptureMetadata(m_scene.camera, TracedBody(), *m_tile, m_timeline, CurrentTelemetry(), m_player.sampleTime);
+    j.update(ObserverMetadata(m_scene.camera, TracedBody(), FlightActive() ? &m_flight : nullptr, CurrentTelemetry(),
+                              m_player.sampleTime));
+    j["params"] = nlohmann::json::parse(Timeline::ParamsToJsonText(TracedBody()), nullptr, false);  // the scenario
+    return j;
+}
+
+std::string Application::BuildScreenshotMetadata() const
+{
+    return MetadataJson().dump(2);
+}
+
+// A finished trace: read the beauty and the raw data targets straight off the tile buffers
+// (one submission, one wait) and write them as the render's EXR (Assets/RenderExr.h): part
+// "beauty" (scene-linear R G B half) and part "data" (float32 layers), the metadata on part 0.
+// The layout comes from the headless request (--single-part, --data-layers); GUI saves use the
+// defaults. Used by render jobs, render mode's Save and BHR_SHOT_RAW.
 bool Application::WriteCaptureExr(const std::string& path, const std::string& metadata)
 {
     const auto     ext = m_renderer->GetRenderExtent();
     const uint32_t w = ext.width, h = ext.height;
+    const ExrLayout layout = m_jobs.headless.exr;
+#if defined(BHR_NO_DEBUG_LAYERS)
+    const bool data = false;
+#else
+    const bool data = layout.dataLayers != DataLayers::None;
+#endif
 
-    // Buffers must outlive WriteMultiLayerExr (layers hold raw pointers into them).
-    // Every channel is copied in one submission with one wait (was one per channel).
     const size_t px = static_cast<size_t>(w) * h;
     std::vector<uint16_t> color(px * 4);
-    std::vector<Renderer::ImageReadback> reads = {
-        { m_tile->GetHdrColorImage(), 8, color.data() } };
-#if !defined(BHR_NO_DEBUG_LAYERS)
-    // Aux/debug channels in their native formats (raw, not the heatmap views).
-    std::vector<uint32_t> hitMask(px), stepCount(px), closestR(px) /* float bits */, ssaaCount(px);
-    std::vector<uint16_t> escapeDir(px * 4);
-    reads.push_back({ m_tile->GetHitMaskImage(),   4, hitMask.data() });
-    reads.push_back({ m_tile->GetStepCountImage(), 4, stepCount.data() });
-    reads.push_back({ m_tile->GetClosestRImage(),  4, closestR.data() });
-    reads.push_back({ m_tile->GetSsaaCountImage(), 4, ssaaCount.data() });
-    reads.push_back({ m_tile->GetEscapeDirImage(), 8, escapeDir.data() });
-#endif
+    std::vector<uint32_t> hitMask, stepCount, ssaaCount;
+    std::vector<float>    closestR, escapeDir;
+    std::vector<Renderer::ImageReadback> reads = {{m_tile->GetHdrColorImage(), 8, color.data()}};
+    if (data)
+    {
+        hitMask.resize(px);
+        stepCount.resize(px);
+        ssaaCount.resize(px);
+        closestR.resize(px);
+        escapeDir.resize(px * 4);
+        reads.push_back({m_tile->GetHitMaskImage(),   4, hitMask.data()});
+        reads.push_back({m_tile->GetStepCountImage(), 4, stepCount.data()});
+        reads.push_back({m_tile->GetClosestRImage(),  4, closestR.data()});
+        reads.push_back({m_tile->GetSsaaCountImage(), 4, ssaaCount.data()});
+        reads.push_back({m_tile->GetEscapeDirImage(), 16, escapeDir.data()});   // RGBA32F
+    }
     const auto tRead = std::chrono::steady_clock::now();
     if (!m_renderer->ReadbackImages(w, h, reads))   // the GPU readback failed (device lost)
         return false;
     const auto tSave = std::chrono::steady_clock::now();
     m_jobs.lastReadbackMs = std::chrono::duration<double, std::milli>(tSave - tRead).count();
 
-    std::vector<ExrLayer> layers;
-    layers.push_back({ "", ExrLayer::Format::RGBA16F, color.data() }); // base = linear beauty
-
-    // Post grade, if a current CPU-post result is available.
-    std::vector<uint16_t> post;
-    if (m_post.cpuEnabled && !m_post.dirty && m_post.cpu.Width() == w && m_post.cpu.Height() == h)
-    {
-        const uint16_t* o = reinterpret_cast<const uint16_t*>(m_post.cpu.OutputBuffer());
-        post.assign(o, o + static_cast<size_t>(w) * h * 4);
-        layers.push_back({ "post", ExrLayer::Format::RGBA16F, post.data() });
-    }
-
-#if !defined(BHR_NO_DEBUG_LAYERS)
-    layers.push_back({ "hitMask",   ExrLayer::Format::R32U,    hitMask.data() });
-    layers.push_back({ "stepCount", ExrLayer::Format::R32U,    stepCount.data() });
-    layers.push_back({ "closestR",  ExrLayer::Format::R32F,    closestR.data() });
-    layers.push_back({ "ssaaCount", ExrLayer::Format::R32U,    ssaaCount.data() });
-    layers.push_back({ "escapeDir", ExrLayer::Format::RGBA16F, escapeDir.data() });
-#endif
-
-    const bool ok = WriteMultiLayerExr(path, w, h, layers, metadata);
+    const exr::TraceTargets targets{static_cast<int>(w), static_cast<int>(h), color, hitMask, stepCount,
+                                    closestR, ssaaCount, escapeDir};
+    const exr::RenderExr image(targets, {.dataLayers = data,
+                                         .observerLayers = data && layout.dataLayers == DataLayers::Observer,
+                                         .camera = Pinhole(m_scene.camera)});
+    const std::string err = exr::WriteExr(path, targets.width, targets.height,
+                                          image.Parts(exr::MetadataAttributes(metadata)), {.singlePart = layout.singlePart});
+    if (!err.empty()) LOG_ERROR("EXR write failed: {}", err);
     m_jobs.lastSaveMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tSave).count();
-    return ok;
+    return err.empty();
 }
 
 std::string Application::SequenceFramePath(int frame) const
@@ -86,7 +110,7 @@ std::string Application::SequenceFramePath(int frame) const
 
 std::string Application::JobMetadata(double timelineTime) const
 {
-    nlohmann::json j = CaptureMetadata(m_scene.camera, TracedBody(), *m_tile, m_timeline, CurrentTelemetry(), m_player.sampleTime);
+    nlohmann::json j = MetadataJson();
     j["job"] = {
         {"kind",         m_jobs.job.kind == RenderJob::Kind::Sequence ? "sequence" : "still"},
         {"quality",      EffectiveQuality(m_mode, JobActive()) == FullQuality::Draft ? "draft" : "final"},

@@ -13,14 +13,6 @@ Headless and scripted runs (`--render-still`, `--render-sequence`, `BHR_SHOT`) w
 only. The PostProcessor turns an EXR into a display picture; see
 [Post-processing](Post-Processing.md) and [Headless rendering](Headless-Rendering.md).
 
-**Status.** The EXR writer and reader (`Source/Assets/ExrWriter`, `ExrReader`), the layout
-builder (`Source/Assets/RenderExr`), the metadata blocks (`Source/App/ExportMetadata`) and the
-PostProcessor follow this page. The renderer's own captures (`--render-still`,
-`--render-sequence`, Save EXR, `BHR_SHOT`) do not use them yet: they still write the older
-single-part layout of [Headless rendering](Headless-Rendering.md#exr-output), and
-`--single-part` and `--data-layers` are not options yet. The tables below describe the layout
-the writer produces.
-
 ## EXR layout
 
 A render is a multi-part OpenEXR file (OpenEXR 2 or later; Blender, Nuke, oiiotool, DJV,
@@ -118,8 +110,10 @@ hit = f.parts[1].channels["hit.id"].pixels      # float32, height x width
 
 | Trigger | File |
 |---|---|
-| `--render-still`, `--render-sequence`, still and sequence jobs, render mode "Save EXR" | The layout above. |
+| `--render-still`, `--render-sequence`, still and sequence jobs, render mode "Save EXR" | The layout above (`--single-part`, `--data-layers none\|standard\|observer` on the command line). The CPU grade of render mode is no longer stored in the EXR. |
 | `BHR_SHOT` | `auto_shot.exr`: the beauty part only (the full render's linear image, or the preview's with `BHR_SHOT_PREVIEW`), with metadata. `BHR_SHOT_RAW=1` adds `auto_shot_raw.exr` with the data part. |
+| F12 / Screenshot button | `screenshots/<stamp>_view.exr`: the beauty part only, with metadata. It is the scene-linear source of the picture on screen: the full render's HDR image in the full render (also in a debug view), else the preview's or the sky view's linear image. Never the post chain's grade, the tone-mapped composite or a debug heatmap. |
+| `BHR_VR_SHOT` | `vr_left.exr`, `vr_right.exr`: each eye's linear traced image, beauty part only (post effects are not applied). |
 | PostProcessor | Reads part `beauty` (or the base `R G B` of an older single-part file). An `.exr` output is the input carried through (all parts, attributes and the JSON) with the grade it applied recorded in `bhr:post`; the graded picture goes to a display file (`--png PATH`, or an output path ending in `.png`). |
 
 Files written before this layout (single part, `R G B A`, `hitMask.Y`, `closestR.Y`, ...)

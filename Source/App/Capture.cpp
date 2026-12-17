@@ -2,7 +2,6 @@
 
 #include "App/Capture.h"
 #include "App/FrameView.h"
-#include "App/State/LiveView.h"
 #include "App/State/WindowPacing.h"
 #include "App/Ui/DisplayChoices.h"
 #include "App/Ui/UiState.h"
@@ -15,6 +14,7 @@
 
 #include <nlohmann/json.hpp>
 #include "Assets/ExrWriter.h"
+#include "Assets/RenderExr.h"
 #include "App/Ui/UiHelpers.h"
 #include "Utils/Log.h"
 
@@ -105,51 +105,54 @@ void ApplyDisplayChoice(WindowPacing& pacing, Window& window, StartupUI& startup
     startup.display = 0;   // applied; "keep" from now on
 }
 
-bool SaveShownView(Renderer& renderer, const LiveView& live, const TileRenderer& tile, RenderMode shown,
-                   const std::string& path, const std::string& metadata)
+bool WriteLinearExr(const std::string& path, uint32_t w, uint32_t h, const std::vector<uint16_t>& rgba,
+                    const std::string& metadata)
 {
-    const bool normalView = tile.GetDebugView() == TileRenderer::DebugView::Normal;
-    switch (ShownViewImage(live.shownPost != nullptr, shown, normalView))
+    if (rgba.empty())   // the readback failed
+        return false;
+    exr::TraceTargets t;
+    t.width = static_cast<int>(w);
+    t.height = static_cast<int>(h);
+    t.color = rgba;
+    const exr::RenderExr image(t, {.dataLayers = false});
+    const std::string err = exr::WriteExr(path, t.width, t.height, image.Parts(exr::MetadataAttributes(metadata)));
+    if (!err.empty()) LOG_ERROR("EXR export failed: {}", err);
+    return err.empty();
+}
+
+bool SaveShownView(Renderer& renderer, const TileRenderer& tile, RenderMode shown, const std::string& path,
+                   const std::string& metadata)
+{
+    uint32_t w = 0, h = 0;
+    std::vector<uint16_t> px;
+    switch (ShownLinearImage(shown))
     {
-    case ShownImage::PostChain:
-    {
-        const auto ext = renderer.GetRenderExtent();
-        const std::vector<uint16_t> px = renderer.ReadbackImageRGBA16F(live.shownPost->GetOutputImage(), ext.width, ext.height);
-        const std::vector<ExrLayer> layers = {{"", ExrLayer::Format::RGBA16F, px.data()}};
-        return !px.empty() && WriteMultiLayerExr(path, ext.width, ext.height, layers, metadata);
-    }
     case ShownImage::FullRenderHdr:
     {
         // The full render's own HDR image: the display image holds its tone-mapped composite.
         const VkExtent2D ext = tile.GetExtent();
-        const std::vector<uint16_t> px = renderer.ReadbackImageRGBA16F(tile.GetHdrColorImage(), ext.width, ext.height);
-        const std::vector<ExrLayer> layers = {{"", ExrLayer::Format::RGBA16F, px.data()}};
-        const bool ok = !px.empty() && WriteMultiLayerExr(path, ext.width, ext.height, layers, metadata);
-        if (ok) LOG_INFO("EXR exported: {} ({}x{}, full render, linear)", path, ext.width, ext.height);
-        else    LOG_INFO("EXR export FAILED: {}", path);
-        return ok;
-    }
-    case ShownImage::Display:
+        w = ext.width;
+        h = ext.height;
+        px = renderer.ReadbackImageRGBA16F(tile.GetHdrColorImage(), w, h);
         break;
     }
-    // The shared HDR image (linear for the preview and the sky-only view).
-    uint32_t w = 0, h = 0;
-    const std::vector<uint16_t> px = renderer.ReadbackStorageImageRGBA16F(w, h);
-    const std::vector<ExrLayer> layers = {{"", ExrLayer::Format::RGBA16F, px.data()}};
-    const bool ok = !px.empty() && WriteMultiLayerExr(path, w, h, layers, metadata);   // empty: the readback failed
-    if (ok) LOG_INFO("EXR exported: {} ({}x{})", path, w, h);
+    case ShownImage::SharedHdr:
+        px = renderer.ReadbackStorageImageRGBA16F(w, h);
+        break;
+    }
+    const bool ok = WriteLinearExr(path, w, h, px, metadata);
+    if (ok) LOG_INFO("EXR exported: {} ({}x{}, scene-linear)", path, w, h);
     else    LOG_INFO("EXR export FAILED: {}", path);
     return ok;
 }
 
-// Fast screenshot: the picture on screen now (the realtime preview, with its post FX
-// when they are on; or the full render as far as it has got), as a linear EXR.
-std::string QuickScreenshot(Renderer& renderer, const LiveView& live, const TileRenderer& tile, RenderMode shown,
-                            const std::string& metadata)
+// Fast screenshot: the scene-linear source of the picture on screen now (the realtime
+// preview, or the full render as far as it has got), as an EXR.
+std::string QuickScreenshot(Renderer& renderer, const TileRenderer& tile, RenderMode shown, const std::string& metadata)
 {
     const std::string path = ResolveOutPath("", "screenshots", "_view.exr");
     EnsureParentDir(path);
-    const bool ok = SaveShownView(renderer, live, tile, shown, path, metadata);
+    const bool ok = SaveShownView(renderer, tile, shown, path, metadata);
     if (ok) LOG_INFO("Screenshot: {}", path);
     else    LOG_ERROR("Screenshot failed: {}", path);
     return ok ? "Saved " + path : "Could not write " + path;

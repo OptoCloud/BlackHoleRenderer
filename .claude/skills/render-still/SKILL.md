@@ -62,7 +62,7 @@ Output must differ from input; the input is never modified. Default tonemap is `
 
 Final renders are not bit-reproducible run to run: a few whole 64x8 trace units differ by
 about 1e-4 relative. 8-bit PNG diffs hide this, so a zero PNG diff proves nothing. Compare
-EXR channels (python `OpenEXR`; `closestR.Y` is the most sensitive) against several baseline
+EXR channels (python `OpenEXR`; `closestR.Z` in the `data` part is the most sensitive) against several baseline
 runs and treat unit-shaped 1e-4 differences as noise.
 
 ## Alternative: BHR_SHOT

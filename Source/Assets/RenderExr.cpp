@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 
 namespace bhr::exr {
 
@@ -194,6 +195,18 @@ std::vector<Attribute> AttributesFromJson(const nlohmann::json& j, std::string_v
     Flatten(j, {}, flat);
     for (Attribute& a : flat) a.name = std::string(prefix) + a.name;
     return flat;
+}
+
+std::vector<Attribute> MetadataAttributes(std::string_view jsonText)
+{
+    std::vector<Attribute> out;
+    if (jsonText.empty()) return out;
+    out.push_back({"comments", std::string(jsonText)});
+    const nlohmann::json j = nlohmann::json::parse(jsonText, nullptr, false);
+    if (j.is_discarded() || !j.is_object()) return out;
+    std::vector<Attribute> typed = AttributesFromJson(j);
+    out.insert(out.end(), std::make_move_iterator(typed.begin()), std::make_move_iterator(typed.end()));
+    return out;
 }
 
 } // namespace bhr::exr

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <map>
 #include <sstream>
 
 namespace bhr {
@@ -122,6 +123,16 @@ AppCommandLineResult ParseAppArgs(std::span<const char* const> args, std::string
     app.add_option("--budget", r.headless.budgetMs, "GPU time per submission, ms (default 400)")
         ->option_text("MS")->group(job);
     app.add_flag("--draft", r.headless.draft, "fp64 draft quality (1 ray per pixel)")->group(job);
+    app.add_flag("--single-part", r.headless.exr.singlePart,
+        "Write one flat EXR part (data layers as data.<name>) for tools that read no multi-part files")
+        ->group(job);
+    const std::map<std::string, DataLayers> layerNames = {
+        {"none", DataLayers::None}, {"standard", DataLayers::Standard}, {"observer", DataLayers::Observer}};
+    app.add_option("--data-layers", r.headless.exr.dataLayers,
+        "EXR data part: none, standard (closestR, escapeDir, hit, samples, steps) or observer "
+        "(standard plus the observer-frame arrival direction obsDir)")
+        ->transform(CLI::CheckedTransformer(layerNames, CLI::ignore_case))
+        ->option_text("none|standard|observer")->group(job);
     app.add_flag("--show-window", r.showWindow, "Show the progress window during a headless render")
         ->envname("BHR_SHOW_WINDOW")->transform(EnvFlagValue)->disable_flag_override()->group(job);
 

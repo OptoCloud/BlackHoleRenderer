@@ -5,8 +5,9 @@ The renderer produces a linear, scene-referred HDR image. Turning it into a pict
 separate step that never changes the render itself.
 
 **Post never touches a raw render.** The PostProcessor CLI refuses to write over its
-input and stores the graded image as a separate `post` layer next to the untouched raw
-pixels; the GUI's grade is saved the same way.
+input. An EXR never holds a graded picture: the graded picture goes to a display file
+(PNG), and an EXR output is the input carried through with the grade recorded in its header
+([Image export](Image-Export.md)).
 
 ## Where post-processing runs
 
@@ -17,7 +18,7 @@ All of them grade one settings object (`PostProcessSettings` in
 | Where | Runs on | Used for |
 |---|---|---|
 | **Post FX** page (Adjustments, Tab) | GPU, every frame (`Source/PostProcessGpu/GpuPostChain`) | The progressive preview, the full render while it traces, and each VR eye. |
-| Render mode, step 3 **Post-process** | CPU, once per converged frame (`Source/PostProcessBackend`) | Grading a finished full render in the GUI; saved as the `post` layer. |
+| Render mode, step 3 **Post-process** | CPU, once per converged frame (`Source/PostProcessBackend`) | Grading a finished full render in the GUI (on screen; the saved EXR keeps the raw render only). |
 | `PostProcessor` CLI | CPU by default, GPU with `--gpu` | Grading EXR files from headless stills and sequences. |
 | `FlareLab` | CPU | Developing the lens effects on synthetic scenes (see [FlareLab](#flarelab)). |
 
@@ -62,9 +63,8 @@ same settings: a change in one is a change in the other.
 - **Render mode** (R), step 3 **Post-process**: "Enable CPU post-process" grades the
   converged frame on the CPU. It re-grades once per convergence; while the camera moves,
   the live view shows instead.
-- **Save EXR** (render mode) writes the render with the CPU grade added as a `post` layer
-  when that grade is on and current; the base channels stay the raw render. See
-  [Headless rendering](Headless-Rendering.md#exr-output) for the layer list.
+- **Save EXR** (render mode) writes the raw render (beauty and data parts); the CPU grade
+  is not stored in it. See [Image export](Image-Export.md) for the layout.
 
 Panel layout, top to bottom: Tonemap, Exposure EV (-4..4), Extra gamma (1..3); Bloom;
 Lens (spike softness, dust, smudge); Lens flare; Film grain; Camera (lateral CA,
@@ -74,8 +74,7 @@ below give each control's meaning and the matching CLI flag.
 
 **Gamma.** In the app the grade defaults to an extra gamma of 1, because the sRGB
 display already applies the display encode. The CLI defaults to 2.2, because it writes
-files. A `post` layer saved from the GUI is therefore not gamma-encoded the way a CLI
-`post` layer is.
+files. Neither goes into an EXR.
 
 **Where the settings are saved.** In `user/settings.json` (section `post`, plus `on` for
 the Post FX switch), in scenario files (`livePost`), and in a timeline file saved from

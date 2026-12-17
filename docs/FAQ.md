@@ -73,8 +73,8 @@ Relative to the working directory: screenshots in `screenshots/`, GUI renders in
 
 ## Why does the graded image never replace the render?
 
-By design. Post-processing writes a separate `post` layer or a new file; the raw linear
-render is always kept, and the PostProcessor refuses to overwrite its input. See
+By design. Post-processing writes a new file (a graded picture, or an EXR that carries the
+input through with the grade in its header); the raw linear render is always kept, and the PostProcessor refuses to overwrite its input. See
 [Post-processing](Post-Processing.md).
 
 ## Why are the stars invisible next to the disk?

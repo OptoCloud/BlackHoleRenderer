@@ -308,7 +308,7 @@ void TileRenderer::CreateTargets(const InitInfo& info)
                        kUintFormat, accUsage);
     m_escapeDir.Create(info.gpu.allocator, info.gpu.device,
                        info.extent.width, info.extent.height,
-                       kHdrFormat, accUsage);
+                       VK_FORMAT_R32G32B32A32_SFLOAT, accUsage);  // float32: see m_escapeDir
 
     m_bloom.CreateImages(info.gpu.device, info.gpu.allocator, info.extent);
 

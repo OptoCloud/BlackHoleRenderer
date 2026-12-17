@@ -109,6 +109,20 @@ TEST(AppCommandLine, Still)
     EXPECT_TRUE(c.showWindow);
 }
 
+TEST(AppCommandLine, ExrLayout)
+{
+    CleanEnv env;
+    const AppCommandLine d = Ok({"--render-still", "out.exr"});
+    EXPECT_FALSE(d.headless.exr.singlePart);  // multi-part, beauty + data, by default
+    EXPECT_EQ(d.headless.exr.dataLayers, bhr::DataLayers::Standard);
+    const AppCommandLine c = Ok({"--render-still", "out.exr", "--single-part", "--data-layers", "observer"});
+    EXPECT_TRUE(c.headless.exr.singlePart);
+    EXPECT_EQ(c.headless.exr.dataLayers, bhr::DataLayers::Observer);
+    EXPECT_EQ(Ok({"--render-sequence", "t.json", "--data-layers", "NONE"}).headless.exr.dataLayers,
+              bhr::DataLayers::None);
+    EXPECT_EQ(Fail({"--render-still", "out.exr", "--data-layers", "all"}).code, 2);
+}
+
 TEST(AppCommandLine, Sequence)
 {
     CleanEnv env;

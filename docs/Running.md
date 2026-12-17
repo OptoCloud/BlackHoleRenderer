@@ -191,7 +191,7 @@ budgets are capped well below that.
 
 | File | Written by | Content |
 |---|---|---|
-| `screenshots/<stamp>_view.exr` | F12 or the Screenshot button | What is on screen now: the preview (with live post FX if on), or the full render as far as it has got (in the normal view its own linear HDR image, before bloom, tone map and the CPU grade). Linear half-float RGBA. |
+| `screenshots/<stamp>_view.exr` | F12 or the Screenshot button | The scene-linear source of what is on screen now: the preview's linear image (post FX are not applied), or the full render's HDR image as far as it has got (before bloom, tone map and the CPU grade, also in a debug view). One beauty part, half-float R G B, with the metadata ([Image export](Image-Export.md)). |
 | `renders/<stamp>.exr` (or your path) | Render mode Save EXR, RENDER JOB still | Multi-layer EXR: linear beauty, an optional `post` grade layer, data layers, JSON metadata. See [Headless rendering](Headless-Rendering.md#exr-output). |
 | `<folder>/<prefix>_NNNNN.exr` | Sequence jobs | One multi-layer EXR per frame (GUI defaults: folder `frames`, prefix `shot`). |
 
