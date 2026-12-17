@@ -15,6 +15,7 @@
 #define BLACKHOLE_SCENE_OBJECT_HLSL
 
 #include "SceneMesh.hlsl"
+#include "../Common/Rec709.hlsli"
 #include "DiskPattern.hlsl"
 
 // objPosSize = (position relative to the hole xyz, half-size s); s <= 0 = no object
@@ -204,7 +205,7 @@ float3 ShadeObject(float3 hitBH, float3 n, float3 viewDir, float3 albedo,
 
     if (sunDirSize.w > 0.0)
     {
-        float3 hue = sunColor.rgb / max(dot(sunColor.rgb, float3(0.2126, 0.7152, 0.0722)), 1e-4);
+        float3 hue = sunColor.rgb / max(Rec709Luminance(sunColor.rgb), 1e-4);
         c += albedo * hue * (1.1 * saturate(dot(n, sunDirSize.xyz)) * sunVis);
     }
 

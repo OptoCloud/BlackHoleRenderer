@@ -1,6 +1,7 @@
 // Effect system: drivers, responses, one-time events and ResolvePostFrame.
 #include "PostProcessBackend/CpuPostProcessBackend.h"
 #include "PostProcessCore/LensCrack.h"
+#include "PostProcessCore/LensFlareModel.h"
 #include "PostProcessCore/PostEffects.h"
 #include "PostProcessCore/PostFrameBuilders.h"
 #include "PostProcessCore/PostKernels.h"
@@ -546,5 +547,37 @@ TEST(PostBloom, NonfiniteInputAndAccumulationStayInHalfRange)
         EXPECT_FLOAT_EQ(mapped.x, 65504.0f / (1.0f + 65504.0f / h));
         EXPECT_EQ(mapped.y, 0.0f);
         EXPECT_EQ(mapped.z, 0.0f);
+    }
+}
+
+TEST(LensFlareEmitters, PrimaryFluxUsesExposedRec709Luminance)
+{
+    // At +1 EV the single-pixel source has radiance 16. The threshold
+    // removes one luminance unit before the residual is integrated.
+    constexpr int side = 16;
+    constexpr std::array weights{0.2126f, 0.7152f, 0.0722f};
+    PostProcessSettings s;
+    s.autoSourcesEnable = true;
+    s.maxAutoSources = 1;
+    s.exposureEV = 1.0f;
+    s.sourceThreshold = 1.0f;
+    s.flareLightCount = 1;
+    for (int channel = 0; channel < 3; ++channel)
+    {
+        Vec3 primary(0.0f);
+        primary[channel] = 8.0f;
+        s.flareLightColor[0] = primary;
+        std::vector<Half4> img(side * side, geo::ToHalf4(Vec3(0.0f), 1.0f));
+        StoreHalf4(img.data(), 8, 8, side, primary, 1.0f);
+        std::array<FlareEmitter, 2> emitters{};
+        ASSERT_EQ(ExtractFlareEmitters(img.data(), side, side, s, emitters.data(), 2), 2);
+        const float lum = 16.0f * weights[channel];
+        // Allow roundoff through the threshold ratio and RGB rescaling.
+        EXPECT_NEAR(emitters[0].lum, (lum - 1.0f) / (side * side),
+                    8.0f * std::numeric_limits<float>::epsilon() * lum / (side * side));
+        EXPECT_FLOAT_EQ(emitters[1].lum, lum * kFlarePointLightArea);
+        EXPECT_FLOAT_EQ(emitters[0].uv.x, 8.5f / side);
+        EXPECT_FLOAT_EQ(emitters[0].radius, 0.0f);
+        EXPECT_FLOAT_EQ(emitters[1].radius, 0.0f);
     }
 }

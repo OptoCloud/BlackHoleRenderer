@@ -6,6 +6,7 @@
 #define POST_GRAIN_HLSLI
 
 #include "Post/PostCommon.hlsli"
+#include "../Common/Rec709.hlsli"
 
 // --------------------------------------------------------------------------
 // Film grain (display space, after the tone map).
@@ -36,7 +37,7 @@ PP_FN float GrainValueNoise(int px, int py, float clump, uint seed)
 
 PP_FN float3 FilmGrainPixel(float3 ldr, int px, int py, PP_IN(PostParams) s)
 {
-    float luma     = pdot(ldr, float3(0.2126f, 0.7152f, 0.0722f));
+    float luma     = Rec709Luminance(ldr);
     float response = pclamp(1.0f - pfabs(luma - 0.5f) * 2.0f, 0.0f, 1.0f) * s.grainStrength;
 
     uint lumaSeed   = s.grainSeed       + s.frameIndex * 2654435761u;

@@ -2,10 +2,25 @@
 #include "PostProcessCore/PostKernels.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
 namespace bhr::post {
+
+namespace {
+
+// Both source paths supply exposure-applied flux and an unresolved point.
+FlareEmitter PointEmitter(Vec2 uv, Vec3 flux)
+{
+    FlareEmitter emitter{};
+    emitter.uv = uv;
+    emitter.color = flux;
+    emitter.lum = Rec709Luminance(flux);
+    return emitter;
+}
+
+} // namespace
 
 int ExtractFlareEmitters(const Half4* hdr, int w, int h, const PostProcessSettings& s,
                          FlareEmitter* out, int maxOut)
@@ -45,14 +60,14 @@ int ExtractFlareEmitters(const Half4* hdr, int w, int h, const PostProcessSettin
             for (int x = 0; x < w; ++x)
             {
                 Vec4  px  = LoadHalf4(hdr, x, y, w);
-                float lum = (px.x * 0.2126f + px.y * 0.7152f + px.z * 0.0722f) * expo;
+                float lum = Rec709Luminance(Vec3(px)) * expo;
                 L[static_cast<size_t>(y) * w + x] = std::isfinite(lum) ? lum : 0.0f;
             }
         auto Lat = [&](int x, int y) { return L[static_cast<size_t>(y) * w + x]; };
 
         struct Cand { float peak; FlareEmitter e; };
         std::vector<Cand> cand;
-        float ring[8 * kR];
+        std::array<float, 8 * kR> ring;
         const float pixArea = 1.0f / (static_cast<float>(h) * h);   // frame-height^2 units
 
         for (int y = kR; y < h - kR; ++y)
@@ -83,7 +98,7 @@ int ExtractFlareEmitters(const Half4* hdr, int w, int h, const PostProcessSettin
                     ring[nr++] = Lat(x - kR, y + k);
                     ring[nr++] = Lat(x + kR, y + k);
                 }
-                std::nth_element(ring, ring + nr / 2, ring + nr);
+                std::nth_element(ring.begin(), ring.begin() + nr / 2, ring.end());
                 const float bg = ring[nr / 2];
                 if (l - bg < kPeakOverBg * l) continue;
 
@@ -110,12 +125,8 @@ int ExtractFlareEmitters(const Half4* hdr, int w, int h, const PostProcessSettin
                 // Soft knee: only the excess over the threshold feeds the flare,
                 // so a source crossing the threshold fades in instead of popping.
                 flux *= (1.0f - s.sourceThreshold / l) * pixArea;
-                FlareEmitter e;
-                e.uv     = Vec2((x + 0.5f) / w, (y + 0.5f) / h);
-                e.color  = flux;
-                e.lum    = flux.x * 0.2126f + flux.y * 0.7152f + flux.z * 0.0722f;
-                e.radius = 0.0f;                    // unresolved by construction
-                cand.push_back({l, e});
+                const Vec2 uv((x + 0.5f) / w, (y + 0.5f) / h);
+                cand.push_back({l, PointEmitter(uv, flux)});
             }
         std::sort(cand.begin(), cand.end(),
                   [](const Cand& p, const Cand& q) { return p.peak > q.peak; });
@@ -131,12 +142,8 @@ int ExtractFlareEmitters(const Half4* hdr, int w, int h, const PostProcessSettin
     const int nLights = std::clamp(s.flareLightCount, 0, kMaxFlareLights);
     for (int i = 0; i < nLights && count < maxOut; ++i)
     {
-        Vec3 c = s.flareLightColor[i] * (expo * kFlarePointLightArea);
-        FlareEmitter e;
-        e.uv    = s.flareLightUV[i];
-        e.color = c;
-        e.lum   = c.x * 0.2126f + c.y * 0.7152f + c.z * 0.0722f;
-        out[count++] = e;
+        const Vec3 flux = s.flareLightColor[i] * (expo * kFlarePointLightArea);
+        out[count++] = PointEmitter(s.flareLightUV[i], flux);
     }
     return count;
 }

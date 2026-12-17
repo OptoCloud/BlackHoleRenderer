@@ -14,6 +14,7 @@
 // (Half4 here, rgba16f images on the GPU), so both paths round at the same places.
 
 #include "PostProcessCore/PostSettings.h"
+#include "Utils/Color.h"
 
 #include <cstring>
 

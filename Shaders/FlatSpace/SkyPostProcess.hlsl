@@ -1,6 +1,8 @@
 // FlatSpace/SkyPostProcess.hlsl - finishing pass over the generated sky cubemap:
 // a soft glow around bright stars, then a dither for the 11-bit float target.
 
+#include "../Common/Rec709.hlsli"
+
 [[vk::binding(0, 0)]] RWTexture2DArray<float4> Cubemap;
 
 struct PushConstants
@@ -45,7 +47,7 @@ void main(uint3 id : SV_DispatchThreadID)
                 continue;
 
             float3 s = Cubemap[uint3(uint2(sx, sy), pc.faceIndex)].rgb;
-            float  m = saturate((dot(s, float3(0.2126, 0.7152, 0.0722)) - 0.45) / 0.5);
+            float  m = saturate((Rec709Luminance(s) - 0.45) / 0.5);
             if (m > 0.0)
                 glow += s * (exp(-0.5 * float(dx * dx + dy * dy) * invSigSq) * m);
         }

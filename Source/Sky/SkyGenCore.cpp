@@ -1,6 +1,7 @@
 #include "Sky/SkyGenCore.h"
 
 #include "Sky/SkyModel.h"
+#include "Utils/Color.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +13,6 @@ namespace bhr::sky {
 namespace {
 
 inline float saturate(float x) { return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x); }
-inline float luma(const Vec3& c) { return c.x * 0.2126f + c.y * 0.7152f + c.z * 0.0722f; }
 
 // Galactic (lon, sinB) -> world direction, in the SkyModel frame.
 inline Vec3 GalacticDir(float lon, float sinB)
@@ -61,7 +61,7 @@ std::vector<CatalogStar> GenerateStarCatalog(int count, uint32_t seed)
         const float teff = 7000.0f / (bv + 0.56f);              // Jensen et al., Eq. 8
         Vec3 c = BlackbodyToRGB(teff);
         c = glm::mix(Vec3(1.0f), c, 0.78f);                     // star colours are subtle
-        return c / std::max(luma(c), 1e-3f);                    // unit luminance
+        return c / std::max(Rec709Luminance(c), 1e-3f);                    // unit luminance
     };
     auto sampleBV = [&]() {
         const float spec = u01(rng);

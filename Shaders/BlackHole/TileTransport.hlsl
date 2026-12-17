@@ -13,6 +13,7 @@
 #define BHR_SCENE_MESH 1
 
 #include "../Common/Camera.hlsl"
+#include "../Common/Rec709.hlsli"
 #include "BlackHoleCommon.hlsl"
 #include "GeodesicKS.hlsl"
 #include "TetradKS.hlsl"
@@ -178,8 +179,6 @@ float2 SubSampleOffset(uint2 pixel, uint s)
     return frac(rot + float(s) * float2(0.7548776662, 0.5698402910)) - 0.5;
 }
 
-float SsaaLuma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
-
 #define MAX_SUBSAMPLES 16
 // Sweep (KSResult.sweep) beyond which a ray counts as near-critical: a direct image
 // sweeps <~ pi, the n = 1 ring ~2 pi, the n = 2 ring ~4-5 pi (measured, a = 0.9).
@@ -342,7 +341,7 @@ void main(uint3 id : SV_DispatchThreadID)
             col = smp[r].volColor + smp[r].volT * sky;
         }
         acc += col;
-        float l = SsaaLuma(col);
+        float l = Rec709Luminance(col);
         lmin = min(lmin, l); lmax = max(lmax, l);
         if (smp[r].hitKind != c.hitKind) hitVaries = true;
         if (smp[r].hitKind == HIT_MAXED) anyMaxed = true;
@@ -361,7 +360,7 @@ void main(uint3 id : SV_DispatchThreadID)
             col = xs.volColor + xs.volT * sky;
         }
         acc += col;
-        float l = SsaaLuma(col);
+        float l = Rec709Luminance(col);
         lmin = min(lmin, l); lmax = max(lmax, l);
         if (xs.hitKind != c.hitKind) hitVaries = true;
         if (xs.hitKind == HIT_MAXED) anyMaxed = true;

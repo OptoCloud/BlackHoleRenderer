@@ -7,6 +7,7 @@
 #define POST_BLOOM_HLSLI
 
 #include "Post/PostCommon.hlsli"
+#include "../Common/Rec709.hlsli"
 #include "Post/PostHeadroom.hlsli"
 
 // --------------------------------------------------------------------------
@@ -28,7 +29,7 @@ PP_FN float3 BloomBilinear(PostImg src, int srcW, int srcH, float2 pos, float ex
 PP_FN float3 BloomBrightPass(float3 c, float threshold, float knee)
 {
     c = HalfRangeLight(c);
-    float lum = pdot(c, float3(0.2126f, 0.7152f, 0.0722f));
+    float lum = Rec709Luminance(c);
     float lo  = threshold - knee;
     float hi  = threshold + knee;
     float t;
@@ -46,7 +47,7 @@ PP_FN float3 BloomBrightPass(float3 c, float threshold, float knee)
 
 PP_FN float KarisWeight(float3 c)
 {
-    return 1.0f / (1.0f + pdot(c, float3(0.2126f, 0.7152f, 0.0722f)));
+    return 1.0f / (1.0f + Rec709Luminance(c));
 }
 
 struct BloomTaps

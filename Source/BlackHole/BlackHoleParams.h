@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "Utils/Math.h"
+#include "Utils/Color.h"
 
 #include <cstdint>
 
@@ -329,7 +330,7 @@ inline GpuBlackHole ToGpu(const BlackHoleParams& p)
     // Unit luminance keeps the radiance slider independent of temperature.
     const auto photosphere = [](float temperature, float radiance) {
         Vec3 c = BlackbodyToRGB(temperature);
-        const float lum = c.x * 0.2126f + c.y * 0.7152f + c.z * 0.0722f;
+        const float lum = Rec709Luminance(c);
         c = c * (radiance / std::max(lum, 1e-4f));
         return Vec4(c.x, c.y, c.z, 0.f);
     };

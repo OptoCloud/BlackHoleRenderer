@@ -37,6 +37,7 @@
 #define FLATSPACE_STARFIELD_HLSLI
 
 #include "SkyModel.hlsli"
+#include "../Common/Rec709.hlsli"
 #include "../Common/Blackbody.hlsli"
 #include "../BlackHole/SkyDoppler.hlsli"
 
@@ -106,7 +107,7 @@ float SfFadeMean(float a, float b, float x0, float x1)
 float3 SfDiscRadiance(float T)
 {
     float3 hue = BlackbodyRGB(T);
-    float  lum = max(dot(hue, float3(0.2126, 0.7152, 0.0722)), 1e-4);
+    float  lum = max(Rec709Luminance(hue), 1e-4);
     float  v   = (exp(26160.0 / 5772.0) - 1.0) / SkyExpm1(min(26160.0 / T, 80.0));
     return hue * (600.0 * v / lum);
 }
