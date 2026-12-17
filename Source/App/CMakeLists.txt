@@ -32,6 +32,7 @@ add_executable(BlackHoleRenderer
     ApplicationVR.cpp
     ApplicationUI.cpp
     ApplicationScene.cpp   # mesh import and sky reloads
+    ApplicationCapture.cpp # saved EXR of a trace, metadata block
     Ui/Inspector.cpp
     Ui/SkyPanel.cpp
     Ui/VrPanel.cpp
