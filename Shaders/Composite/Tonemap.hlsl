@@ -29,7 +29,7 @@ struct Push
 };
 
 #include "../BlackHole/Codes.hlsli"
-#include "Post/PostCompat.hlsli"
+#include "Post/PostBloom.hlsli"
 #include "Post/PostHeadroom.hlsli"
 
 [[vk::push_constant]] Push pc;
@@ -42,23 +42,6 @@ struct Push
 [[vk::binding(5, 0)]] [[vk::image_format("r32f")]]    RWTexture2D<float>  g_ClosestR;
 [[vk::binding(6, 0)]] [[vk::image_format("r32ui")]]   RWTexture2D<uint>   g_SsaaCount;
 [[vk::binding(7, 0)]] [[vk::image_format("rgba32f")]] RWTexture2D<float4> g_EscapeDir;
-
-// Bilinear-upsample the 1/2-res bloom mip[0].
-float3 BloomGlow(uint2 px)
-{
-    uint bw = (pc.width  + 1u) / 2u, bh = (pc.height + 1u) / 2u;
-    float2 bc = (float2(px) + 0.5) / 2.0 - 0.5; // full-res px -> half-res bloom space
-    int2 i0 = int2(floor(bc));
-    float2 f = bc - float2(i0);
-    int2 lim = int2(int(bw) - 1, int(bh) - 1);
-    int2 p00 = clamp(i0,               int2(0, 0), lim);
-    int2 p10 = clamp(i0 + int2(1, 0),  int2(0, 0), lim);
-    int2 p01 = clamp(i0 + int2(0, 1),  int2(0, 0), lim);
-    int2 p11 = clamp(i0 + int2(1, 1),  int2(0, 0), lim);
-    float3 a = lerp(g_Bloom[uint2(p00)].rgb, g_Bloom[uint2(p10)].rgb, f.x);
-    float3 b = lerp(g_Bloom[uint2(p01)].rgb, g_Bloom[uint2(p11)].rgb, f.x);
-    return lerp(a, b, f.y);
-}
 
 float3 Heatmap(float t)
 {
@@ -97,7 +80,8 @@ void main(uint3 id : SV_DispatchThreadID)
 
     // Additive bloom (disk / photon-ring glow) on the normal view only.
     if (pc.debugView == 0u)
-        hdr += pc.bloomIntensity * BloomGlow(px);
+        hdr += pc.bloomIntensity * BloomGlow(g_Bloom, (pc.width + 1u) / 2u, (pc.height + 1u) / 2u,
+                                             px.x, px.y, pc.width, pc.height);
 
     // Reinhard maps HDR -> linear [0,1]. Do NOT gamma-encode here: the storage
     // image is linear RGBA16F and BlitToSwapchain copies it into the sRGB
